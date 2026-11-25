@@ -1,0 +1,67 @@
+[module A core/deps]
+NEVER network except PomFetcher on explicit request
+tests build project + local repo in @TempDir (pattern: VersionExplainerTest)
+
+[PomFile]
+raw POM via SAX with line numbers (properties, dependencies, dependencyManagement, parent); profiles not evaluated, only reported
+Dep: getExclusionEntries (with line; matches with *), isOptional
+
+[PomLocator]
+parent via relativePath → reactor → local repo; never network; missing POMs in getMissing()
+withOverrides(Map<Path,String>) = in-memory POM texts for simulation (PomFile.parse(path, xml), own cache)
+plugin: static PomCache (mtime+size) via PomLocator(root, repo, cache)
+
+[EffectiveModel]
+Maven order: inherit (child wins) → interpolate in child's context → BOM imports (first wins; BOM interpolated in own context); every value keeps file+line
+
+[A1 VersionExplainer]
+→ VersionExplanation: steps (Kind, file, line, level), Source DIRECT|MANAGED|BOM|TRANSITIVE|UNKNOWN
+tree optional: DepNode from IdeMaven.dependencyTree or DependencyTreeParser (dependency:tree -Dverbose)
+
+[A2 ConflictMatrix]
+cell per module from tree (INCLUDED, BFS); no tree ⇒ direct deps only (isPartial)
+divergent row ⇒ Pin in nearest common parent inside project, version = MavenVersion.max; Blocker = direct <version> or management closer to module (BOM imports never block)
+columns without cells for packaging pom dropped
+
+[PomEditor]
+own tag scanner, NEVER DOM round trip (keeps indentation + line endings); only paths directly under project (profiles untouched); returns Edit (offset/length/text/line): plugin applies to Document (undo), FixExecutor to file
+pinManagedVersion: existing entry ⇒ change version, or the ${prop} if defined in same POM
+removeExclusion(xml, g, a, "eg:ea", managed): last exclusion takes <exclusions> along; removes whole lines; duplicates ⇒ first
+addExclusion: only project/dependencies; prefers entries without classifier; duplicate ⇒ IllegalArgumentException
+setVersion(xml, section parent|dependencies|dependencyManagement, g, a, v): prefers entry without classifier
+setProperty: missing ⇒ into <properties>, or new <properties> before dependencyManagement/dependencies/build
+
+[A4 ExclusionAudit]
+per <exclusion> written in POM (dependencies + dependencyManagement): rebuild dependency's transitive tree from local POMs twice: without exclusions, with remaining ones
+Closure: compile/runtime, no optional, deeper exclusions apply, first hit per GA wins, management of checking module beats value in dependency's POM
+status USED|REDUNDANT|STALE|UNKNOWN; missing POM ⇒ UNKNOWN, NEVER STALE
+
+[A3 duplicate classes]
+ModuleClasspath.of: with tree INCLUDED nodes pre-order (= Maven 3 classpath order); directDependenciesBringing(ga) also counts CONFLICT/DUPLICATE paths; without tree ExclusionAudit.Closure per direct dep, nearest wins, tie ⇒ first declaration, order estimated
+managed scope/exclusions merged in; includes target/classes of module (isSelf) + reactor modules
+JAR path by repo layout: test-jar ⇒ -tests, ejb-client ⇒ -client, timestamped snapshot ⇒ -SNAPSHOT folder
+JarIndex: thread-safe, cache by mtime+size (plugin keeps static instance; IdeUsages.JARS shared by A3/A5); class names + CRC32 from central directory; skips inner classes, module-info, package-info, META-INF/
+DuplicateClasses.build → ModuleResult (clashes, unreadable) → Clash per JAR group (differing; isMain = ≥2 non-test JARs)
+recommendation: table KNOWN (drop/keep GAs) > fully contained (several: transitive before direct, else today's loser); else drop = null
+fixesFor(entry): add-exclusion per direct dependency, in POM declaring it; declared directly ⇒ open-file
+
+[A5 usage]
+basis = classes sources name (ClassUsages: main/test, first location, wildcards resolved via simple names in file)
+CLI SourceScanner: text without comments/strings; src/{main,test}/{java,kotlin,groovy} + target/generated(-test)-sources
+IDE IdeUsages.collect: PSI visitor resolves refs, per file ReadAction.nonBlocking().inSmartMode().executeSynchronously() + ClassUsages.addAll; Kotlin/Groovy via scanner
+DependencyUsage.build: name → entry (strip inner classes/members; main: first compile/provided/system else runtime; test: first)
+UNDECLARED: not direct, not declared; isViaBundle (via starter without own classes) ⇒ CLI only with --all, IDE via option usageViaStarters
+UNUSED: no name; starter counts used if something it brings is named; runtime scope + table RUNTIME_ONLY never; JarIndex.Contents.getServices() ⇒ isCertain=false; no sources ⇒ no UNUSED
+TEST_ONLY: compile/provided, named only in tests
+inherited declaration ⇒ only open-file; reactor modules without target/classes ⇒ class names from source file names
+undeclared(cp, entry, class, test, file, line, index) feeds live UndeclaredDependencyInspection
+
+[A6 upgrade]
+DependencyResolver.resolve → Tree like dependency:tree -Dverbose (getMissing): BFS, nearest wins/first declaration; module's management sets version/scope/exclusions of transitives (premanaged* set); test/provided/system/optional not transitive; scope like JavaScopeDeriver, winner takes widest (JavaScopeSelector); losers CONFLICT/DUPLICATE/CYCLE not expanded
+UpgradeSimulator Planner lever: parent (Target.PARENT) → BOM import in model (BOM) → artifact: direct <version> / management in project / ${p} (defined in project ⇒ there; outside ⇒ override in topmost project POM) / BOM with same version number ⇒ raise BOM / else pin-version in topmost project POM of chain
+Request.pinned() (--manage) forces pin; Request.property = name=value
+steps = FixActions set-version/pin-version (param current), applied in memory via PomEditor.forFix → PomLocator.withOverrides
+before + after trees both via DependencyResolver, NEVER mix real tree into simulation (real tree only for deviation)
+ModuleResult: Delta ADDED|REMOVED|UPGRADED|DOWNGRADED|SCOPE over INCLUDED per g:a:type:classifier; new Risk = CONFLICT loser requests higher version; note = target stays old (text from VersionExplainer); deviation = simulated-before vs real tree; missing = only newly missing
+localVersions(repo, g, a) for suggestions; risks public (Risk.getDirect) for editor
+PomFetcher: temp POM with missing GAVs as type=pom + project <repositories>, maven-dependency-plugin:3.8.1:collect (POMs only), -Dmaven.repo.local; executable ./mvnw > <mavenHome>/bin/mvn > mvn; ≤4 rounds, stops without progress

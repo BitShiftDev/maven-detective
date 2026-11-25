@@ -1,168 +1,64 @@
 ---
 name: maven-detective
-description: Project knowledge for Maven Detective (IntelliJ plugin + Maven core extension + Java 8 core that diagnoses failed Maven builds). Use this skill for any work in this repository – a new rule in the error catalog, a new check, a new quick-fix type, log parser, snapshot diff, IDE vs. command line, fixtures, CLI (diagnose/evaluate/changes/validate-catalog/why/matrix/exclusions/duplicates/analyze/upgrade), IntelliJ plugin or CI – and whenever Build Doctor, the diagnosis card (Diagnose-Karte), Gate 1/2 or module A (Why This Version?/Warum diese Version?, conflict matrix/Konflikt-Matrix, duplicate classes/doppelte Klassen, exclusions, unused/undeclared dependencies, upgrade simulator) come up.
+description: Maven Detective repo (io.github.bitshiftdev.mavendetective): Java 8 core + Maven extension + IntelliJ plugin diagnosing failed Maven builds. Use for any work here: catalog, checks, module A, plugin UI, fixtures, CI, release.
 ---
+[project]
+explains failed Maven builds: diagnosis card (Diagnose-Karte) = cause, evidence, confidence certain|likely, quick fixes
+Build Doctor = module B (catalog + checks); module A = dependency analysis: A1 why this version, A2 conflict matrix, A3 duplicate classes, A4 exclusions, A5 unused/undeclared, A6 upgrade simulator
+core: model, MavenLogParser, events, MiniYaml, rule engine, checks, FixExecutor, CLI, snapshot/, env/ (IDE vs CLI), deps/ (module A), preflight/; Java 8 bytecode (release 8), tests Java 17
+maven-extension: DetectiveEventSpy writes events JSONL + prints card into Maven log; embeds core in its JAR
+intellij-plugin: tool window "Maven Detective", MavenRunListener, FixRunner, inspections; toolchain 21, IntelliJ 2025.3 (sinceBuild 253), needs Maven + Java plugins
+fixtures/: one project per error category, triggers it on purpose
+language: code comments, commit messages, catalog base texts German; every Markdown published on GitHub (README, CHANGELOG, CONTRIBUTING, RELEASING, docs/) English
+local only, gitignored, never commit: `Maven Detective – *.md` (Plugin-Konzept = roadmap + gates, UI-Plan, Plan 0.1.3, Plan Maven-Versionen, Testplan, Abnahme 0.1.3), STATUS.local.md (state + Nächste Schritte; read before larger features)
+open: Gate 1 (30 real failed-build logs through `evaluate`) pending; plugin never clicked through in runIde (A1–A6, preflight, log navigator, U1–U6); English texts not proofread by native speaker; Gate 2 = verifyPlugin (network ⇒ CI only)
 
-# Maven Detective
+[rules]
+NEVER add runtime dependency to core (runs in Maven class loader; Json + MiniYaml hand-written)
+core + maven-extension: Java 8 API only (CI extension-on-java8 runs fixtures on Java 8): no var, records, List.of, String.isBlank, text blocks; house style explicit type args `new ArrayList<String>()`
+checks only read files/settings: NEVER write, NEVER network
+extension NEVER changes build, swallows every internal error ⇒ API missing in older Maven fails silently (no card); hence compileAgainstMaven
+IntelliJ Maven API only via adapter IdeMaven
+IDE NEVER attaches extension (IntelliJ sets -Dmaven.ext.class.path for own listener; second value overrides it) ⇒ IDE diagnoses from text log + own Maven model
+NEVER user-facing text in code: core Texts.t, plugin MavenDetectiveBundle.message (refs/plugin.md); new key ⇒ both language files
+NEVER bump org.slf4j:slf4j-api major (extension compileOnly vs slf4j 1.7.x shipped by Maven 3.9; Dependabot ignores it)
+new user-visible behaviour/fix ⇒ English line under `## [Unreleased]` in CHANGELOG.md; new category/check/command ⇒ README
 
-Explains why a Maven build fails: a diagnosis card with cause, evidence, confidence (`certain`/`likely`) and a quick fix. Language in the project: code comments, commit messages and the base texts of the error catalog are **German**; every Markdown file published on GitHub (README, CHANGELOG, CONTRIBUTING, `docs/` …) is **English**. Package prefix `io.github.bitshiftdev.mavendetective`.
+[Texts core]
+core/Texts.t("key", args…); texts.properties = English/default, texts_de.properties German
+placeholders hand-made: {0} verbatim (no thousands separators); {0|one|more} by number, words may contain {0}; named {artifact|…} left alone (catalog templates)
+language: Texts.setSource (plugin) > -DmavenDetective.language (CLI also --lang) > MAVEN_DETECTIVE_LANGUAGE > JVM locale (de ⇒ German, else English)
+core tests run with de (Gradle systemProperty); run-fixtures.sh exports de (its greps match German card texts)
+enum texts: prefix + name() (confidence.*, change.area.*, usage.kind.*)
+stay German, not in Texts: catalog validation, YAML/JSON parser, POM tag scanner messages
+TextsTest: keys + placeholders equal in both files, catalog has _en everywhere
 
-## Modules
+[build]
+JDK 21; gradle.properties: version, mavenVersion=3.9.11 (extension compiles against this API; = reference in fixtures/maven-versions.txt), platformVersion=2025.3
+./gradlew :core:test (incl. LogCatalogTest) | :maven-extension:jar (build/libs/maven-detective-extension-<v>.jar) | :maven-extension:fixtureTest (needs mvn on PATH) | :maven-extension:compileAgainstMaven | :intellij-plugin:buildPlugin | :intellij-plugin:verifyPlugin (downloads IDEs) | :intellij-plugin:runIde
+sandbox (~/.gradle + /tmp read-only, no X11): `~/.gradle/wrapper/dists/gradle-*/…/bin/gradle --offline` with GRADLE_USER_HOME=$TMPDIR/gh GRADLE_RO_DEP_CACHE=~/.gradle/caches JAVA_TOOL_OPTIONS="-Djava.io.tmpdir=$TMPDIR/jtmp -Djava.awt.headless=true" DISPLAY= ; buildPlugin -x buildSearchableOptions
+outside sandbox only: full ./gradlew (release check, network) with JAVA_HOME=/usr/lib/jvm/java-21-openjdk (shell's sdkman current = Java 8 ⇒ "Gradle requires JVM 17"); Plugin Verifier; install-maven.sh
+gh outside sandbox only (sandbox gh not logged in, shared IP hits anonymous rate limit); keyring login BitShiftDev
+job logs while run still going: `gh api --allow-escape-sequences repos/BitShiftDev/maven-detective/actions/jobs/<id>/logs`
+BasePlatformTestCase (platform test framework) not in offline cache
 
-| Module | Purpose | Java |
-| --- | --- | --- |
-| `core` | Model, log parser, event format, YAML subset, rule engine, checks, fix execution, CLI, snapshots (`snapshot/`), IDE vs. CLI (`env/`), module A (`deps/`) | **Java 8 bytecode** (`release 8`), tests Java 17 |
-| `maven-extension` | `DetectiveEventSpy`: events as JSONL + card in the Maven log; embeds `core` into the JAR | Java 8 |
-| `intellij-plugin` | Tool window "Maven Detective", `MavenRunListener`, quick fixes (`FixRunner`), inspections | Toolchain 21, against IntelliJ 2025.3 (`sinceBuild 253`); needs the Maven and Java plugins |
-| `fixtures/` | One project per error category that triggers the failure on purpose | – |
+[CLI]
+java -jar core/build/libs/maven-detective-core-*.jar <cmd>; shared opts --project DIR, --markdown, --tree tree.txt|- (dependency:tree -Dverbose output), --all
+diagnose build.log|events.jsonl|- [--catalog extra.yaml] [--id]
+evaluate logs/ [--catalog] = Gate 1; optional labels.properties (file.log=rule-id)
+validate-catalog extra.yaml | changes (snapshot diff) | outline build.log|- [--strip] [--context N] | preflight [--network] (exit 3 = red)
+why g:a [--module DIR] [--local-repo DIR] (A1) | matrix [--pin g:a[:version]] (A2)
+exclusions [--remove] (A4; exit 3 = stale) | duplicates [--exclude] (A3; exit 3 = differing copies at runtime) | analyze [--declare] [--remove] (A5; exit 3 = certain findings)
+upgrade g:a:version|property=value [--manage] [--fetch] [--apply] (A6; exit 3 = downgrade/new conflict, 1 = no place found)
 
-Concept/roadmap: `Maven Detective – Plugin-Konzept.md` (module A dependency analysis, module B Build Doctor, gates; local only). Features and usage: `README.md`.
+[git]
+account BitShiftDev, repo public; commit messages German, style like git log
+NEVER Claude attribution in commits/PRs (no Co-Authored-By, no "Generated with Claude")
 
-## Hard rules
-
-- **`core` has no runtime dependencies.** It runs in Maven's class loader; JSON (`io/Json`) and YAML (`io/MiniYaml`) are hand-written. Do not add a library.
-- **Java 8 API in `core` and `maven-extension`**: no `var`, no records, no `List.of`, no `String.isBlank`, no text blocks, diamond only where Java 8 allows it (the code uses explicit type arguments `new ArrayList<String>()` – keep that style). The CI job `extension-on-java8` runs the fixtures on Java 8.
-- **Checks only read** files/settings, change nothing and never use the network.
-- **The extension never changes the build** and swallows every internal error.
-- **Access the IntelliJ Maven API only through `IdeMaven`** (adapter layer).
-- The IDE does **not** attach the extension: IntelliJ sets `-Dmaven.ext.class.path` itself for its listener; a second value would override it. The IDE uses the text log + its own Maven model.
-- **No user-facing text in core code:** `Texts.t("key", args…)` (`core/Texts`, files `core/…/texts.properties` = English/default, `texts_de.properties`; a new key always goes into both). Hand-made placeholders: `{0}` unchanged (no thousands separators), `{0|one|more}` by number (the words may contain `{0}`); named `{artifact|…}` stay as they are for the catalog templates. Language: `Texts.setSource` (plugin) > `-DmavenDetective.language` (CLI also `--lang`) > `MAVEN_DETECTIVE_LANGUAGE` > JVM locale (`de` → German, otherwise English). Core tests run with `de` (Gradle `systemProperty`), `run-fixtures.sh` exports `de`. Enum texts via prefix + `name()` (`confidence.*`, `change.area.*`, `usage.kind.*`). Only catalog validation, the YAML/JSON parsers and the POM tag scanner stay German. `TextsTest` checks keys/placeholders of both files and `_en` in the catalog.
-
-## Build and test
-
-```bash
-./gradlew :core:test                    # unit tests incl. LogCatalogTest
-./gradlew :maven-extension:jar          # maven-extension/build/libs/maven-detective-extension-<v>.jar
-./gradlew :maven-extension:fixtureTest  # needs a real mvn on PATH
-./gradlew :intellij-plugin:buildPlugin
-./gradlew :intellij-plugin:verifyPlugin # Gate 2, downloads IDEs
-./gradlew :intellij-plugin:runIde
-```
-
-In the Claude sandbox (`~/.gradle` and `/tmp` read-only, no X11): use the unpacked distribution `~/.gradle/wrapper/dists/gradle-*/…/bin/gradle --offline` with `GRADLE_USER_HOME=$TMPDIR/gh GRADLE_RO_DEP_CACHE=~/.gradle/caches`, `JAVA_TOOL_OPTIONS="-Djava.io.tmpdir=$TMPDIR/jtmp -Djava.awt.headless=true"`, `DISPLAY=`; `buildPlugin -x buildSearchableOptions`.
-
-Full `./gradlew` (release check, network) runs only outside the sandbox and with `JAVA_HOME=/usr/lib/jvm/java-21-openjdk` – the shell's sdkman `current` is Java 8 ("Gradle requires JVM 17"). `gh` inside the sandbox is not logged in (shared IP hits the anonymous rate limit fast); run `gh` outside the sandbox (keyring login BitShiftDev). Logs of a finished job while its run is still going: `gh api --allow-escape-sequences repos/BitShiftDev/maven-detective/actions/jobs/<id>/logs`.
-
-The build needs JDK 21. Versions in `gradle.properties` (`mavenVersion=3.9.11`, `platformVersion=2025.3`).
-
-## Diagnosis flow
-
-Collect error lines (events JSONL or text log via `MavenLogParser`) → every rule tests its `patterns` (named groups → variables) → the checks from `checks` run in order → the first **confirming** check with its own cause replaces `cause` and supplies the first quick fix, otherwise the rule text applies. If several rules match, the higher `priority` wins.
-
-## New rule (error catalog)
-
-File: `core/src/main/resources/io/github/bitshiftdev/mavendetective/core/catalog/build-doctor-v1.yaml`. The fields are documented in the file header (`id`, `number`, `category`, `priority`, `confidence`, `patterns`, `extract`, `unless`, `checks`, `cause`, `fix`).
-
-1. Add the rule. Regexes **always in 'single quotes'** (apostrophe as `''`). MiniYaml supports no anchors, tags, flow mappings or multiple documents.
-2. Placeholders in `cause`: `{var}`, `{var|fallback text}`, `{a,b|fallback}`. **Directly below every `category`/`cause`/`label` (also in pattern mappings and `fix`) add `…_en:`** – the base text is German, `TextsTest.katalogHatJedenTextAufEnglisch` checks it (`_de` would work too, `Rule.getX()` picks via `Texts.pick`).
-3. **Mandatory:** ≥3 test logs `core/src/test/resources/logs/<rule-id>__<description>.log` (variants: Maven 3.9 / Maven 4 or a second message form / CI prefix or Windows). `LogCatalogTest` checks that every file is recognised as the rule in its name and that every rule has `MIN_LOGS_PER_RULE` = 3 logs. Windows logs with CRLF: put `crlf` in the file name (`.gitattributes` exempts it from LF normalisation).
-   - Near misses: `logs-negative/<rule-id>__<description>.log` – the rule must appear in **no** diagnosis (warnings instead of errors, 403/ZipException/ClassNotFoundException from tests).
-   - Two errors: `logs-multi/<higher-rule>+<lower-rule>__<description>.log` – the higher `priority` comes first, the other follows (file name must be ordered by priority).
-4. If reproducible: fixture under `fixtures/NN-name/` + a line in `fixtures/fixtures.txt` (`<dir> | <rule-id> | <mvn-args>`; optional `setup.sh`, which gets the local repository as `$1`). `run-fixtures.sh` checks the events path **and** the log fallback **and** that the card appears in the log.
-5. Update the README table/sections if categories or checks are added.
-
-## New check
-
-- Interface `core/check/Check` (`id()`, `run(CheckContext)`); result `CheckResult.notApplicable()` / `info()` / `confirmed()`, chainable with `.cause(template)`, `.evidence(Evidence…)`, `.fix(FixAction)`, `.var(name, value)`.
-- `CheckContext`: `failure()`, `env()`, `var()`, `lines()`, `projectPoms()`, `find(Pattern)`, `anyLineContains()`.
-- Put it by topic into `ResolutionChecks`, `RepositoryChecks`, `PomChecks` or `RuntimeChecks` as a `static final class` and register it in their `all()` or in `Checks.defaults()` (duplicate IDs throw).
-- Test in the class of its topic (`PomChecksTest`, `ResolutionChecksTest`, `RepositoryChecksTest`, `RuntimeChecksTest`), calling `run` directly via `testkit/CheckBench` (home, local repository and project in a `@TempDir`; `.line(…)`, `.var(…)`, `.failedRequest(…)`, `.pomProblem(…)`, `.mojoError(…)`, `.offline()`, `.runner(…)`) and `testkit/Diagnoses` (`assertConfirmed/Info/NotApplicable`, `assertFirstFix(list, type, key, value…)`, `assertEvidence(list, file, line)`). One test each for confirmed / info / not applicable, as far as the check can produce that status; compare variables, fix type + parameters and file + line, not texts. End-to-end through the catalog: `ChecksTest`. Extend the README list "Available checks".
-- `ChecksContractTest` runs **every** registered check automatically: no file in project/home/repository changes, no network (`ProxySelector` that throws), garbage variables (`:`, `a:`, `99999999999`, UNC, `\0` …) throw nothing. A check that reads a new variable ⇒ add its name to `VARS` there.
-- Numbers from log text: bound the regex (`\d{1,9}` for `int`) or use `Text.number(s)` / `Text.javaForClassVersion(String)` (−1 if not a number or too large) – never a bare `Integer.parseInt` on a log group. Splitting `g:a` ⇒ `split(":", -1)` + check length and empty parts.
-- `BuildDoctor` checks `Cancellation` per rule and passes it to `ProjectPoms`; a check that loops over many files/JARs calls `ctx.cancellation().check()` outside any `catch`.
-
-## Quick-fix types
-
-Constants in `core/diagnosis/FixAction` (the Javadoc table lists the parameters): `rebuild`, `delete-files`, `open-file`, `replace-in-file`, `switch-jdk`, `set-jvm-option`, `insert-plugin-version`, `show-dependency`, `pin-version` (module A; `file`, `artifact`, `version`), `remove-exclusion` (A4; `file`, `artifact`, `exclusion`, `section`), `add-exclusion` (A3; `file`, `artifact` = direct dependency under `dependencies`, `exclusion`), `add-dependency` (A5; `file`, `artifact`, `version`/`scope`/`type`/`classifier` only when needed), `remove-dependency` (A5; `file`, `artifact`, `classifier`), `set-scope` (A5; `file`, `artifact`, `scope`, `classifier`), `set-version` (A6; `file`, `version` + `property` (missing → create) or `artifact` + `section` = `parent`/`dependencies`/`dependencyManagement`), `manual`. POM types go centrally through `PomEditor.forFix`/`isPomFix` (core: `FixExecutor`, plugin: `FixRunner.editPoms` = one undo step + reimport). `core/fix/FixExecutor` only executes file-based ones (`delete-files`, `replace-in-file`, `set-jvm-option` + POM types); the rest runs in the plugin (`FixRunner`). New type ⇒ FixAction constant + Javadoc + catalog header comment + `RuleCatalog.FIX_TYPES` + execution (POM type: `PomEditor.forFix`/`isPomFix` + `FixRunner.isSupported`/`run`).
-
-## Snapshots ("What changed?")
-
-Stored in `~/.maven-detective/snapshots/<project>-<hash>/` (`green-*.json`, `latest-*.json`); relocatable with `-DmavenDetective.home` / `MAVEN_DETECTIVE_HOME`, off with `-DmavenDetective.snapshots=false`. A green run = new reference; short green runs (`validate`, `-pl`) must not thin out the reference. Between IDE and extension snapshots, only compare what both measure the same way. Fixture `09-changed-since-green` tests green → change version → red.
-
-## CLI
-
-```bash
-java -jar core/build/libs/maven-detective-core-*.jar diagnose build.log|events.jsonl|- [--project DIR] [--markdown] [--catalog extra.yaml] [--id]
-java -jar core/build/libs/maven-detective-core-*.jar evaluate logs/ [--catalog extra.yaml]   # Gate 1, optional labels.properties
-java -jar core/build/libs/maven-detective-core-*.jar validate-catalog extra.yaml
-java -jar core/build/libs/maven-detective-core-*.jar changes [--project DIR]
-java -jar core/build/libs/maven-detective-core-*.jar why g:a [--project DIR] [--module DIR] [--tree tree.txt|-] [--markdown] [--local-repo DIR]
-java -jar core/build/libs/maven-detective-core-*.jar matrix [--project DIR] [--tree tree.txt|-] [--all] [--markdown] [--pin g:a[:version]]
-java -jar core/build/libs/maven-detective-core-*.jar exclusions [--project DIR] [--tree tree.txt|-] [--all] [--markdown] [--remove]  # exit 3 = stale ones present
-java -jar core/build/libs/maven-detective-core-*.jar duplicates [--project DIR] [--tree tree.txt|-] [--all] [--markdown] [--exclude]  # exit 3 = differing copies at runtime
-java -jar core/build/libs/maven-detective-core-*.jar analyze [--project DIR] [--tree tree.txt|-] [--all] [--markdown] [--declare] [--remove]  # A5, exit 3 = certain findings
-java -jar core/build/libs/maven-detective-core-*.jar upgrade g:a:version|property=value [--project DIR] [--tree …] [--all] [--markdown] [--manage] [--fetch] [--apply]  # A6, exit 3 = downgrade/new conflict, 1 = no place found
-java -jar core/build/libs/maven-detective-core-*.jar preflight [--project DIR] [--network] [--markdown]  # exit 3 = traffic light red
-java -jar core/build/libs/maven-detective-core-*.jar outline build.log|- [--strip] [--context N]
-```
-
-## Class origin (phase 5: Build Doctor asks module A)
-
-- Checks `class-origin` (rule 10, `runtime-class-conflict`) and `class-location` (rule 9, after `ee-namespace`, `source-location`) in `check/ClasspathChecks` (static `JARS` = shared `JarIndex`). `Project.of(ctx)` builds a `PomLocator` from `ctx.projectPoms()` + `env.getLocalRepository()`; module = source file (nearest project `pom.xml`) > `ErrorRecord.getProject()` (log: artifactId, events: g:a:v) / `on project X` > the only non-`pom` module, otherwise `notApplicable`.
-- `deps/ClassOrigin.find(locator, module, reactor, tree|null, projectFiles, Target, index, cancel)`: no tree → `DependencyResolver`; locations `Where` CLASSPATH (classpath order, package search without `isSelf`) → DISPLACED (CONFLICT node and `premanagedVersion` ≠ version, JAR of the requested version available locally) → EXCLUDED (`ExclusionAudit.audit` per project POM of the chain, only USED and declared in the model; only if the class is not on the classpath, or for packages); `searchRepository` (longest repository directory for the package, ≥ 2 levels, > 600 JARs → give up, highest version per g:a). `Target.type/pkg/member`; JarIndex knows no inner classes (`indexName()`).
-- `deps/ClassFile`: mini parser (constant pool, fields, methods) + `Member` from messages: JDK 11+ `'Ret owner.name(Type, …)'` → descriptor, JDK 8 `owner.name(desc)ret`, fields only JDK 17+ (`does not have member field 'type NAME'`). `Hit.getHasMember()` = this copy knows a member with exactly this descriptor.
-- Evaluation: ≥ 2 on the classpath → `DuplicateClasses.analyze` + `Clash.fixesFor(loaded)` if it lacks the member, otherwise a recommendation; 1 → displaced version with the member ⇒ `Project.raise` = `UpgradeSimulator.simulate` over the project POMs of the chain, only with exactly one step, without `note` and if `targetAfter` matches; 0 → exclusion (`remove-exclusion`) > displaced (higher → raise, lower → note "no longer exists") > local repository (`add-dependency`, cause as INFO so that the fix comes first). Compiler: hit with scope test/runtime → `set-scope compile` (inherited → `open-file`, transitive → `add-dependency`); visible hit → note only (reactor module → rebuild with `-am`). `Could not initialize class` → its own cause (static initializer), not a classpath problem.
-- Tests: `check/ClasspathChecksTest` compiles real classes with `javax.tools` (`--release 8`) into JARs of a `@TempDir` repository; `ClasspathChecksTestAccess.compile` for other packages (`deps/ClassFileTest`). No fixture (Surefire would need the network).
-
-## Preflight (`core/preflight/`) and log navigator (`core/io/LogOutline`)
-
-- `Preflight.run(projectDir, BuildSetup, Options)` → `Report` (`Item` per finding: `Topic` SETTINGS/JDK/MAVEN/PROJECT/LOCAL_REPOSITORY/REPOSITORY, `Status` OK/INFO/WARNING/ERROR, `Evidence`, `FixAction`s as on the card; `getLight()` GREEN/YELLOW/RED, `getLocalRepository()`). Every check yields ≥1 row. `PreflightContext` reads settings.xml (user from `setup.getUserSettings()`, otherwise `~/.m2`; global from `BuildSetup.getMavenHome()/conf`; SAX line from the cause), POMs via `ProjectPoms` + `PomLocator` (`missingPoms()` builds all models first).
-- `PreflightChecks`: release = max over modules from `maven.compiler.release/target/source` (interpolated, location = property with the literal value) and `<release>`; with `maven-toolchains-plugin` only INFO + toolchains.xml check; enforcer ranges via `VersionRange` (like the enforcer, unreadable = satisfied). Report a dependency without a version only if the chain and the BOM imports are complete. Never report `maven-default-http-blocker` as an http mirror of its own.
-- **Network only with `Options.network(true)`** (`RemoteRepositories` + `RepositoryProbe.HTTP`: HEAD, proxy from settings.xml incl. `nonProxyHosts`, **never credentials**). Tests inject `Options.probe(...)`. Report a missing parent/BOM as "in no repository" only if all repositories answered (401/error → no verdict).
-- `BuildSetup.getMavenHome()`: command line = MAVEN_HOME/PATH or the unpacked wrapper distribution (`~/.m2/wrapper/dists/…`); the IDE sets `IdeMaven.mavenHome`. `MavenSettings.getProxies()/activeProxy(protocol)`.
-- `LogOutline.of(lines)`: lines 0-based; modules (`---< g:a >---` + `Building …`), plugin steps (`--- mojo (exec) @ x ---`), reactor summary (result/time), `BUILD SUCCESS/FAILURE`, `getFirstError()` skips `NOT_A_CAUSE` (`COMPILATION ERROR :`, `Tests run:` …), download runs ≥ `MIN_FOLD` as a `Fold`. `isDownloadNoise(line)` is also the basis of the console folding (fast exit, tolerates ANSI/`\r`/`\n`).
-- Plugin: `BuildDoctorPanel` has the views card/setup/preflight/log (`showView`). `PreflightView` (host: back/check/runFix) – fixes run through `FixRunner.run` with a synthetic `Result` (session repository = preflight repository, parameter `args` removed → no rebuild). `BuildDoctorService.preflight(network, cancel)` (IDE setup, not on the EDT) + `preflightDone` → `Listener.preflightChanged` (tile in `OverviewPanel`). `LogNavigatorView` (Disposable, editor via `EditorFactory.createViewer`, `clean()` removes ANSI/`\r` – documents only know `\n`). `DownloadConsoleFolding` (`console.folding`, setting `foldDownloads`). Actions `MavenDetective.Preflight` (also in `Maven.NavigatorActionsToolbar`) and `MavenDetective.ShowLog`.
-- Bundle: do not nest `{n,number,#}` inside `choice` (pass a second string parameter); never assemble keys (`MavenDetectiveBundleTest` looks for literals) – `switch` on the enum.
-
-Extension properties: `-Dmaven.ext.class.path=<jar>`, `-DmavenDetective.eventsFile=…`, `-DmavenDetective.report=false`.
-
-## Module A (`core/deps/`, tab "Dependencies")
-
-- `PomFile`: raw POM via SAX **with line numbers** (properties, dependencies, dependencyManagement, parent); profiles are not evaluated, only reported.
-- `PomLocator`: parent via `relativePath` → reactor → local repository; never the network; missing POMs in `getMissing()`.
-- `EffectiveModel`: rebuilds Maven's order – inherit (child wins), interpolate in the context of the **child**, then BOM imports (first wins, the BOM is interpolated in its **own** context). Every value keeps file+line.
-- `VersionExplainer` → `VersionExplanation` (steps with `Kind`, file, line, level; `Source` DIRECT/MANAGED/BOM/TRANSITIVE/UNKNOWN). Tree optional (`DepNode`, from the IDE's `IdeMaven.dependencyTree` or `DependencyTreeParser` for `dependency:tree -Dverbose`).
-- Tests build a project + local repository in a `@TempDir` (`VersionExplainerTest`). Plugin: `DependenciesPanel`, `WhyThisVersionAction` (EditorPopupMenu, `pom.xml` only).
-- **A2** `ConflictMatrix.build(locator, root, poms, trees)`: cell per module from the tree (INCLUDED, BFS), without a tree only direct dependencies (`isPartial`). Divergent row → `Pin` in the **nearest common parent within the project**, version = `MavenVersion.max`; `Blocker` = a direct `<version>` or management closer to the module (BOM imports never block). Columns without cells for `packaging pom` are dropped.
-- `PomEditor.pinManagedVersion` → `Edit` (offset/length/text/line): own tag scanner, only paths directly under `project` (profiles untouched), keeps indentation/line endings; existing entry → change the version or the `${prop}` of the same POM. No DOM round trip. The plugin applies the `Edit` to the `Document` (undo), `FixExecutor` to the file.
-- Plugin: tab `ConflictMatrixPanel` ("Conflicts"), double-click → `DependenciesPanel.show`; after a pin `IdeMaven.reimport`. CLI: `matrix [--tree …] [--all] [--markdown] [--pin g:a[:version]]`.
-- **A4** `ExclusionAudit.build/audit`: for each `<exclusion>` (only those written in the POM, `dependencies` + `dependencyManagement`) rebuild the transitive tree of the dependency from local POMs (`Closure`: compile/runtime, without optional, deeper exclusions apply, first hit per GA wins, management of the **checking** module before the value in the dependency's POM) – once without exclusions, once with the remaining ones. Status `USED`/`REDUNDANT`/`STALE`/`UNKNOWN`; a missing POM → `UNKNOWN`, never `STALE`. `PomFile.Dep` has `getExclusionEntries()` (with line, `matches` with `*`) and `isOptional()`.
-- `PomEditor.removeExclusion(xml, g, a, "eg:ea", managed)`: the scan now knows all dependencies (`DepEntry` incl. exclusions); the last exclusion takes `<exclusions>` with it, whole lines are removed; with duplicates the first one.
-- Plugin: `StaleExclusionInspection` (localInspection XML, `<depends>com.intellij.modules.xml</depends>`, description `inspectionDescriptions/MavenDetectiveStaleExclusion.html`) reads the saved file, maps findings to the PSI by structure (not lines), the quick fix deletes the PSI tag. Static `PomCache` (mtime+size) via `PomLocator(root, repo, cache)`.
-
-- **A3** `ModuleClasspath.of(locator, pom, tree, reactor)`: with a tree, INCLUDED nodes in pre-order (= Maven 3 classpath), `directDependenciesBringing(ga)` also counts CONFLICT/DUPLICATE paths; without a tree, `ExclusionAudit.Closure` per direct dependency (now has `decls`), nearest wins, tie → first declaration, order estimated. Managed scope/exclusions are merged in. `target/classes` of the module (`isSelf`) and of reactor modules. JAR path by repository layout (`test-jar`→`-tests`, `ejb-client`→`-client`, timestamped snapshots → `-SNAPSHOT` folder).
-- `JarIndex` (thread-safe, cache by mtime+size; the plugin keeps a static instance): class name + CRC32 from the central directory; without inner classes, `module-info`, `package-info`, `META-INF/`.
-- `DuplicateClasses.build(locator, poms, trees, index, cancellation)` → `ModuleResult` (clashes, `unreadable`) → `Clash` per JAR group (`differing`, `isMain` = ≥2 non-test JARs). Recommendation: table `KNOWN` (drop/keep GAs) before "fully contained" (with several: transitive before direct, otherwise today's loser); otherwise `drop == null`. `fixesFor(entry)`: `add-exclusion` per direct dependency (in the POM where it is declared), declared directly → `open-file`.
-- `PomEditor.addExclusion(xml, g, a, "eg:ea")`: only `project/dependencies`, prefers entries without a classifier, duplicate → `IllegalArgumentException`. Plugin: tab `DuplicateClassesPanel` (checks only on click), `FixRunner.addExclusions` = one undo step + reimport.
-- **A5** Basis = classes the sources **name** (`ClassUsages`: main/test, first location, wildcards with the simple names of the file). CLI: `SourceScanner` (text without comments/strings, `src/{main,test}/{java,kotlin,groovy}` + `target/generated(-test)-sources`). IDE: `IdeUsages.collect` (a PSI visitor resolves references, per file `ReadAction.nonBlocking().inSmartMode().executeSynchronously()` + `ClassUsages.addAll`, Kotlin/Groovy via the scanner); the plugin depends on `com.intellij.java`.
-- `DependencyUsage.build(locator, poms, trees, index, UsageSource, cancel)`: name → entry (strip inner classes/members; main: first compile/provided/system, otherwise runtime; test: first). `UNDECLARED` (not direct, not declared; `isViaBundle` = via a starter without classes → CLI only with `--all`, IDE via option), `UNUSED` (no name; a starter counts as used if something it brings is named; runtime + table `RUNTIME_ONLY` never; `JarIndex.Contents.getServices()` ⇒ `isCertain=false`), `TEST_ONLY` (compile/provided, only tests). Inherited declaration → only `open-file`. Reactor modules without `target/classes` from source file names. Without sources no UNUSED.
-- **A6** `DependencyResolver.resolve(locator, pom)` → `Tree` (DepNode tree like `dependency:tree -Dverbose`, `getMissing()`): BFS, nearest wins/first declaration, the module's management for version/scope/exclusions of transitive dependencies (`premanaged*` set), test/provided/system/optional not transitive, scope like `JavaScopeDeriver`, the winner takes the widest scope (`JavaScopeSelector`). Losers CONFLICT/DUPLICATE/CYCLE, not expanded.
-- `UpgradeSimulator.simulate(locator, poms, Request, realTrees, cancel)`: `Planner` looks for the lever – parent (`Target.PARENT`) → BOM import in the model (`BOM`) → artifact: direct `<version>` / management in the project / `${p}` (defined in the project → there, outside → override in the topmost project POM) / BOM with the same version number → raise the BOM / otherwise `pin-version` in `topmost` (topmost project POM of the chain); `Request.pinned()` (`--manage`) forces a pin; `Request.property` (`name=value`). Steps = FixActions (`set-version`/`pin-version`, parameter `current`), applied in memory via `PomEditor.forFix` → `PomLocator.withOverrides(Map<Path,String>)` (parses via `PomFile.parse(path, xml)`, own cache). Both trees with `DependencyResolver` (never mix the real tree with the simulation). `ModuleResult`: `Delta` (ADDED/REMOVED/UPGRADED/DOWNGRADED/SCOPE over INCLUDED nodes per g:a:type:classifier), new `Risk` (a CONFLICT loser requests a higher version), `note` (target stays old, text from `VersionExplainer`), `deviation` (simulated-before vs. real tree). `missing` = only newly missing.
-- `PomFetcher`: the only network access in module A, only on request. Temporary POM with the missing GAVs as `type=pom` + the `<repositories>` of the project POMs, `maven-dependency-plugin:3.8.1:collect` (POMs only), `-Dmaven.repo.local`; `executable()` = `./mvnw` > `<mavenHome>/bin/mvn` > `mvn`. Up to 4 rounds, stops when there is no progress. `UpgradeSimulator.localVersions(repo, g, a)` for suggestions.
-- `PomEditor.setVersion(xml, section, g, a, v)` (parent/dependencies/dependencyManagement, prefers entries without a classifier) and `setProperty(xml, name, v)` (missing → into `<properties>` or a new `<properties>` before dependencyManagement/dependencies/build). The scan knows `parentFields/parentRanges`, `propertiesRange`, `dmStart`.
-- Plugin A6: tab `UpgradeSimulatorPanel` ("Upgrade Simulator"; suggestions from trees/parents/BOM imports, versions from the local repository; "Download Missing POMs" = `Task.Backgroundable` with the IDE's `JAVA_HOME` and `IdeMaven.mavenHome`; "Apply" = `FixRunner.editPoms`), `SimulateUpgradeAction` (EditorPopupMenu, `<dependency>` or `<parent>`).
-- `DependencyUsage.undeclared(cp, entry, class, test, file, line, index)` for the live inspection `UndeclaredDependencyInspection` (Java imports; classpath cached on `ProjectRootManager` + POM; `ModuleClasspath.find(Path | g, a)`). Tab `DependencyUsagePanel` ("Usage", multi-selection, `FixRunner.editPoms`). `IdeUsages.JARS` = shared `JarIndex` (also A3).
-
-## Plugin UI (plan: `Maven Detective – UI-Plan.md`, local only)
-
-- Every page of the tool window extends `idea/ui/DetectivePanel` (`SimpleToolWindowPanel`): `installToolbar(leading, ActionGroup, trailing)`, `setBody`, `setStatus`, `background(text).run(c -> …, result -> …)` (generation, cancellation via `Cancellation`, loading indicator, errors → `failed`), `rows(table, location, text)` (context menu `MavenDetective.RowPopup`, F4 via `path:line`, Ctrl+C), `emptyText`, `toggle`/`filterGroup`/`searchField`. Hooks for shared actions: `supportsRefresh/refresh/refreshText/refreshIcon`, `canCopyMarkdown/markdown`.
-- No `JButton`s in `FlowLayout` bars: commands = `AnAction` (registered in `plugin.xml`, text in the bundle `action.<id>.text`), the main action for the selection = `FixBar.primary(button)`. Detail HTML via `HtmlView` + `Html.esc/fileLink/pomLink`, colours from `DetectiveColors`.
-- Structure (U2): three tabs – `OverviewPanel` (tiles `ui/Tile`), `BuildDoctorPanel`, `DependencyAnalysisView` (navigation on the left, pages A1/A2/A3/A4/A5/A6 on the right). Jumps only via `Navigator.open(project, PanelClass.class, p -> …)` / `buildDoctor` / `find` (without switching), never via tab names. State per analysis in `AnalysisResults` (`running`/`set`/`aborted`, `Summary.done(n, text)`; finished after a Maven import → `STALE`, listener `mavenImported()`): cheap pages recompute, expensive ones call `setStale(true)` (bar "Check again" → `refresh()`). New page ⇒ add it to `DependencyAnalysisView.pages`, report the state, override `aborted()`. Last run/badge: `BuildDoctorService.getLastRun()`, `Listener.runFinished`.
-- Build Doctor (U3): `BuildDoctorPanel` = history (`BuildDoctorService.getHistory()`, `Run(green, at, result, name, check)`, 20 in memory) on the left + on the right `DiagnosisCard` (Swing components, `ui/Badge`, `ui/Section`, `ui/TrackingPanel` for wrapping text) or `SetupComparisonView` (table). Fix-and-check loop: `FixRunner.rebuild(…, fixLabel)` calls `service.expectCheck` before every restart; `MavenRunListener` reports `runStarted`/`runAborted`; the next finished run carries `FixCheck`. Console: `BuildFailureConsoleFilter` (`consoleFilterProvider`, link on `BUILD FAILURE`, inlay only as a hint – console inlays are not clickable). "Wrong diagnosis?" = `MisdiagnosisDialog` → `FixRunner.reportMisdiagnosis(…, rule, note)`. `ActionLink(String, lambda)` is ambiguous → cast to `(ActionListener)`; `HideableDecorator` is deprecated → `ui/Section`.
-- Editor (U4): `PomInsights` (project service) supplies `Facts` per `pom.xml` (managed/conflicts/risks/clashes; CachedValue on VFS + its own tracker; matrix in the background or from `ConflictMatrixPanel`, duplicate classes only from `DuplicateClassesPanel`, discarded after an import) – never compute anything expensive in the daemon itself. Consumers: `ManagedVersionInlayProvider` (declarative inlay, `$OpenLocation` = `inlayActionHandler`), `ConflictCodeVisionProvider` (+`$Settings`), `PomFindingsLineMarkerProvider` (on the XML_NAME leaf of the opening `<dependency>`), `LastBuildNotificationProvider` (reads `getLastRun()`, not the EDT history; `BuildDoctorService.remember` triggers `EditorNotifications`). PSI helper `PomTags` (structure instead of lines). `WhyThisVersionPopup` + intentions (`intentionDescriptions/<Class>/`); the actions also hang in `Maven.DependencyMenu`/`ProjectViewPopupMenu` via `IdeMaven.selectedDependency`. Core: `PomHints.managedVersions`, `UpgradeSimulator.risks` (public, `Risk.getDirect()`). Kotlin APIs from Java: lambdas return `Unit.INSTANCE`; deprecated: `DaemonCodeAnalyzer.restart()` → `restart(Object)`, `InlayActionHandler.handleClick(Editor,…)` → `(EditorMouseEvent,…)`. The platform test framework (`BasePlatformTestCase`) is not in the offline cache.
-- Dependency views (U5): A1 `VersionTimeline` (timeline, breadcrumb; `displacedVersion` reads "Displaced: X via …" from the core text), A2 row-header `JBTable` + `DetectiveColors.versionBackground`, cell context menu via `DetectivePanel.rows(scroll, popupOn, extraActions, …)`; A3/A4/A5 `ui/FindingTree<T>` (CheckboxTree group → finding, `checkable` = has a fix); A4 page `ExclusionsPanel` (state `Analysis.EXCLUSIONS`, recomputes after an import by itself; overview only `check(ExclusionsPanel.class)`); A6 `UpgradeResultEditor` (`fileEditorProvider`, `ResultFile extends LightVirtualFile` holds the page, the page reports via `addResultListener`), `UpgradeLabels` (markers, ↑↓+−~).
-- **Every POM change with a preview:** `FixRunner.editPoms` → `PomChanges.plan` (in memory, file by file, own `PomChanges.Edit`) → `PomChangePreviewDialog` (`PomDiffView` = diff viewer) → writes only if re-planning yields the same texts. Diff already shown (editor tab): `editPoms(…, shown)`. Never change POMs directly via `doc.replaceString`; switch `DetectiveSettings.previewPomFixes` (action `MavenDetective.PreviewPomFixes`, settings page).
-- Settings (U6): `DetectiveSettings` (app service, `mavenDetective.xml`) + `DetectiveConfigurable` (*Tools | Maven Detective*, `FormBuilder`): `notifyRedBuild`, `rebuildAfterFix` (`FixRunner.rebuild` asks, `restart` does not; fix type `rebuild` always starts), `previewPomFixes`, `snapshots`/`snapshotDir` (like `-DmavenDetective.home`, `snapshotStore()` → `null` = off; `BuildDoctorService` fetches the store on every call), `usageViaStarters`. Settings the IDE owns (inlays, code vision, inspections) are only linked (`Settings.KEY` → `select(find(id))`). First steps: `FirstSteps` (`GotItTooltip`, IDs `io.github.bitshiftdev.mavendetective.first*`, `reset()` deletes `got.it.tooltip.<id>`; the card sets the client property `DiagnosisCard.CAUSE`; `PomOpened` = `FileEditorManagerListener`); `UiNotifyConnector.doWhenFirstShown` is obsolete → `FirstSteps.whenShown`. Empty states: the page overrides `about()` (two lines, `\n`), `intro(…)` instead of `emptyText` for "not checked/nothing found/no project". Colours only via `DetectiveColors.named(…)` (ends up in `palette()`); `DetectiveColorsTest` checks WCAG contrast (text 4.5, glyphs 3); secondary text on tinted cells = `TINTED_SECONDARY`. New UI icons in `icons/expui/` (16 × 16 + `@20x20`) via `iconMapper` (`MavenDetectiveIconMappings.json`) – the platform does not look for `@20x20` by itself.
-- Texts: `MavenDetectiveBundle.message(key)`, **never text in code** (also HTML details, column headers, undo names `command.*`). Two files: `MavenDetectiveBundle.properties` = **English (default)**, `_de` = German; a new key always goes into both. Language = `DetectiveSettings.getLanguage()` (AUTO/ENGLISH/GERMAN); `MavenDetectiveBundle` loads itself (`getNoFallbackControl`, no `DynamicBundle` – there is no German IDE language pack), `reload()` after a change. Registered actions call `MavenDetectiveBundle.localize(this, presentation)` at the start of `update`. `plugin.xml` texts (inspection `key`, inlay `nameKey`, description HTML) are read by the platform in the IDE language → English. MessageFormat only with parameters: then no `'` (use ’), without parameters `{…}` stays literal; no leading spaces in the value (properties strips them). Tests comparing text: `MavenDetectiveBundle.useForTests(GERMAN)` + reset in `@AfterEach`. `MavenDetectiveBundleTest`: keys from code/`plugin.xml` in both files, same keys and placeholders, valid MessageFormats. The core language follows the setting (`MavenDetectiveBundle.connectCore` → `Texts.setSource`, when the class loads and via `CoreLanguage` = `AppLifecycleListener`). The plugin reads core text only via templates: `VersionTimeline.displacedVersion` via `VersionExplainer.DISPLACED`, the report via `Reports.footer()`.
-
-## Open items (see `STATUS.local.md`)
-
-Gate 1 (measure 30 real logs with `evaluate`) is pending; the plugin (incl. A1, preflight, log navigator) has not yet been clicked through in `runIde`; the extension is not published (`.mvn/extensions.xml` in CI does not work yet); module A: A1–A6 done, UI plan U1–U5 implemented, U6 without screenshots (UI and core switchable between English and German, English not proofread by a native speaker; nothing clicked in `runIde`); the Plugin Verifier needs the network (cannot run in the sandbox). Before larger features, check *Next steps* in `STATUS.local.md`.
-
-## Release
-
-Process and secrets in `RELEASING.md`. `CHANGELOG.md` is **English** (Keep a Changelog): the `## [x.y.z]` section becomes the Marketplace change notes (HTML) via the `Changelog` object in `intellij-plugin/build.gradle.kts` and the GitHub release text via `:intellij-plugin:releaseNotes` – only `### `, `- `, `**…**`, `` `…` ``, `*…*`, `[t](u)`. New feature ⇒ a line under `## [Unreleased]`. Tag `v<version>` → `release.yml` (draft with `maven-detective-<v>.zip`, `maven-detective-cli-<v>.jar`, extension JAR, `SHA256SUMS`); publishing the draft → `publish.yml` (Marketplace, environment `marketplace`; Maven Central with `USER_MANAGED` ends at `VALIDATED` – the user clicks **Publish** under central.sonatype.com → Deployments, Claude cannot). `releaseNotes` reads `## [<version>]`, for a `-SNAPSHOT` `## [Unreleased]`; release versions fail if the section is missing or empty, a SNAPSHOT may have an empty `[Unreleased]` (normal right after a release – `build.yml`'s plugin job runs `releaseNotes` on main). After a release: `version=<next>-SNAPSHOT`, leave `## [Unreleased]` as an empty heading. CI flake: fixture `10-ear-module-not-dependency` downloads `maven-ear-plugin` from Central into an empty repo; "The POM for …maven-ear-plugin… is missing" + card "artifact not resolvable" instead of `javaee-packaging` = network, not code → `gh run rerun <run-id> --failed`. The repository is still private; checklist for switching in `RELEASING.md`.
-
-## Git
-
-Account BitShiftDev. **No Claude attribution** in commits or PRs (no `Co-Authored-By`, no "Generated with Claude"). Commit messages in German, style like `git log`.
+[refs]
+refs/catalog.md: diagnosis flow, build-doctor-v1.yaml, regex/MiniYaml limits, _en texts, javac locales, test logs (logs/, logs-negative/, logs-multi/), new-rule steps
+refs/checks.md: Check API, CheckBench/Diagnoses tests, ChecksContractTest VARS, log numbers, cancellation, quick-fix types + adding one, class origin (rules 9/10), preflight, LogOutline
+refs/module-a.md: deps/ A1–A6 (PomFile, PomLocator, EffectiveModel, ConflictMatrix, ExclusionAudit, ModuleClasspath, JarIndex, DuplicateClasses, DependencyUsage, DependencyResolver, UpgradeSimulator, PomFetcher), PomEditor
+refs/plugin.md: DetectivePanel, Navigator, AnalysisResults, card/history/fix loop, preflight + log views, editor insights, dependency views, POM preview, settings, bundle/MessageFormat, colours/icons, IntelliJ API pitfalls
+refs/extension-ci.md: extension properties + events, snapshots, fixtures + fixtures.txt, Maven version matrix, install-maven.sh, compileAgainstMaven, CI jobs, acceptance project
+refs/release.md: CHANGELOG → release notes, tag + workflows, Maven Central publish, CI flake
