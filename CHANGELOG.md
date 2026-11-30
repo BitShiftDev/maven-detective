@@ -16,6 +16,7 @@
 - Maven extension: compiler errors are recognised on the card in the Maven log and from the events file; the extension only kept "Compilation failure", not the `javac` lines below it, so every compiler error showed "Unknown error" there (the IDE reads the text log and was not affected).
 - Compiler errors from a `javac` running in German, Japanese or Chinese (`Package … ist nicht vorhanden`, `Symbol nicht gefunden`, …) are recognised; Maven compiles in its own JVM, so the messages follow its locale – before, the card showed "Unknown error".
 - A plugin without `<version>` that is found in no plugin repository (`Error resolving version for plugin …`) is recognised as *Plugin missing or without version* instead of "Unknown error".
+- CLI: `diagnose`, `evaluate`, `outline` and `--tree` read logs that are not UTF-8 – a Maven log written by a Windows console (code page, e.g. `»` in Surefire's summary) or redirected by PowerShell (UTF-16) – instead of stopping with "Input length = 1".
 
 ## [0.1.2] - 2026-11-19
 

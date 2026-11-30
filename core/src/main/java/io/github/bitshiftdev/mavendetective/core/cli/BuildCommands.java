@@ -11,6 +11,7 @@ import io.github.bitshiftdev.mavendetective.core.io.EventLog;
 import io.github.bitshiftdev.mavendetective.core.io.LogOutline;
 import io.github.bitshiftdev.mavendetective.core.preflight.Preflight;
 import io.github.bitshiftdev.mavendetective.core.io.MavenLogParser;
+import io.github.bitshiftdev.mavendetective.core.io.TextFile;
 import io.github.bitshiftdev.mavendetective.core.model.BuildFailure;
 import io.github.bitshiftdev.mavendetective.core.report.Reports;
 import io.github.bitshiftdev.mavendetective.core.snapshot.BuildSnapshot;
@@ -22,6 +23,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.io.Reader;
+import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
@@ -105,7 +107,7 @@ final class BuildCommands {
     static int outline(CliOptions o, PrintStream out, InputStream stdin) throws IOException {
         List<String> lines = new ArrayList<String>();
         Reader r = "-".equals(o.target) ? new InputStreamReader(stdin, StandardCharsets.UTF_8)
-                : Files.newBufferedReader(Paths.get(o.target), StandardCharsets.UTF_8);
+                : open(Paths.get(o.target));
         try {
             java.io.BufferedReader br = new java.io.BufferedReader(r);
             String line;
@@ -157,7 +159,7 @@ final class BuildCommands {
         Properties labels = new Properties();
         Path labelFile = dir.resolve("labels.properties");
         if (Files.isRegularFile(labelFile)) {
-            Reader r = Files.newBufferedReader(labelFile, StandardCharsets.UTF_8);
+            Reader r = open(labelFile);
             try {
                 labels.load(r);
             } finally {
@@ -232,11 +234,21 @@ final class BuildCommands {
         if (file.getFileName().toString().endsWith(".jsonl")) {
             return EventLog.read(file);
         }
-        Reader r = Files.newBufferedReader(file, StandardCharsets.UTF_8);
+        Reader r = open(file);
         try {
             return MavenLogParser.parse(r);
         } finally {
             r.close();
         }
+    }
+
+    /**
+     * Log oder andere Textdatei des Nutzers: UTF-8, wenn die Bytes gültiges UTF-8 sind, sonst ISO-8859-1;
+     * UTF-16 mit BOM (Umleitung in der PowerShell) ebenso. Unter Windows schreibt Maven das Log in der
+     * Codepage der Konsole ({@code »} in Surefires Zusammenfassung ist dann kein UTF-8) – strikt als UTF-8
+     * gelesen brach die Diagnose mit „Input length = 1“ ab.
+     */
+    static Reader open(Path file) throws IOException {
+        return new StringReader(TextFile.read(file).getText());
     }
 }
