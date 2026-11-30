@@ -58,6 +58,14 @@ while IFS='|' read -r dir rule args since; do
   from_events="$(java -cp "$EXT_JAR" io.github.bitshiftdev.mavendetective.core.cli.Main diagnose "$events" --id 2>/dev/null)"
   from_log="$(java -cp "$EXT_JAR" io.github.bitshiftdev.mavendetective.core.cli.Main diagnose "$log" --project "$HERE/$dir" --id 2>/dev/null)"
   card_in_log="nein"; grep -q "Maven Detective .* Build Doctor" "$log" && card_in_log="ja"
+  # Optional expect-card.txt: Zeilen (erweiterte Regex), die die Karte im Log zusätzlich enthalten muss
+  if [[ "$card_in_log" == "ja" && -f "$HERE/$dir/expect-card.txt" ]]; then
+    while IFS= read -r pattern; do
+      pattern="${pattern%$'\r'}"
+      [[ -z "$pattern" || "$pattern" == \#* ]] && continue
+      grep -qE "$pattern" "$log" || card_in_log="ohne „$pattern“"
+    done < "$HERE/$dir/expect-card.txt"
+  fi
   cp "$log" "$LOGS/$dir.log"; [[ -f "$events" ]] && cp "$events" "$LOGS/$dir.events.jsonl"
 
   if [[ "$from_events" == "$rule" && "$from_log" == "$rule" && "$card_in_log" == "ja" ]]; then

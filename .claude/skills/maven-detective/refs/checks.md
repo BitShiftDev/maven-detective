@@ -27,7 +27,7 @@ deps/ClassFile: mini parser (constant pool, fields, methods); Member from messag
 0 ⇒ exclusion (remove-exclusion) > displaced (higher ⇒ raise, lower ⇒ note "no longer exists") > local repo (add-dependency; cause as INFO so fix comes first)
 compiler: hit with scope test/runtime ⇒ set-scope compile (inherited ⇒ open-file, transitive ⇒ add-dependency); visible hit ⇒ note only (reactor module ⇒ rebuild with -am)
 "Could not initialize class" ⇒ own cause (static initializer), not classpath
-tests: ClasspathChecksTest compiles real classes via javax.tools (--release 8) into JARs of @TempDir repo; ClasspathChecksTestAccess.compile for other packages (ClassFileTest); no fixture (Surefire needs network)
+tests: ClasspathChecksTest compiles real classes via javax.tools (--release 8) into JARs of @TempDir repo; ClasspathChecksTestAccess.compile for other packages (ClassFileTest); end-to-end: fixture 12-no-such-method (real mvn + Surefire, rule 10 displaced ⇒ raise)
 
 [preflight core/preflight]
 Preflight.run → Report: Item per finding (Topic, Status, Evidence, FixActions like card), light GREEN|YELLOW|RED; every check yields ≥1 row

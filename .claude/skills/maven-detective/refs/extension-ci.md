@@ -12,6 +12,8 @@ IDE vs extension snapshots: compare only what both measure same way
 [fixtures]
 fixtures/NN-name/ + line in fixtures/fixtures.txt: `<dir> | <rule-id> | <mvn-args> [| <min Maven version>]`; 4th column ⇒ skipped on older Maven (http blocker exists only since 3.8.1)
 optional setup.sh gets local repo as $1; each fixture own empty local repo
+optional expect-card.txt: one ERE per line, must match card in Maven log besides rule id (Windows transliterates ä → ae, → → ->); use when rule id alone would pass with a broken check
+12-no-such-method: setup.sh compiles text-util 1.0/2.0 + greeter (needs 2.0) with javac -source 8 into local repo; Surefire 3.5.4 + JUnit 4 from Central (network); text log via CLI lacks -Dmaven.repo.local ⇒ class-origin finds no JARs there (rule id still matches)
 run-fixtures.sh: per fixture events path AND log fallback AND card in log; plus 09-changed-since-green (green → change version → red, snapshot diff) and extensions.xml from Central
 logs of every run ⇒ build/fixture-logs/<maven-version>/ (FIXTURE_LOGS overrides) = raw source for test logs
 other Maven locally: `export PATH="$(bash fixtures/install-maven.sh <version|latest-4> "$TMPDIR/maven"):$PATH"` (downloads ⇒ outside sandbox)

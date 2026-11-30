@@ -1,0 +1,5 @@
+# Zeilen der Karte im Maven-Log (erweiterte Regex, je Zeile eine), die run-fixtures.sh zusätzlich zur
+# Regel-ID verlangt: Sie belegen, dass class-origin aus den Surefire-Berichten den Classpath gelesen hat.
+# Ohne UTF-8-Konsole (Windows) schreibt die Extension die Karte transliteriert: ä → ae.
+Verdr(ä|ae)ngt: text-util:2\.0
+text-util in no-such-method auf 2\.0 setzen

@@ -1,0 +1,41 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <!-- Regel 10 mit echtem Surefire: greeter 1.0 braucht text-util 2.0 (Text.shout), die direkte
+       Dependency text-util 1.0 gewinnt als nähere – der Test endet mit NoSuchMethodError.
+       Die Bibliotheken legt setup.sh im lokalen Repository an; Plugins und JUnit kommen aus Central. -->
+  <groupId>fixture</groupId><artifactId>no-such-method</artifactId><version>1.0</version>
+  <properties>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <!-- source/target statt release: Der Job extension-on-java8 kompiliert mit javac 8 -->
+    <maven.compiler.source>1.8</maven.compiler.source>
+    <maven.compiler.target>1.8</maven.compiler.target>
+  </properties>
+  <dependencies>
+    <dependency>
+      <groupId>com.example.fixture</groupId><artifactId>greeter</artifactId><version>1.0</version>
+    </dependency>
+    <dependency>
+      <groupId>com.example.fixture</groupId><artifactId>text-util</artifactId><version>1.0</version>
+    </dependency>
+    <dependency>
+      <groupId>junit</groupId><artifactId>junit</artifactId><version>4.13.2</version><scope>test</scope>
+    </dependency>
+  </dependencies>
+  <build>
+    <!-- Feste Versionen: Die Standard-Bindungen unterscheiden sich zwischen Maven 3.6 und 4 -->
+    <plugins>
+      <plugin>
+        <artifactId>maven-resources-plugin</artifactId>
+        <version>3.3.1</version>
+      </plugin>
+      <plugin>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.13.0</version>
+      </plugin>
+      <plugin>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.5.4</version>
+      </plugin>
+    </plugins>
+  </build>
+</project>
