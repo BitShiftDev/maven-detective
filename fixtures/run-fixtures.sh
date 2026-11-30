@@ -55,8 +55,9 @@ while IFS='|' read -r dir rule args since; do
   (cd "$HERE/$dir" && mvn -B -Dmaven.repo.local="$repo" -Dmaven.ext.class.path="$EXT_JAR" \
       -DmavenDetective.eventsFile="$events" -DmavenDetective.home="$WORK/$dir/home" $args > "$log" 2>&1)
 
-  from_events="$(java -cp "$EXT_JAR" io.github.bitshiftdev.mavendetective.core.cli.Main diagnose "$events" --id 2>/dev/null)"
-  from_log="$(java -cp "$EXT_JAR" io.github.bitshiftdev.mavendetective.core.cli.Main diagnose "$log" --project "$HERE/$dir" --id 2>/dev/null)"
+  # stderr der Diagnose aufheben: Bei einem Fehlschlag zeigt es die Exception (sonst nur eine leere Regel-ID)
+  from_events="$(java -cp "$EXT_JAR" io.github.bitshiftdev.mavendetective.core.cli.Main diagnose "$events" --id 2>"$WORK/$dir/events.err")"
+  from_log="$(java -cp "$EXT_JAR" io.github.bitshiftdev.mavendetective.core.cli.Main diagnose "$log" --project "$HERE/$dir" --id 2>"$WORK/$dir/log.err")"
   card_in_log="nein"; grep -q "Maven Detective .* Build Doctor" "$log" && card_in_log="ja"
   # Optional expect-card.txt: Zeilen (erweiterte Regex), die die Karte im Log zusätzlich enthalten muss
   if [[ "$card_in_log" == "ja" && -f "$HERE/$dir/expect-card.txt" ]]; then
@@ -73,6 +74,12 @@ while IFS='|' read -r dir rule args since; do
   else
     fail=$((fail + 1)); printf '  ✗ %-28s erwartet %s | Events: %s | Log: %s | Karte im Log: %s\n' "$dir" "$rule" "$from_events" "$from_log" "$card_in_log"
     sed -n '1,40p' "$log" | sed 's/^/      /'
+    for err in events log; do
+      if [[ -s "$WORK/$dir/$err.err" ]]; then
+        echo "      --- stderr der Diagnose ($err) ---"
+        sed -n '1,40p' "$WORK/$dir/$err.err" | sed 's/^/      /'
+      fi
+    done
   fi
 done < "$HERE/fixtures.txt"
 

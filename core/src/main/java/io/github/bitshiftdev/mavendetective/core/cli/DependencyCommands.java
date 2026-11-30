@@ -139,7 +139,7 @@ final class DependencyCommands {
             return trees;
         }
         Reader r = "-".equals(o.tree) ? new InputStreamReader(stdin, StandardCharsets.UTF_8)
-                : Files.newBufferedReader(Paths.get(o.tree), StandardCharsets.UTF_8);
+                : BuildCommands.open(Paths.get(o.tree));
         try {
             for (DepNode n : DependencyTreeParser.parse(r)) {
                 trees.put(n.ga(), n);
