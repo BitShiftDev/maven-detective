@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-11-30
+
 ### Changed
 
 - The Maven extension is tested in CI against Maven 3.8, 3.9, 3.10 and the latest Maven 4 release candidate (3.6.3 is measured as well); the README names the Maven Central coordinates instead of a placeholder note.
@@ -130,7 +132,8 @@ First public release: IntelliJ plugin, Maven core extension and command line sha
 - Maven core extension (`-Dmaven.ext.class.path=…`) prints the diagnosis card into the Maven log and can write structured events; runs on Maven 3.9 with Java 8 and later and never changes the build.
 - Release workflow prepared for Maven Central (`io.github.bitshiftdev.mavendetective:maven-detective-core` and `io.github.bitshiftdev.mavendetective:maven-detective-extension`); the artifacts are not on Central yet, so `.mvn/extensions.xml` does not work until then – use the JAR from the GitHub release.
 
-[Unreleased]: https://github.com/BitShiftDev/maven-detective/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/BitShiftDev/maven-detective/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/BitShiftDev/maven-detective/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/BitShiftDev/maven-detective/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/BitShiftDev/maven-detective/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/BitShiftDev/maven-detective/releases/tag/v0.1.0
