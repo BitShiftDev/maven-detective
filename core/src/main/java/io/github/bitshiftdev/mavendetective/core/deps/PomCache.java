@@ -3,6 +3,7 @@ package io.github.bitshiftdev.mavendetective.core.deps;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -68,15 +69,13 @@ public final class PomCache {
      */
     @SuppressWarnings("unchecked")
     public <T> T view(Path file, Reader<T> reader) {
-        long modified;
-        long size;
-        try {
-            modified = Files.getLastModifiedTime(file).toMillis();
-            size = Files.size(file);
-        } catch (IOException e) {
+        BasicFileAttributes attrs = attributes(file);
+        if (attrs == null) {
             views.remove(file);
             return null;
         }
+        long modified = attrs.lastModifiedTime().toMillis();
+        long size = attrs.size();
         View v = views.get(file);
         if (v != null && v.settled && v.modified == modified && v.size == size) {
             return (T) v.value;
@@ -94,6 +93,15 @@ public final class PomCache {
         return value;
     }
 
+    /** Zeit und Größe mit einem Dateisystem-Aufruf; {@code null}, wenn die Datei fehlt oder nicht lesbar ist. */
+    private static BasicFileAttributes attributes(Path file) {
+        try {
+            return Files.readAttributes(file, BasicFileAttributes.class);
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
     /** Alles vergessen (IDE: wenig Speicher). */
     public void clear() {
         entries.clear();
@@ -102,15 +110,13 @@ public final class PomCache {
 
     /** Gecachte oder frisch gelesene POM; {@code null}, wenn sie fehlt oder kaputt ist. */
     PomFile load(Path file) {
-        long modified;
-        long size;
-        try {
-            modified = Files.getLastModifiedTime(file).toMillis();
-            size = Files.size(file);
-        } catch (IOException e) {
+        BasicFileAttributes attrs = attributes(file);
+        if (attrs == null) {
             entries.remove(file);
             return null;
         }
+        long modified = attrs.lastModifiedTime().toMillis();
+        long size = attrs.size();
         Entry e = entries.get(file);
         if (e != null && e.settled && e.modified == modified && e.size == size) {
             return e.pom;

@@ -17,6 +17,7 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -464,6 +465,8 @@ final class PreflightChecks {
             for (String gav : ctx.missingPoms()) {
                 failed.addAll(lastUpdated(repo, gav, "pom"));
             }
+            // dieselben Koordinaten stehen in vielen Modulen (geerbt oder je Modul deklariert): je Artifact einmal ins Repository
+            Set<String> checked = new HashSet<String>();
             for (PomFile pom : ctx.poms()) {
                 ctx.options.cancellation.check();
                 EffectiveModel model = ctx.model(pom);
@@ -479,7 +482,10 @@ final class PreflightChecks {
                         continue;
                     }
                     String ext = "pom".equals(d.dep.getType()) ? "pom" : "jar";
-                    failed.addAll(lastUpdated(repo, d.dep.getGroupId() + ":" + d.dep.getArtifactId() + ":" + version, ext));
+                    String gav = d.dep.getGroupId() + ":" + d.dep.getArtifactId() + ":" + version;
+                    if (checked.add(gav + ":" + ext)) {
+                        failed.addAll(lastUpdated(repo, gav, ext));
+                    }
                 }
             }
         }

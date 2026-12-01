@@ -218,15 +218,21 @@ public final class DependencyUsagePanel extends DetectivePanel {
 
     /** Hintergrund-Thread, außerhalb einer Read-Action (die Sammlung nimmt sich je Datei eine). */
     static @Nullable DependencyUsage compute(Project project, Cancellation cancellation) {
+        AnalysisTiming timing = new AnalysisTiming("Nutzung");
         Path root = IdeMaven.reactorRoot(project);
-        PomLocator locator = DependenciesPanel.locator(project, root);
+        PomLocator locator = DependenciesPanel.locator(project, root, IdeCaches.POMS, cancellation);
         List<PomFile> poms = DuplicateClassesPanel.projectPoms(project, locator, root);
         if (poms.isEmpty()) {
             return null;
         }
+        timing.step("POMs");
         Map<String, DepNode> trees = IdeMaven.dependencyTrees(project);
-        return DependencyUsage.build(locator, poms, trees, IdeUsages.JARS,
+        timing.step("Bäume");
+        DependencyUsage usage = DependencyUsage.build(locator, poms, trees, IdeUsages.JARS,
                 pom -> IdeUsages.collect(project, pom.getFile(), cancellation), cancellation);
+        timing.step("Quellen und Classpaths");
+        timing.done(poms.size());
+        return usage;
     }
 
     private void applyFilter() {

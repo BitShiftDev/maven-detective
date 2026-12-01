@@ -160,6 +160,27 @@ class DuplicateClassesTest {
     }
 
     @Test
+    void jarsSharedAcrossModulesAreNoClashButClashesWithinAModuleStay() throws IOException {
+        // lib hat fat und d1 – deren Klassen liegen auch in small bzw. e1, aber nur im Classpath von app
+        write(project.resolve("lib/pom.xml"), "<project><modelVersion>4.0.0</modelVersion><groupId>com.acme</groupId>"
+                + "<artifactId>lib</artifactId><version>1.0</version><dependencies>" + dep("org.a", "fat", "1.0", "")
+                + dep("org.d", "d1", "1.0", "") + "</dependencies></project>");
+        PomLocator locator = new PomLocator(project, repo);
+        PomFile app = locator.load(project.resolve("pom.xml"));
+        PomFile lib = locator.load(project.resolve("lib/pom.xml"));
+
+        DuplicateClasses d = DuplicateClasses.build(locator, List.of(lib, app), Map.of(), new JarIndex(), null);
+
+        assertEquals("lib", d.getModules().get(0).getClasspath().getName());
+        assertTrue(d.getModules().get(0).getClashes().isEmpty());
+        Clash contained = clash(d, "com.x.A");
+        assertNotNull(contained);
+        assertEquals("app", contained.getModule().getName());
+        assertEquals("org.b:small", contained.getDrop().ga());
+        assertNotNull(clash(d, "com.z.Z"));
+    }
+
+    @Test
     void knownPairRecommendsDroppingCommonsLogging() {
         DuplicateClasses d = run(Map.of());
         assertTrue(d.isEstimated());

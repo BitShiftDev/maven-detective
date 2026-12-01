@@ -323,8 +323,9 @@ public final class ConflictMatrixPanel extends DetectivePanel {
 
     /** Wie oben; {@code cancel} bricht beim nächsten Modul bzw. der nächsten POM ab. */
     static @Nullable ConflictMatrix compute(Project project, Cancellation cancel) {
+        AnalysisTiming timing = new AnalysisTiming("Konflikt-Matrix");
         Path root = IdeMaven.reactorRoot(project);
-        PomLocator locator = DependenciesPanel.locator(project, root, null, cancel);
+        PomLocator locator = DependenciesPanel.locator(project, root, IdeCaches.POMS, cancel);
         List<PomFile> poms = new ArrayList<>();
         for (IdeMaven.ModuleRef ref : IdeMaven.modules(project)) {
             PomFile p = locator.load(ref.pom());
@@ -344,8 +345,13 @@ public final class ConflictMatrixPanel extends DetectivePanel {
         if (poms.isEmpty()) {
             return null;
         }
+        timing.step("POMs");
         Map<String, DepNode> trees = IdeMaven.dependencyTrees(project);
-        return ConflictMatrix.build(locator, root, poms, trees, cancel);
+        timing.step("Bäume");
+        ConflictMatrix matrix = ConflictMatrix.build(locator, root, poms, trees, cancel);
+        timing.step("Matrix");
+        timing.done(poms.size());
+        return matrix;
     }
 
     /** Sprung aus dem Editor (Code Vision): Zeile {@code g:a} wählen, notfalls nach dem Laden. */

@@ -28,8 +28,8 @@ import java.util.zip.ZipFile;
  * <p>Thread-sicher. JARs werden nach Änderungszeit und Größe gecacht, damit die IDE nicht bei jedem
  * Aktualisieren hunderte Archive neu öffnet. Verzeichnisse ({@code target/classes} von Reactor-Modulen)
  * werden bei jedem Aufruf nur durchlaufen; geöffnet werden allein Klassendateien, deren Zeit oder Größe
- * sich geändert hat. Eine Analyse über viele Module nimmt {@link #forRun()}: dort wird jedes Verzeichnis
- * nur einmal durchlaufen.
+ * sich geändert hat. Eine Analyse über viele Module nimmt {@link #forRun()}: dort wird jedes JAR und jedes
+ * Verzeichnis nur einmal angefasst.
  */
 public final class JarIndex {
 
@@ -163,9 +163,10 @@ public final class JarIndex {
     }
 
     /**
-     * Sicht für eine Analyse über viele Module (A3, A5): teilt die Caches, liest aber jedes Verzeichnis nur
-     * einmal – sonst würde jedes Modul das {@code target/classes} jedes Reactor-Moduls, von dem es abhängt,
-     * erneut durchlaufen. Änderungen während des Laufs sieht die Sicht nicht.
+     * Sicht für eine Analyse über viele Module (A3, A5): teilt die Caches, fasst aber jede Datei und jedes
+     * Verzeichnis nur einmal an – sonst würde jedes Modul das {@code target/classes} jedes Reactor-Moduls, von dem
+     * es abhängt, erneut durchlaufen und jedes JAR erneut auf Änderungen prüfen. Änderungen während des Laufs sieht
+     * die Sicht nicht.
      */
     public JarIndex forRun() {
         return new JarIndex(entries, dirs, new ConcurrentHashMap<Path, Contents>());
@@ -211,18 +212,22 @@ public final class JarIndex {
      */
     public Contents read(Path fileOrDirectory) throws IOException {
         Path p = fileOrDirectory.toAbsolutePath().normalize();
-        if (Files.isDirectory(p)) {
-            Contents known = run != null ? run.get(p) : null;
-            if (known == null) {
-                known = readDirectory(p);
-                if (run != null) {
-                    run.put(p, known);
-                }
-            }
+        Contents known = run != null ? run.get(p) : null;
+        if (known != null) {
             return known;
         }
-        long modified = Files.getLastModifiedTime(p).toMillis();
-        long size = Files.size(p);
+        // ein Dateisystem-Aufruf für Art, Zeit und Größe (unter Windows mit Virenscanner zählt jeder)
+        BasicFileAttributes attrs = Files.readAttributes(p, BasicFileAttributes.class);
+        Contents c = attrs.isDirectory() ? readDirectory(p) : readJar(p, attrs);
+        if (run != null) {
+            run.put(p, c);
+        }
+        return c;
+    }
+
+    private Contents readJar(Path p, BasicFileAttributes attrs) throws IOException {
+        long modified = attrs.lastModifiedTime().toMillis();
+        long size = attrs.size();
         Entry e = entries.get(p);
         if (e != null && e.modified == modified && e.size == size) {
             return e.contents;

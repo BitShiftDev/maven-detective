@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -283,13 +284,21 @@ public final class DuplicateClasses {
         for (PomFile p : poms) {
             reactor.put(p.getGroupId() + ":" + p.getArtifactId(), p);
         }
-        List<ModuleResult> out = new ArrayList<ModuleResult>();
+        // erst alle Classpaths lesen: welche Klassen überhaupt mehrfach vorkommen, zeigt erst der ganze Lauf
+        List<ModuleContents> read = new ArrayList<ModuleContents>();
         for (PomFile pom : poms) {
             if ("pom".equals(pom.getPackaging())) {
                 continue;
             }
+            cancel.check();
             DepNode tree = trees == null ? null : trees.get(pom.getGroupId() + ":" + pom.getArtifactId());
-            out.add(analyze(ModuleClasspath.of(locator, pom, tree, reactor), runIndex, cancel));
+            read.add(ModuleContents.read(ModuleClasspath.of(locator, pom, tree, reactor), runIndex, cancel));
+        }
+        SharedClasses shared = SharedClasses.of(read);
+        List<ModuleResult> out = new ArrayList<ModuleResult>();
+        for (ModuleContents m : read) {
+            cancel.check();
+            out.add(analyze(m, shared));
         }
         return new DuplicateClasses(out);
     }
@@ -297,50 +306,157 @@ public final class DuplicateClasses {
     /** Ein Modul mit fertigem Classpath prüfen. */
     public static ModuleResult analyze(ModuleClasspath cp, JarIndex index, Cancellation cancellation) {
         Cancellation cancel = cancellation == null ? Cancellation.NONE : cancellation;
-        ModuleResult result = new ModuleResult(cp);
-        List<Entry> read = new ArrayList<Entry>();
-        List<JarIndex.Contents> contents = new ArrayList<JarIndex.Contents>();
-        for (Entry e : cp.getEntries()) {
-            cancel.check();
-            if (e.getFile() == null) {
-                result.unreadable.add(e);
-                continue;
-            }
-            JarIndex.Contents c;
-            try {
-                c = index.read(e.getFile());
-            } catch (IOException ex) {
-                result.unreadable.add(e);
-                continue;
-            } catch (RuntimeException ex) {
-                result.unreadable.add(e);
-                continue;
-            }
-            read.add(e);
-            contents.add(c);
+        ModuleContents m = ModuleContents.read(cp, index, cancel);
+        return analyze(m, SharedClasses.of(Collections.singletonList(m)));
+    }
+
+    /** Die gelesenen Einträge eines Classpaths mit ihrem Inhalt; was fehlt oder kaputt ist, extra. */
+    static final class ModuleContents {
+        final ModuleClasspath classpath;
+        final List<Entry> read = new ArrayList<Entry>();
+        final List<JarIndex.Contents> contents = new ArrayList<JarIndex.Contents>();
+        final List<Entry> unreadable = new ArrayList<Entry>();
+
+        private ModuleContents(ModuleClasspath classpath) {
+            this.classpath = classpath;
         }
 
-        // Klasse → Einträge (Indizes in Classpath-Reihenfolge), nur wo es mehr als einen gibt
-        Map<String, int[]> owners = new HashMap<String, int[]>();
-        Map<String, List<Integer>> multi = new HashMap<String, List<Integer>>();
-        for (int j = 0; j < contents.size(); j++) {
-            JarIndex.Contents c = contents.get(j);
-            for (int i = 0; i < c.size(); i++) {
-                String name = c.name(i);
-                int[] first = owners.get(name);
-                if (first == null) {
-                    owners.put(name, new int[] {j});
+        static ModuleContents read(ModuleClasspath cp, JarIndex index, Cancellation cancel) {
+            ModuleContents m = new ModuleContents(cp);
+            for (Entry e : cp.getEntries()) {
+                cancel.check();
+                if (e.getFile() == null) {
+                    m.unreadable.add(e);
                     continue;
                 }
-                List<Integer> l = multi.get(name);
-                if (l == null) {
-                    l = new ArrayList<Integer>();
-                    l.add(first[0]);
-                    multi.put(name, l);
+                JarIndex.Contents c;
+                try {
+                    c = index.read(e.getFile());
+                } catch (IOException ex) {
+                    m.unreadable.add(e);
+                    continue;
+                } catch (RuntimeException ex) {
+                    m.unreadable.add(e);
+                    continue;
                 }
-                l.add(j);
+                m.read.add(e);
+                m.contents.add(c);
             }
+            return m;
         }
+    }
+
+    /**
+     * Klassen, die im ganzen Lauf in mehr als einem Classpath-Eintrag liegen, als fortlaufende Nummern. Nur unter
+     * ihnen kann ein Modul Doppelungen haben; alle übrigen Klassen eines JARs werden je Modul gar nicht erst angesehen.
+     * Ohne diese Vorauswahl hashte jedes Modul jede Klasse seines Classpaths – bei Hunderten Modulen mit großen
+     * Classpaths Dutzende Millionen Map-Zugriffe.
+     *
+     * <p>Ein Eintrag zählt nach seinem Inhalt ({@link JarIndex.Contents}, aus dem Cache je Datei dasselbe Objekt):
+     * dasselbe JAR in vielen Modulen macht seine Klassen nicht mehrfach; dasselbe JAR zweimal in einem Modul schon.
+     * Nicht thread-sicher (Arbeitsfeld {@link #owner}), lebt nur für einen Lauf.
+     */
+    static final class SharedClasses {
+        /** Je Inhalt die Positionen (in {@link JarIndex.Contents#name}) der mehrfach vorkommenden Klassen. */
+        private final Map<JarIndex.Contents, int[]> positions;
+        /** Je Inhalt die Nummern zu {@link #positions}. */
+        private final Map<JarIndex.Contents, int[]> ids;
+        /** Nummer → erster Eintrag des gerade geprüften Moduls, sonst -1. */
+        private final int[] owner;
+
+        private SharedClasses(Map<JarIndex.Contents, int[]> positions, Map<JarIndex.Contents, int[]> ids, int count) {
+            this.positions = positions;
+            this.ids = ids;
+            this.owner = new int[count];
+            Arrays.fill(owner, -1);
+        }
+
+        static SharedClasses of(List<ModuleContents> modules) {
+            // Inhalte, die ein Modul zweimal im Classpath hat: alle ihre Klassen sind dort doppelt
+            Map<JarIndex.Contents, Boolean> repeated = new IdentityHashMap<JarIndex.Contents, Boolean>();
+            Map<JarIndex.Contents, Boolean> distinct = new IdentityHashMap<JarIndex.Contents, Boolean>();
+            for (ModuleContents m : modules) {
+                Map<JarIndex.Contents, Boolean> seen = new IdentityHashMap<JarIndex.Contents, Boolean>();
+                for (JarIndex.Contents c : m.contents) {
+                    if (seen.put(c, Boolean.TRUE) != null) {
+                        repeated.put(c, Boolean.TRUE);
+                    }
+                    distinct.put(c, Boolean.TRUE);
+                }
+            }
+            // Name → Nummer, sobald ein zweiter Inhalt ihn hat; -1 = bisher nur einer
+            Map<String, Integer> numbers = new HashMap<String, Integer>();
+            int count = 0;
+            for (JarIndex.Contents c : distinct.keySet()) {
+                boolean twice = repeated.containsKey(c);
+                for (int i = 0; i < c.size(); i++) {
+                    Integer before = numbers.get(c.name(i));
+                    if (before == null && !twice) {
+                        numbers.put(c.name(i), -1);
+                    } else if (before == null || before < 0) {
+                        numbers.put(c.name(i), count++);
+                    }
+                }
+            }
+            Map<JarIndex.Contents, int[]> positions = new IdentityHashMap<JarIndex.Contents, int[]>();
+            Map<JarIndex.Contents, int[]> ids = new IdentityHashMap<JarIndex.Contents, int[]>();
+            for (JarIndex.Contents c : distinct.keySet()) {
+                int[] pos = new int[c.size()];
+                int[] id = new int[c.size()];
+                int n = 0;
+                for (int i = 0; i < c.size(); i++) {
+                    int number = numbers.get(c.name(i));
+                    if (number >= 0) {
+                        pos[n] = i;
+                        id[n++] = number;
+                    }
+                }
+                positions.put(c, Arrays.copyOf(pos, n));
+                ids.put(c, Arrays.copyOf(id, n));
+            }
+            return new SharedClasses(positions, ids, count);
+        }
+
+        /** Klasse → Einträge (Indizes in Classpath-Reihenfolge) eines Moduls, nur wo es mehr als einen gibt. */
+        Map<String, List<Integer>> multiple(List<JarIndex.Contents> contents) {
+            Map<String, List<Integer>> multi = new HashMap<String, List<Integer>>();
+            List<int[]> used = new ArrayList<int[]>();
+            for (int j = 0; j < contents.size(); j++) {
+                JarIndex.Contents c = contents.get(j);
+                int[] pos = positions.get(c);
+                int[] id = ids.get(c);
+                used.add(id);
+                for (int k = 0; k < id.length; k++) {
+                    int first = owner[id[k]];
+                    if (first < 0) {
+                        owner[id[k]] = j;
+                        continue;
+                    }
+                    String name = c.name(pos[k]);
+                    List<Integer> l = multi.get(name);
+                    if (l == null) {
+                        l = new ArrayList<Integer>();
+                        l.add(first);
+                        multi.put(name, l);
+                    }
+                    l.add(j);
+                }
+            }
+            for (int[] id : used) {
+                for (int number : id) {
+                    owner[number] = -1;
+                }
+            }
+            return multi;
+        }
+    }
+
+    private static ModuleResult analyze(ModuleContents m, SharedClasses shared) {
+        ModuleResult result = new ModuleResult(m.classpath);
+        result.unreadable.addAll(m.unreadable);
+        List<Entry> read = m.read;
+        List<JarIndex.Contents> contents = m.contents;
+        Map<String, List<Integer>> multi = shared.multiple(contents);
         if (multi.isEmpty()) {
             return result;
         }
@@ -383,7 +499,7 @@ public final class DuplicateClasses {
                     }
                 }
             }
-            Clash clash = new Clash(cp, jars, g.getValue(), differing);
+            Clash clash = new Clash(m.classpath, jars, g.getValue(), differing);
             recommend(clash, idx, contents, duplicated);
             result.clashes.add(clash);
         }

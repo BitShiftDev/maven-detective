@@ -338,6 +338,7 @@ public final class BuildDoctorService {
      * Dateien, mit {@code network} auch das Netz – nicht auf dem EDT aufrufen.
      */
     public @NotNull Preflight.Report preflight(boolean network, @NotNull Cancellation cancellation) {
+        AnalysisTiming timing = new AnalysisTiming(network ? "Preflight mit Netz" : "Preflight");
         Result r = last;
         BuildSetup setup = IdeMaven.ideSetup(project, r == null ? null : r.configuration());
         Path home = IdeMaven.mavenHome(project);
@@ -352,7 +353,11 @@ public final class BuildDoctorService {
             root = base == null ? Paths.get("").toAbsolutePath() : Paths.get(base);
         }
         String nexus = DetectiveSettings.getInstance().getPreflightNexus();
-        return Preflight.run(root, setup, new Preflight.Options().network(network).nexus(nexus).cancellation(cancellation));
+        timing.step("Setup");
+        Preflight.Report report = Preflight.run(root, setup, new Preflight.Options().network(network).nexus(nexus).cancellation(cancellation));
+        timing.step("Prüfungen");
+        timing.done();
+        return report;
     }
 
     /** Ergebnis eines Preflights merken und melden (EDT). */

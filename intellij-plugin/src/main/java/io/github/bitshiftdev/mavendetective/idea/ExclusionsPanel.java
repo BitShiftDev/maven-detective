@@ -145,14 +145,20 @@ public final class ExclusionsPanel extends DetectivePanel {
 
     /** Hintergrund-Thread; liest nur POMs. */
     static @Nullable ExclusionAudit compute(Project project, Cancellation cancel) {
+        AnalysisTiming timing = new AnalysisTiming("Exclusions");
         Path root = IdeMaven.reactorRoot(project);
-        PomLocator locator = DependenciesPanel.locator(project, root, null, cancel);
+        PomLocator locator = DependenciesPanel.locator(project, root, IdeCaches.POMS, cancel);
         List<PomFile> poms = DuplicateClassesPanel.projectPoms(project, locator, root);
         if (poms.isEmpty()) {
             return null;
         }
+        timing.step("POMs");
         Map<String, DepNode> trees = IdeMaven.dependencyTrees(project);
-        return ExclusionAudit.build(locator, poms, trees, cancel);
+        timing.step("Bäume");
+        ExclusionAudit audit = ExclusionAudit.build(locator, poms, trees, cancel);
+        timing.step("Prüfung");
+        timing.done(poms.size());
+        return audit;
     }
 
     static @NotNull AnalysisResults.Summary summary(@Nullable ExclusionAudit audit) {

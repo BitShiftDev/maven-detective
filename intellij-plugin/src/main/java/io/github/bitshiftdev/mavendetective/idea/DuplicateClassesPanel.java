@@ -239,14 +239,20 @@ public final class DuplicateClassesPanel extends DetectivePanel {
 
     /** Hintergrund-Thread; liest nur Dateien. */
     static @Nullable DuplicateClasses compute(Project project, Cancellation cancellation) {
+        AnalysisTiming timing = new AnalysisTiming("Doppelte Klassen");
         Path root = IdeMaven.reactorRoot(project);
-        PomLocator locator = DependenciesPanel.locator(project, root);
+        PomLocator locator = DependenciesPanel.locator(project, root, IdeCaches.POMS, cancellation);
         List<PomFile> poms = projectPoms(project, locator, root);
         if (poms.isEmpty()) {
             return null;
         }
+        timing.step("POMs");
         Map<String, DepNode> trees = IdeMaven.dependencyTrees(project);
-        return DuplicateClasses.build(locator, poms, trees, IdeUsages.JARS, cancellation);
+        timing.step("Bäume");
+        DuplicateClasses result = DuplicateClasses.build(locator, poms, trees, IdeUsages.JARS, cancellation);
+        timing.step("Classpaths und JARs");
+        timing.done(poms.size());
+        return result;
     }
 
     /** POMs aller importierten Maven-Module; ohne Import die unter der Reactor-Wurzel. */

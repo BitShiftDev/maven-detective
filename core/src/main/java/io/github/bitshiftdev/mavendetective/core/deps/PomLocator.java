@@ -143,7 +143,8 @@ public final class PomLocator {
     /** Liest eine POM-Datei (gecacht); {@code null}, wenn sie fehlt oder kaputt ist. */
     public PomFile load(Path file) {
         Path key = file.toAbsolutePath().normalize();
-        if (Files.isDirectory(key)) {
+        // bekannte Datei ohne Dateisystem-Aufruf: load() läuft je Modell und je Parent-Suche, bei Hunderten Modulen oft
+        if (!cache.containsKey(key) && Files.isDirectory(key)) {
             key = key.resolve("pom.xml");
         }
         if (touched != null) {
