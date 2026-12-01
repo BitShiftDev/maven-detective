@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-01
+
 ### Changed
 
 - *Duplicate classes* is several times faster on large multi-module projects (about 10 s → 1.3 s for 450 modules): each module now only looks at classes that occur in more than one JAR of the project instead of hashing every class of its classpath, and every JAR is checked once per run instead of once per module.
@@ -142,7 +144,8 @@ First public release: IntelliJ plugin, Maven core extension and command line sha
 - Maven core extension (`-Dmaven.ext.class.path=…`) prints the diagnosis card into the Maven log and can write structured events; runs on Maven 3.9 with Java 8 and later and never changes the build.
 - Release workflow prepared for Maven Central (`io.github.bitshiftdev.mavendetective:maven-detective-core` and `io.github.bitshiftdev.mavendetective:maven-detective-extension`); the artifacts are not on Central yet, so `.mvn/extensions.xml` does not work until then – use the JAR from the GitHub release.
 
-[Unreleased]: https://github.com/BitShiftDev/maven-detective/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/BitShiftDev/maven-detective/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/BitShiftDev/maven-detective/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/BitShiftDev/maven-detective/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/BitShiftDev/maven-detective/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/BitShiftDev/maven-detective/compare/v0.1.0...v0.1.1
