@@ -70,6 +70,17 @@ class EditorHintsTest {
     }
 
     @Test
+    void bannerTranslatesLinuxPathsFromTheLogOfAWslProject() {
+        Path windowsBase = Paths.get("/mnt/wsl/Ubuntu/home/dev/app").toAbsolutePath();
+        Path pom = windowsBase.resolve("pom.xml");
+        Diagnosis d = diagnosis("parent", List.of(Evidence.file("POM", "/home/dev/app/pom.xml", 5)), List.of());
+        LastBuildNotificationProvider.Hit hit = LastBuildNotificationProvider.find(List.of(d), pom, windowsBase,
+                text -> text.startsWith("/home/dev/app/") ? windowsBase.resolve(text.substring("/home/dev/app/".length())) : null);
+        assertNotNull(hit);
+        assertEquals(5, hit.line());
+    }
+
+    @Test
     void mavenBibliothekAusExternalLibraries() {
         assertArrayEquals(new String[] {"com.fasterxml.jackson.core", "jackson-databind", "2.18.2"},
                 IdeMaven.libraryCoordinates("Maven: com.fasterxml.jackson.core:jackson-databind:2.18.2"));

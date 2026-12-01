@@ -6,6 +6,7 @@ import io.github.bitshiftdev.mavendetective.core.check.CheckContext;
 import io.github.bitshiftdev.mavendetective.core.check.CheckResult;
 import io.github.bitshiftdev.mavendetective.core.check.ProjectPoms;
 import io.github.bitshiftdev.mavendetective.core.env.Environment;
+import io.github.bitshiftdev.mavendetective.core.env.PathMapper;
 import io.github.bitshiftdev.mavendetective.core.model.BuildFailure;
 import io.github.bitshiftdev.mavendetective.core.model.ErrorRecord;
 import io.github.bitshiftdev.mavendetective.core.model.PomProblem;
@@ -49,6 +50,7 @@ public final class CheckBench {
     private boolean withProject = true;
     private Cancellation cancellation = Cancellation.NONE;
     private Path globalSettings;
+    private PathMapper paths = PathMapper.NONE;
 
     private CheckBench(Path tmp) {
         this.home = tmp.resolve("home");
@@ -144,6 +146,12 @@ public final class CheckBench {
         return this;
     }
 
+    /** Pfade aus dem Log übersetzen, als liefe Maven woanders (WSL). */
+    public CheckBench paths(PathMapper p) {
+        this.paths = p;
+        return this;
+    }
+
     /** Schreibt eine Datei relativ zum Projekt und gibt ihren Pfad zurück. */
     public Path projectFile(String relative, String content) {
         return write(project.resolve(relative), content);
@@ -186,7 +194,7 @@ public final class CheckBench {
 
     public Environment environment() {
         return Environment.builder().userHome(home).projectDirectory(withProject ? project : null)
-                .globalSettingsFile(globalSettings).env(envVars).offline(offline).runnerJavaVersion(runner).build();
+                .globalSettingsFile(globalSettings).env(envVars).offline(offline).runnerJavaVersion(runner).paths(paths).build();
     }
 
     public CheckContext context() {

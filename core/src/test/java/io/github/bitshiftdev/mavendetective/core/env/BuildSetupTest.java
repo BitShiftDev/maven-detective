@@ -27,6 +27,29 @@ class BuildSetupTest {
         Files.write(file, text.getBytes(StandardCharsets.UTF_8));
     }
 
+    /** Shell in WSL, IDE unter Windows: JAVA_HOME und PATH stammen von dort und nennen Linux-Pfade. */
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void commandLineOnAnotherHostReadsItsEnvironmentThroughThePathMapper(@TempDir Path tmp) throws Exception {
+        Path distro = tmp.resolve("distro");
+        Path project = Files.createDirectories(distro.resolve("home/u/app"));
+        write(distro.resolve("opt/jdk-21/release"), "JAVA_VERSION=\"21.0.5\"\n");
+        Path mvn = distro.resolve("opt/maven/bin/mvn");
+        write(mvn, "#!/bin/sh");
+        mvn.toFile().setExecutable(true);
+        write(distro.resolve("opt/maven/lib/maven-core-3.9.9.jar"), "");
+        Map<String, String> env = new HashMap<String, String>();
+        env.put("JAVA_HOME", "/opt/jdk-21");
+        env.put("PATH", "/usr/bin:/opt/maven/bin");
+        PathMapper paths = text -> text.startsWith("/opt/") || text.startsWith("/usr/") ? distro.resolve(text.substring(1)) : null;
+
+        BuildSetup cli = BuildSetup.detectCommandLine(project, new Host(distro.resolve("home/u"), env, paths, false));
+
+        assertEquals("21.0.5", cli.getJavaVersion());
+        assertEquals("3.9.9", cli.getMavenVersion());
+        assertEquals(distro.resolve("opt/maven").toRealPath().toString(), cli.getMavenHome());
+    }
+
     @Test
     void detectsWrapperJdkAndMavenConfig(@TempDir Path tmp) throws Exception {
         Path project = tmp.resolve("project");

@@ -265,8 +265,9 @@ final class IdeMaven {
         if (settings != null && !settings.isBlank()) {
             s.setUserSettings(settings.trim());
         } else {
-            Path def = Paths.get(System.getProperty("user.home"), ".m2", "settings.xml");
-            if (Files.isRegularFile(def)) {
+            Path home = IdeWsl.host(project).getUserHome();
+            Path def = home == null ? null : home.resolve(".m2").resolve("settings.xml");
+            if (def != null && Files.isRegularFile(def)) {
                 s.setUserSettings(def.toString());
             }
         }
@@ -303,11 +304,13 @@ final class IdeMaven {
         return null;
     }
 
-    /** Was {@code ./mvnw} bzw. {@code mvn} im Terminal nähme (Umgebung der IDE als Näherung für die Shell). */
+    /**
+     * Was {@code ./mvnw} bzw. {@code mvn} im Terminal nähme: Umgebung der IDE als Näherung für die Shell, bei einem
+     * Projekt in WSL die Login-Umgebung der Distribution. Nicht auf dem EDT aufrufen.
+     */
     static BuildSetup cliSetup(@NotNull Project project) {
         String base = project.getBasePath();
-        return BuildSetup.detectCommandLine(base == null ? null : Paths.get(base),
-                Paths.get(System.getProperty("user.home")), System.getenv());
+        return BuildSetup.detectCommandLine(base == null ? null : Paths.get(base), IdeWsl.host(project));
     }
 
     /** Version, mit der Maven ein Plugin aufgelöst hat (Effective POM), oder {@code null}. */

@@ -5,6 +5,8 @@ import io.github.bitshiftdev.mavendetective.core.Texts;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.Evidence;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
 import io.github.bitshiftdev.mavendetective.core.env.BuildSetup;
+import io.github.bitshiftdev.mavendetective.core.env.Host;
+import io.github.bitshiftdev.mavendetective.core.env.PathMapper;
 
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -231,6 +233,7 @@ public final class Preflight {
         int timeoutMillis = 5000;
         Path userHome = Paths.get(System.getProperty("user.home"));
         Map<String, String> env = new HashMap<String, String>(System.getenv());
+        PathMapper paths = PathMapper.NONE;
         Cancellation cancellation = Cancellation.NONE;
         RepositoryProbe probe;
         String nexus;
@@ -255,6 +258,12 @@ public final class Preflight {
         public Options timeoutMillis(int ms) { this.timeoutMillis = ms; return this; }
         public Options userHome(Path p) { this.userHome = p; return this; }
         public Options env(Map<String, String> e) { this.env = new HashMap<String, String>(e); return this; }
+
+        /** Benutzerverzeichnis, Umgebung und Pfad-Übersetzung von {@code host} (Maven in WSL, IDE unter Windows). */
+        public Options host(Host host) {
+            this.paths = host.getPaths();
+            return userHome(host.getUserHome()).env(host.getEnv());
+        }
         public Options cancellation(Cancellation c) { this.cancellation = c == null ? Cancellation.NONE : c; return this; }
         /** Für Tests: eigener Netzzugriff. */
         public Options probe(RepositoryProbe p) { this.probe = p; return this; }

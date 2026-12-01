@@ -184,8 +184,9 @@ final class PreflightContext {
         for (MavenSettings s : settings()) {
             String repo = s.getLocalRepository();
             if (repo != null && !repo.isEmpty()) {
+                Path mapped = options.paths.map(repo.trim());
                 // relativ: wie Maven gegen das Verzeichnis, in dem der Build läuft (Projekt), nicht gegen diese JVM
-                return project.resolve(repo).normalize();
+                return mapped != null ? mapped : project.resolve(repo).normalize();
             }
         }
         return options.userHome == null ? null : options.userHome.resolve(".m2").resolve("repository");

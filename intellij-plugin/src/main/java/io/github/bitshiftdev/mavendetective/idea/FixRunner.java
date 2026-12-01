@@ -189,12 +189,16 @@ final class FixRunner {
             roots.add(result.localRepository());
         }
         String repo = result.failure().getSession().getLocalRepository();
-        if (repo != null) {
-            roots.add(Paths.get(repo));
+        Path sessionRepo = repo == null ? null : IdeWsl.path(project, repo);
+        if (sessionRepo != null) {
+            roots.add(sessionRepo);
         }
         if (roots.isEmpty()) {
             Path ide = IdeMaven.localRepository(project);
-            roots.add(ide != null ? ide : Paths.get(System.getProperty("user.home"), ".m2", "repository"));
+            Path home = ide != null ? null : IdeWsl.host(project).getUserHome();
+            if (ide != null || home != null) {
+                roots.add(ide != null ? ide : home.resolve(".m2").resolve("repository"));
+            }
         }
         return new FixExecutor(roots);
     }
@@ -343,7 +347,8 @@ final class FixRunner {
                     NotificationType.WARNING);
             return;
         }
-        VirtualFile vf = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(Paths.get(file));
+        Path path = IdeWsl.path(project, file);
+        VirtualFile vf = path == null ? null : LocalFileSystem.getInstance().refreshAndFindFileByNioFile(path);
         Document doc = vf == null ? null : FileDocumentManager.getInstance().getDocument(vf);
         if (doc == null) {
             notify(project, MavenDetectiveBundle.message("notification.file.not.found", file), NotificationType.WARNING);
@@ -361,7 +366,7 @@ final class FixRunner {
             return;
         }
         int insertAt = at + tag.length();
-        Path pom = Paths.get(file);
+        Path pom = path;
         String description = MavenDetectiveBundle.message("fix.plugin.version.insert", version, plugin);
         Supplier<PomChanges.Plan> plan = () -> {
             int lineNo = doc.getLineNumber(at);

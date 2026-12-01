@@ -81,7 +81,7 @@ final class PomChecks {
             if (file == null || line < 1) {
                 return CheckResult.notApplicable();
             }
-            Path p = Text.localPath(file);
+            Path p = ctx.env().localPath(file);
             if (p == null) {
                 return CheckResult.notApplicable();
             }
@@ -112,7 +112,7 @@ final class PomChecks {
             Path childFile = null;
             Matcher m = ctx.find(PROJECT_FILE);
             if (m != null) {
-                childFile = Text.localPath(m.group(1));
+                childFile = ctx.env().localPath(m.group(1));
             } else if (ctx.var("project") != null) {
                 Coordinates c = Coordinates.parse(ctx.var("project"));
                 ProjectPoms.Pom pom = c == null ? null : ctx.projectPoms().find(c.groupId, c.artifactId);
@@ -166,14 +166,14 @@ final class PomChecks {
             // Maven 4 nennt das Verzeichnis der POM und den Namen relativ dazu
             String dir = ctx.var("dir");
             if (parentFile == null && dir != null) {
-                Path d = Text.localPath(dir);
+                Path d = ctx.env().localPath(dir);
                 parentFile = d == null ? null : d.resolve("pom.xml").toString();
             }
             if (module == null || parentFile == null) {
                 return CheckResult.notApplicable();
             }
-            Path moduleDir = Text.localPath(module);
-            Path parentPath = Text.localPath(parentFile);
+            Path moduleDir = ctx.env().localPath(module);
+            Path parentPath = ctx.env().localPath(parentFile);
             if (moduleDir == null || parentPath == null) {
                 return CheckResult.notApplicable();
             }

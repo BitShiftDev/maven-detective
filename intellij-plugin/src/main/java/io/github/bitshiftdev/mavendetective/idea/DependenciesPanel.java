@@ -31,7 +31,6 @@ import javax.swing.DefaultListModel;
 import javax.swing.JList;
 import javax.swing.ListSelectionModel;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -361,8 +360,7 @@ public final class DependenciesPanel extends DetectivePanel {
     static PomLocator locator(Project project, @Nullable Path root, @Nullable PomCache cache, Cancellation cancellation) {
         Path repo = IdeMaven.localRepository(project);
         if (repo == null) {
-            repo = Environment.builder().projectDirectory(root).userHome(Paths.get(System.getProperty("user.home")))
-                    .env(System.getenv()).build().getLocalRepository();
+            repo = Environment.builder().projectDirectory(root).host(IdeWsl.host(project)).build().getLocalRepository();
         }
         return new PomLocator(root, repo, cache, cancellation);
     }

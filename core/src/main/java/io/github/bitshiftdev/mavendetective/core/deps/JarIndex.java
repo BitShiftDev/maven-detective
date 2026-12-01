@@ -2,6 +2,8 @@ package io.github.bitshiftdev.mavendetective.core.deps;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.FileSystem;
+import java.nio.file.FileSystems;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -12,6 +14,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.zip.CRC32;
@@ -35,6 +38,8 @@ public final class JarIndex {
 
     private static final int MAX_ENTRIES = 5000;
     private static final int MAX_DIR_CLASSES = 100000;
+    private static final String WSL_ROOT = "\\\\wsl.localhost\\";
+    private static final String WSL_ROOT_LEGACY = "\\\\wsl$\\";
 
     /** Klassen eines Classpath-Eintrags, sortiert nach Name. */
     public static final class Contents {
@@ -241,6 +246,53 @@ public final class JarIndex {
     }
 
     private static Contents readJar(Path jar) throws IOException {
+        Path root = jar.getRoot();
+        return isWslRoot(root == null ? null : root.toString()) ? readJarViaNio(jar) : readJarViaZipFile(jar);
+    }
+
+    /**
+     * Liegt der Pfad in WSL ({@code \\wsl.localhost\…}, {@code \\wsl$\…})? Nur unter Windows mit Projekt in WSL.
+     * Dort läuft {@link ZipFile} über {@code java.io} und damit über die langsame Windows-Freigabe der Distribution;
+     * NIO dagegen über das Dateisystem der IDE (IntelliJ leitet WSL-Pfade über einen eigenen Agenten).
+     */
+    static boolean isWslRoot(String root) {
+        if (root == null) {
+            return false;
+        }
+        String r = root.toLowerCase(Locale.ROOT);
+        return r.startsWith(WSL_ROOT) || r.startsWith(WSL_ROOT_LEGACY);
+    }
+
+    /** Wie {@link #readJarViaZipFile}, aber über ein ZIP-Dateisystem aus NIO; liest ebenfalls nur das Zentralverzeichnis. */
+    static Contents readJarViaNio(Path jar) throws IOException {
+        final List<String> names = new ArrayList<String>();
+        final List<Long> crcs = new ArrayList<Long>();
+        final List<String> services = new ArrayList<String>();
+        FileSystem zip = FileSystems.newFileSystem(jar, (ClassLoader) null);
+        try {
+            for (final Path root : zip.getRootDirectories()) {
+                Files.walkFileTree(root, new SimpleFileVisitor<Path>() {
+                    @Override
+                    public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+                        String name = root.relativize(file).toString();
+                        String className = className(name);
+                        if (className != null) {
+                            names.add(className);
+                            crcs.add((Long) Files.getAttribute(file, "zip:crc"));
+                        } else if (isService(name)) {
+                            services.add(name);
+                        }
+                        return FileVisitResult.CONTINUE;
+                    }
+                });
+            }
+        } finally {
+            zip.close();
+        }
+        return Contents.of(names, crcs, services);
+    }
+
+    static Contents readJarViaZipFile(Path jar) throws IOException {
         List<String> names = new ArrayList<String>();
         List<Long> crcs = new ArrayList<Long>();
         List<String> services = new ArrayList<String>();

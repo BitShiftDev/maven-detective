@@ -244,7 +244,7 @@ public final class BuildDoctorService {
                 // Lauf aus der IDE: Der Text-Log nennt weder settings.xml noch lokales Repository – es gelten die
                 // Maven-Einstellungen der IDE, nicht ~/.m2. Ein Log aus der Zwischenablage stammt eher vom Terminal.
                 BuildSetup ide = env == null ? null : ideSetup(cfg);
-                Environment environment = Environment.forBuild(failure, projectDir(), ide);
+                Environment environment = Environment.forBuild(failure, projectDir(), ide, IdeWsl.host(project));
                 // die Klassen-Herkunft durchsucht bis zu 600 JARs: beim Schließen des Projekts abbrechen
                 List<Diagnosis> diagnoses = doctor.diagnose(failure, environment, () -> {
                     if (project.isDisposed()) {
@@ -354,7 +354,8 @@ public final class BuildDoctorService {
         }
         String nexus = DetectiveSettings.getInstance().getPreflightNexus();
         timing.step("Setup");
-        Preflight.Report report = Preflight.run(root, setup, new Preflight.Options().network(network).nexus(nexus).cancellation(cancellation));
+        Preflight.Report report = Preflight.run(root, setup, new Preflight.Options().network(network).nexus(nexus)
+                .cancellation(cancellation).host(IdeWsl.host(project)));
         timing.step("Prüfungen");
         timing.done();
         return report;

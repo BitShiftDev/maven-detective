@@ -100,7 +100,7 @@ final class RuntimeChecks {
             }
             String file = m.group(1);
             String line = m.group(2);
-            if (Text.localPath(file) == null) {
+            if (ctx.env().localPath(file) == null) {
                 return CheckResult.notApplicable();
             }
             CheckResult r = CheckResult.info().var("sourceFile", file).var("sourceLine", line)

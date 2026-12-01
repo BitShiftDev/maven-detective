@@ -481,7 +481,7 @@ final class ClasspathChecks {
         PomFile module(CheckContext ctx) {
             String source = sourceFile(ctx);
             if (source != null) {
-                PomFile byPath = byPath(source);
+                PomFile byPath = byPath(ctx.env().localPath(source));
                 if (byPath != null) {
                     return byPath;
                 }
@@ -518,9 +518,9 @@ final class ClasspathChecks {
             return only;
         }
 
-        /** Nächste {@code pom.xml} über der Quelldatei, die zum Projekt gehört. */
-        private PomFile byPath(String source) {
-            Path p = Text.localPath(source);
+        /** Nächste {@code pom.xml} über der Quelldatei, die zum Projekt gehört; {@code source} darf {@code null} sein. */
+        private PomFile byPath(Path source) {
+            Path p = source;
             if (p == null) {
                 return null;
             }

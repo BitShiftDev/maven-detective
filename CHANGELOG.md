@@ -13,6 +13,10 @@
 - *Check All*, *Conflicts*, *Exclusions* and *Usage* reuse the POMs read earlier in the session instead of parsing every POM (including large BOMs) again; the preflight checks each artifact in the local repository once instead of once per module; fewer file system calls overall (noticeable on Windows with a virus scanner).
 - Analyses that take longer than a second write their steps with timings to `idea.log` (*Help | Show Log*), so slow projects can be measured without sharing their files.
 
+### Fixed
+
+- Projects in WSL with the IDE on Windows: Linux paths in the Maven log (`/home/…/pom.xml`) are translated to the `\\wsl.localhost\…` paths the IDE sees, so links on the card, *Open file*, the banner on the failing POM and the checks that read those files work; *IDE vs. command line* and the preflight use the home directory and login environment of the WSL distribution instead of the Windows ones; *Fetch missing POMs* in the upgrade simulator runs Maven inside WSL; JARs in WSL are read through the IDE's file system instead of the slower Windows share.
+
 ## [0.1.3] - 2026-11-30
 
 ### Changed

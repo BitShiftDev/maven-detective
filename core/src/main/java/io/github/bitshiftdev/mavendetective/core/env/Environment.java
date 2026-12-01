@@ -24,6 +24,7 @@ public final class Environment {
     private final Path userSettingsFile;
     private final Path globalSettingsFile;
     private final Map<String, String> env;
+    private final PathMapper paths;
     private final String runnerJavaVersion;
     private final Boolean offline;
 
@@ -36,6 +37,7 @@ public final class Environment {
         this.projectDirectory = b.projectDirectory;
         this.userHome = b.userHome;
         this.env = Collections.unmodifiableMap(new HashMap<String, String>(b.env));
+        this.paths = b.paths;
         this.userSettingsFile = b.userSettingsFile != null ? b.userSettingsFile
                 : userHome == null ? null : userHome.resolve(".m2").resolve("settings.xml");
         this.globalSettingsFile = b.globalSettingsFile;
@@ -58,26 +60,33 @@ public final class Environment {
      * eigene settings.xml, lokales Repository, Runner-JDK). {@code setup} darf {@code null} sein.
      */
     public static Environment forBuild(BuildFailure failure, Path projectDirectory, BuildSetup setup) {
+        return forBuild(failure, projectDirectory, setup, Host.local());
+    }
+
+    /**
+     * Wie {@link #forBuild(BuildFailure, Path, BuildSetup)} für einen Build auf {@code host} – etwa Maven in WSL,
+     * während die IDE unter Windows läuft: Benutzerverzeichnis und Umgebung von dort, Pfade aus dem Log übersetzt.
+     */
+    public static Environment forBuild(BuildFailure failure, Path projectDirectory, BuildSetup setup, Host host) {
         SessionInfo s = failure.getSession();
         Builder b = builder()
-                .userHome(Paths.get(System.getProperty("user.home")))
-                .env(System.getenv())
+                .host(host)
                 .runnerJavaVersion(s.getJavaVersion())
                 .offline(s.getOffline());
         if (projectDirectory != null) {
             b.projectDirectory(projectDirectory);
         } else if (s.getProjectDirectory() != null) {
-            b.projectDirectory(Text.localPath(s.getProjectDirectory()));
+            b.projectDirectory(host.logPath(s.getProjectDirectory()));
         }
         // Angaben der Session können aus einem fremden Log stammen: Netzwerkpfade nie öffnen
         if (s.getLocalRepository() != null) {
-            b.localRepository(Text.localPath(s.getLocalRepository()));
+            b.localRepository(host.logPath(s.getLocalRepository()));
         }
         if (s.getUserSettings() != null) {
-            b.userSettingsFile(Text.localPath(s.getUserSettings()));
+            b.userSettingsFile(host.logPath(s.getUserSettings()));
         }
         if (s.getGlobalSettings() != null) {
-            b.globalSettingsFile(Text.localPath(s.getGlobalSettings()));
+            b.globalSettingsFile(host.logPath(s.getGlobalSettings()));
         }
         if (setup != null) {
             if (s.getLocalRepository() == null && notEmpty(setup.getLocalRepository())) {
@@ -115,7 +124,8 @@ public final class Environment {
         }
         String fromSettings = userSettings() == null ? null : userSettings().getLocalRepository();
         if (fromSettings != null && !fromSettings.isEmpty()) {
-            return Paths.get(fromSettings);
+            Path mapped = paths.map(fromSettings.trim());
+            return mapped != null ? mapped : Paths.get(fromSettings);
         }
         return userHome == null ? null : userHome.resolve(".m2").resolve("repository");
     }
@@ -125,6 +135,14 @@ public final class Environment {
     public Path getGlobalSettingsFile() { return globalSettingsFile; }
 
     public String getenv(String name) { return env.get(name); }
+
+    /**
+     * Pfad aus Logtext oder Session-Angaben, wie ihn die Prüfungen öffnen dürfen: übersetzt, wenn Maven woanders
+     * lief (WSL), sonst nur lokale Pfade ({@link Text#localPath}); {@code null} für Netzwerk- und ungültige Pfade.
+     */
+    public Path localPath(String text) {
+        return Host.logPath(paths, text);
+    }
 
     /** Java-Version, mit der Maven lief (z. B. "17.0.9"), oder {@code null}. */
     public String getRunnerJavaVersion() { return runnerJavaVersion; }
@@ -171,6 +189,7 @@ public final class Environment {
         private Path userSettingsFile;
         private Path globalSettingsFile;
         private Map<String, String> env = new HashMap<String, String>();
+        private PathMapper paths = PathMapper.NONE;
         private String runnerJavaVersion;
         private Boolean offline;
 
@@ -180,6 +199,12 @@ public final class Environment {
         public Builder userSettingsFile(Path p) { this.userSettingsFile = p; return this; }
         public Builder globalSettingsFile(Path p) { this.globalSettingsFile = p; return this; }
         public Builder env(Map<String, String> e) { this.env = new HashMap<String, String>(e); return this; }
+        public Builder paths(PathMapper p) { this.paths = p == null ? PathMapper.NONE : p; return this; }
+
+        /** Benutzerverzeichnis, Umgebung und Pfad-Übersetzung von {@code host}. */
+        public Builder host(Host host) {
+            return userHome(host.getUserHome()).env(host.getEnv()).paths(host.getPaths());
+        }
         public Builder runnerJavaVersion(String v) { this.runnerJavaVersion = v; return this; }
         public Builder offline(Boolean o) { this.offline = o; return this; }
 

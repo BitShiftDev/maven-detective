@@ -39,5 +39,6 @@ final class IdeCaches {
     static void clear() {
         POMS.clear();
         JARS.clear();
+        IdeWsl.clear();
     }
 }

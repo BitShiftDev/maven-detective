@@ -186,11 +186,11 @@ final class RepositoryChecks {
         public CheckResult run(CheckContext ctx) {
             Path file = null;
             if (ctx.var("file") != null) {
-                file = Text.localPath(ctx.var("file"));
+                file = ctx.env().localPath(ctx.var("file"));
             } else {
                 Matcher m = ctx.find(PATH);
                 if (m != null) {
-                    file = Text.localPath(m.group(1));
+                    file = ctx.env().localPath(m.group(1));
                 } else if (ctx.var("artifact") != null && ctx.env().getLocalRepository() != null) {
                     Coordinates c = Coordinates.parse(ctx.var("artifact"));
                     if (c != null) {

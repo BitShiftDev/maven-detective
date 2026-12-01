@@ -53,6 +53,7 @@ import java.awt.BorderLayout;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -485,9 +486,13 @@ public final class UpgradeSimulatorPanel extends DetectivePanel {
             @Override
             public void run(@NotNull ProgressIndicator indicator) {
                 Path root = IdeMaven.reactorRoot(project);
-                String mvn = PomFetcher.executable(root, IdeMaven.mavenHome(project));
+                // Projekt in WSL: Maven dort starten, nicht das Maven von Windows auf einem UNC-Pfad
+                PomFetcher.Launcher wsl = IdeWsl.launcher(project);
+                PomFetcher.Launcher launcher = wsl != null ? wsl : PomFetcher.LOCAL;
+                String mvn = wsl != null ? IdeWsl.mavenCommand(root) : PomFetcher.executable(root, IdeMaven.mavenHome(project));
                 BuildSetup setup = IdeMaven.ideSetup(project, null);
-                Map<String, String> env = setup.getJavaHome() == null ? null : Map.of("JAVA_HOME", setup.getJavaHome());
+                Map<String, String> env = setup.getJavaHome() == null ? null
+                        : Map.of("JAVA_HOME", launcher.pathArgument(Paths.get(setup.getJavaHome())));
                 Path repo = DependenciesPanel.locator(project, root).getLocalRepository();
                 for (int round = 1; round <= 4 && last != null && !last.isComplete(); round++) {
                     List<String> gavs = PomFetcher.coordinates(last.getMissing());
@@ -501,7 +506,7 @@ public final class UpgradeSimulatorPanel extends DetectivePanel {
                     }
                     PomFetcher.Outcome outcome;
                     try {
-                        outcome = PomFetcher.fetch(mvn, root, repo, gavs, files, env, indicator::checkCanceled, 900);
+                        outcome = PomFetcher.fetch(launcher, mvn, root, repo, gavs, files, env, indicator::checkCanceled, 900);
                     } catch (java.io.IOException e) {
                         error = MavenDetectiveBundle.message("upgrade.fetch.start.failed", mvn, e.getMessage());
                         break;

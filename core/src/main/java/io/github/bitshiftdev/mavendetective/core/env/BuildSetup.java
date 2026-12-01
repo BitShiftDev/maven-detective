@@ -2,7 +2,6 @@ package io.github.bitshiftdev.mavendetective.core.env;
 
 import io.github.bitshiftdev.mavendetective.core.Texts;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
@@ -12,7 +11,6 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.regex.Matcher;
@@ -99,6 +97,16 @@ public final class BuildSetup {
      * @param env Umgebungsvariablen der Shell (in der IDE: die der IDE, das ist eine Näherung)
      */
     public static BuildSetup detectCommandLine(Path projectDir, Path userHome, Map<String, String> env) {
+        return detectCommandLine(projectDir, new Host(userHome, env, PathMapper.NONE, Host.local().isWindows()));
+    }
+
+    /**
+     * Wie {@link #detectCommandLine(Path, Path, Map)} für eine Shell auf {@code host} – etwa in WSL, während die IDE
+     * unter Windows läuft: {@code JAVA_HOME}, {@code PATH} & Co. von dort, ihre Pfade übersetzt.
+     */
+    public static BuildSetup detectCommandLine(Path projectDir, Host host) {
+        Path userHome = host.getUserHome();
+        Map<String, String> env = host.getEnv();
         BuildSetup s = new BuildSetup(Texts.t("setup.command.line"));
         Path mvnDir = projectDir == null ? null : projectDir.resolve(".mvn");
 
@@ -112,12 +120,12 @@ public final class BuildSetup {
             Matcher m = WRAPPER_VERSION.matcher(distributionUrl);
             s.mavenVersion = m.find() ? m.group(1) : null;
             s.mavenSource = hasWrapperScript ? Texts.t("setup.wrapper.script") : Texts.t("setup.wrapper.no.script");
-            Path dist = wrapperDistribution(s.mavenVersion, distributionUrl, userHome, env);
+            Path dist = wrapperDistribution(s.mavenVersion, distributionUrl, host);
             s.mavenHome = dist == null ? null : dist.toString();
         } else {
-            Path home = mavenHomeFromEnv(env);
+            Path home = mavenHomeFromEnv(host);
             if (home == null) {
-                home = mavenHomeFromPath(env);
+                home = mavenHomeFromPath(host);
             }
             if (home != null) {
                 home = installation(home);
@@ -131,9 +139,9 @@ public final class BuildSetup {
 
         // JDK: JAVA_HOME, sonst java im PATH
         String javaHome = env.get("JAVA_HOME");
-        Path jh = javaHome != null && !javaHome.trim().isEmpty() ? Paths.get(javaHome.trim()) : null;
+        Path jh = javaHome != null && !javaHome.trim().isEmpty() ? host.path(javaHome) : null;
         if (jh == null) {
-            Path java = which("java", env);
+            Path java = which("java", host);
             if (java != null) {
                 jh = realParent(java, 2);
                 s.notes.add(Texts.t("setup.note.no.java.home"));
@@ -159,15 +167,15 @@ public final class BuildSetup {
         // settings.xml: -s aus maven.config, sonst ~/.m2/settings.xml
         String settings = argValue(configArgs, "-s", "--settings");
         if (settings != null) {
-            s.userSettings = projectDir.resolve(settings).normalize().toString();
+            s.userSettings = projectDir.resolve(host.path(settings)).normalize().toString();
         } else if (userHome != null && Files.isRegularFile(userHome.resolve(".m2").resolve("settings.xml"))) {
             s.userSettings = userHome.resolve(".m2").resolve("settings.xml").toString();
         }
         String repo = argValue(configArgs, "-Dmaven.repo.local", null);
         if (repo != null) {
             // relativ: gegen das Projekt, in dem ./mvnw bzw. mvn läuft – nicht gegen das Arbeitsverzeichnis dieser JVM
-            Path r = Paths.get(repo);
-            s.localRepository = r.isAbsolute() || projectDir == null ? repo : projectDir.resolve(r).normalize().toString();
+            Path r = host.path(repo);
+            s.localRepository = r.isAbsolute() || projectDir == null ? r.toString() : projectDir.resolve(r).normalize().toString();
         }
         for (String profile : argValues(configArgs, "-P", "--activate-profiles")) {
             for (String p : profile.split(",")) {
@@ -191,12 +199,16 @@ public final class BuildSetup {
      * Basis 36) daraus bildet; sonst der erste in fester Reihenfolge.
      */
     static Path wrapperDistribution(String version, String distributionUrl, Path userHome, Map<String, String> env) {
+        return wrapperDistribution(version, distributionUrl, new Host(userHome, env, PathMapper.NONE, Host.local().isWindows()));
+    }
+
+    private static Path wrapperDistribution(String version, String distributionUrl, Host host) {
         if (version == null) {
             return null;
         }
-        String mavenUserHome = env.get("MAVEN_USER_HOME");
-        Path base = mavenUserHome != null && !mavenUserHome.trim().isEmpty() ? Paths.get(mavenUserHome.trim())
-                : userHome == null ? null : userHome.resolve(".m2");
+        String mavenUserHome = host.getEnv().get("MAVEN_USER_HOME");
+        Path base = mavenUserHome != null && !mavenUserHome.trim().isEmpty() ? host.path(mavenUserHome)
+                : host.getUserHome() == null ? null : host.getUserHome().resolve(".m2");
         if (base == null) {
             return null;
         }
@@ -340,38 +352,38 @@ public final class BuildSetup {
         return home;
     }
 
-    private static Path mavenHomeFromEnv(Map<String, String> env) {
+    private static Path mavenHomeFromEnv(Host host) {
         for (String name : new String[] {"MAVEN_HOME", "M2_HOME"}) {
-            String v = env.get(name);
-            if (v != null && !v.trim().isEmpty() && Files.isDirectory(Paths.get(v.trim()))) {
-                return Paths.get(v.trim());
+            String v = host.getEnv().get(name);
+            if (v != null && !v.trim().isEmpty() && Files.isDirectory(host.path(v))) {
+                return host.path(v);
             }
         }
         return null;
     }
 
-    private static Path mavenHomeFromPath(Map<String, String> env) {
-        Path mvn = which("mvn", env);
+    private static Path mavenHomeFromPath(Host host) {
+        Path mvn = which("mvn", host);
         return mvn == null ? null : realParent(mvn, 2);
     }
 
-    /** Sucht ein Programm im PATH. */
-    static Path which(String program, Map<String, String> env) {
-        String path = env.get("PATH");
+    /** Sucht ein Programm im {@code PATH} des Hosts. */
+    static Path which(String program, Host host) {
+        String path = host.getEnv().get("PATH");
         if (path == null) {
-            path = env.get("Path");
+            path = host.getEnv().get("Path");
         }
         if (path == null) {
             return null;
         }
-        boolean windows = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+        boolean windows = host.isWindows();
         String[] suffixes = windows ? new String[] {".exe", ".cmd", ".bat", ""} : new String[] {""};
-        for (String dir : path.split(File.pathSeparator)) {
+        for (String dir : path.split(Pattern.quote(host.pathListSeparator()))) {
             if (dir.isEmpty()) {
                 continue;
             }
             for (String suffix : suffixes) {
-                Path p = Paths.get(dir, program + suffix);
+                Path p = host.path(dir).resolve(program + suffix);
                 if (Files.isRegularFile(p) && (windows || Files.isExecutable(p))) {
                     return p;
                 }

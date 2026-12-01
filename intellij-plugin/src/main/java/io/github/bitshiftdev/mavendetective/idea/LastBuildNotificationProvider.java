@@ -9,6 +9,7 @@ import com.intellij.ui.EditorNotificationProvider;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.Diagnosis;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.Evidence;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
+import io.github.bitshiftdev.mavendetective.core.env.PathMapper;
 import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -44,7 +45,7 @@ public final class LastBuildNotificationProvider implements EditorNotificationPr
         if (run == null || run.green() || run.result() == null || run.fromClipboard() || run.at() == service.getBannerDismissed()) {
             return null;
         }
-        Hit hit = find(run.result().diagnoses(), file.toNioPath(), service.projectDir());
+        Hit hit = find(run.result().diagnoses(), file.toNioPath(), service.projectDir(), IdeWsl.paths(project));
         if (hit == null) {
             return null;
         }
@@ -70,19 +71,25 @@ public final class LastBuildNotificationProvider implements EditorNotificationPr
      * relative Pfade gelten ab {@code base}. Mit Zeile, wenn eine genannt ist.
      */
     static @Nullable Hit find(@NotNull List<Diagnosis> diagnoses, @NotNull Path file, @Nullable Path base) {
-        Path target = normalize(file.toString(), null);
+        return find(diagnoses, file, base, PathMapper.NONE);
+    }
+
+    /** Wie oben; Pfade aus dem Log übersetzt {@code paths} (Projekt in WSL: Linux-Pfade im Log). */
+    static @Nullable Hit find(@NotNull List<Diagnosis> diagnoses, @NotNull Path file, @Nullable Path base,
+                              @NotNull PathMapper paths) {
+        Path target = normalize(file.toString(), null, PathMapper.NONE);
         if (target == null) {
             return null;
         }
         for (Diagnosis d : diagnoses) {
             Hit found = null;
             for (Evidence e : d.getEvidence()) {
-                if (target.equals(normalize(e.getFile(), base))) {
+                if (target.equals(normalize(e.getFile(), base, paths))) {
                     found = better(found, new Hit(d, Math.max(0, e.getLine())));
                 }
             }
             for (FixAction f : d.getFixes()) {
-                if (target.equals(normalize(f.param("file"), base))) {
+                if (target.equals(normalize(f.param("file"), base, paths))) {
                     found = better(found, new Hit(d, Math.max(0, parse(f.param("line")))));
                 }
             }
@@ -98,12 +105,13 @@ public final class LastBuildNotificationProvider implements EditorNotificationPr
         return a == null || a.line() == 0 && b.line() > 0 ? b : a;
     }
 
-    private static @Nullable Path normalize(@Nullable String file, @Nullable Path base) {
+    private static @Nullable Path normalize(@Nullable String file, @Nullable Path base, PathMapper paths) {
         if (file == null || file.isBlank()) {
             return null;
         }
         try {
-            Path p = Paths.get(file.trim());
+            Path mapped = paths.map(file.trim());
+            Path p = mapped != null ? mapped : Paths.get(file.trim());
             if (!p.isAbsolute() && base != null) {
                 p = base.resolve(p);
             }

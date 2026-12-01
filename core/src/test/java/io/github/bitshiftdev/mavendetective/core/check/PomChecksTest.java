@@ -58,6 +58,19 @@ class PomChecksTest {
     }
 
     @Test
+    void locationFromAnotherHostIsReadThroughThePathMapper() {
+        CheckBench b = bench();
+        b.projectFile("app/pom.xml", BROKEN_POM);
+        String linuxPom = "/home/u/project/app/pom.xml";
+        CheckResult r = b.paths(text -> text.startsWith("/home/u/project/")
+                        ? b.project().resolve(text.substring("/home/u/project/".length())) : null)
+                .line("[ERROR] Unrecognised tag: 'versoin' (position: START_TAG seen ...) @ " + linuxPom + ", line 3, column 12")
+                .run(new PomChecks.PomLocation());
+        assertTrue(r.getEvidence().get(0).getText().contains("<versoin>1</versoin>"), r.getEvidence().get(0).getText());
+        assertFirstFix(r.getFixes(), FixAction.OPEN_FILE, "file", linuxPom, "line", "3");
+    }
+
+    @Test
     void locationWithFileIsTakenFromTheLog() {
         CheckBench b = bench();
         Path pom = b.projectFile("app/pom.xml", BROKEN_POM);

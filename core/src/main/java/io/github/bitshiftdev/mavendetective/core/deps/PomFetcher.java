@@ -47,6 +47,44 @@ public final class PomFetcher {
     private static final Pattern ID = Pattern.compile("<id>\\s*([^<]+?)\\s*</id>");
     private static final int TAIL = 40;
 
+    /**
+     * Startet Maven. Lokal über {@link ProcessBuilder} ({@link #LOCAL}); die IDE startet Maven für ein Projekt in WSL
+     * dort, und dann sieht der Prozess Pfade anders als diese JVM.
+     */
+    public interface Launcher {
+
+        /** Pfad dieser JVM so, wie ihn der gestartete Prozess als Argument versteht. */
+        String pathArgument(Path path);
+
+        /**
+         * Startet {@code command} mit Ausgabe und Fehlerausgabe in einem Strom.
+         *
+         * @param directory   Arbeitsverzeichnis (Pfad dieser JVM) oder {@code null}
+         * @param environment zusätzliche Umgebungsvariablen oder {@code null}
+         */
+        Process start(List<String> command, Path directory, Map<String, String> environment) throws IOException;
+    }
+
+    /** Maven auf dieser Maschine. */
+    public static final Launcher LOCAL = new Launcher() {
+        @Override
+        public String pathArgument(Path path) {
+            return path.toString();
+        }
+
+        @Override
+        public Process start(List<String> command, Path directory, Map<String, String> environment) throws IOException {
+            ProcessBuilder pb = new ProcessBuilder(command).redirectErrorStream(true);
+            if (environment != null) {
+                pb.environment().putAll(environment);
+            }
+            if (directory != null) {
+                pb.directory(directory.toFile());
+            }
+            return pb.start();
+        }
+    };
+
     /** Ergebnis eines Maven-Laufs. */
     public static final class Outcome {
         private final List<String> command;
@@ -178,6 +216,13 @@ public final class PomFetcher {
      */
     public static Outcome fetch(String executable, Path projectRoot, Path localRepo, Collection<String> gavs, Collection<Path> projectPoms,
                                 Map<String, String> environment, Cancellation cancellation, long timeoutSeconds) throws IOException {
+        return fetch(LOCAL, executable, projectRoot, localRepo, gavs, projectPoms, environment, cancellation, timeoutSeconds);
+    }
+
+    /** Wie oben, Maven über {@code launcher} gestartet (Projekt in WSL); Pfade in den Argumenten übersetzt er. */
+    public static Outcome fetch(Launcher launcher, String executable, Path projectRoot, Path localRepo, Collection<String> gavs,
+                                Collection<Path> projectPoms, Map<String, String> environment, Cancellation cancellation,
+                                long timeoutSeconds) throws IOException {
         Cancellation cancel = cancellation == null ? Cancellation.NONE : cancellation;
         Path dir = Files.createTempDirectory("maven-detective-fetch");
         Path pom = dir.resolve("pom.xml");
@@ -187,19 +232,13 @@ public final class PomFetcher {
             cmd.add(executable);
             cmd.add("-B");
             cmd.add("-f");
-            cmd.add(pom.toString());
+            cmd.add(launcher.pathArgument(pom));
             if (localRepo != null) {
-                cmd.add("-Dmaven.repo.local=" + localRepo);
+                cmd.add("-Dmaven.repo.local=" + launcher.pathArgument(localRepo));
             }
             cmd.add(GOAL);
-            ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true);
-            if (environment != null) {
-                pb.environment().putAll(environment);
-            }
-            if (projectRoot != null && Files.isDirectory(projectRoot)) {
-                pb.directory(projectRoot.toFile());
-            }
-            final Process process = pb.start();
+            final Process process = launcher.start(cmd, projectRoot != null && Files.isDirectory(projectRoot) ? projectRoot : null,
+                    environment);
             final Deque<String> tail = new ArrayDeque<String>();
             Thread reader = new Thread(new Runnable() {
                 @Override
