@@ -10,6 +10,7 @@
 ### Fixed
 
 - Projects in WSL with IntelliJ IDEA 2026.3: the home directory and environment of the WSL distribution were never read (the IDE reported an `IllegalStateException` after every successful Maven build), so `settings.xml` and the local repository inside WSL were missing for *IDE vs. command line*, the preflight and the dependency views.
+- Preflight with network check: a repository whose root answers HTTP 404 (or another 4xx) no longer counts as reachable. Repository managers like Nexus 3 answer this way because their root is not browsable, but a wrong repository name gives the same answer. For Maven Central and mirrors in front of it, the preflight now asks for a metadata file that every Central proxy serves: found means reachable, missing means a warning to check the URL. Other repositories are shown as not confirmed.
 - *Usage*: no more "Outdated stub in index" errors for generated sources that Maven deleted or rewrote during or right before the analysis; generated source roots are synced with the disk first, and files that are gone are skipped.
 
 ## [0.1.4] - 2026-12-01

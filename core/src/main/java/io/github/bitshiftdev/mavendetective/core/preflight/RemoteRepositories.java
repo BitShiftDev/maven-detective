@@ -32,6 +32,8 @@ final class RemoteRepositories {
     private static final Pattern ID = Pattern.compile("<id>\\s*([^<]+?)\\s*</id>");
     private static final Pattern URL = Pattern.compile("<url>\\s*([^<]+?)\\s*</url>");
     private static final int MAX_MISSING_PROBES = 10;
+    /** Liegt in jedem Repository mit Central-Inhalt (Plugin-Präfixe), auch hinter Nexus- oder Artifactory-Proxys. */
+    static final String CENTRAL_CONTENT = "org/apache/maven/plugins/maven-metadata.xml";
 
     /** Ein Repository, wie es im Projekt steht, und wohin Maven tatsächlich geht. */
     static final class Repo {
@@ -250,7 +252,7 @@ final class RemoteRepositories {
             }
             RepositoryProbe.Response response = probe.head(slash(url), proxyFor(ctx, url), ctx.options.timeoutMillis);
             reachable.put(url, response);
-            items.add(answer(ctx, r, response));
+            items.add(answer(ctx, r, response, probe));
         }
         items.addAll(missingPoms(ctx, usable, reachable, probe));
         return items;
@@ -304,7 +306,8 @@ final class RemoteRepositories {
         return item;
     }
 
-    private static Item answer(PreflightContext ctx, Repo r, RepositoryProbe.Response response) {
+    /** Ergebniszeile zur Antwort auf die Wurzel; {@code probe} für Rückfragen, {@code null}: keine mehr. */
+    private static Item answer(PreflightContext ctx, Repo r, RepositoryProbe.Response response, RepositoryProbe probe) {
         String url = r.effectiveUrl();
         String host = Text.host(url);
         if (response.failure != null) {
@@ -357,8 +360,36 @@ final class RemoteRepositories {
             return Item.warning(Topic.REPOSITORY, Texts.t("preflight.remote.server.error", r.label(), code))
                     .evidence(Evidence.hint(Text.maskUserInfo(url)));
         }
+        if (code >= 400) {
+            return rootNotListed(ctx, r, response, probe);
+        }
         return Item.ok(Topic.REPOSITORY, Texts.t("preflight.remote.ok", r.label(), code, response.millis))
                 .evidence(Evidence.hint(Text.maskUserInfo(url)));
+    }
+
+    /**
+     * Der Server antwortet, aber nicht für die Wurzel (404, 400, 405 …): Nexus 3 und andere Repository-Manager zeigen
+     * dort kein Verzeichnis – ein falscher Repository-Name ergibt dieselbe Antwort. Wo Central-Inhalt zu erwarten ist
+     * (Central selbst oder ein Mirror davor), klärt {@link #CENTRAL_CONTENT}; sonst bleibt es offen.
+     */
+    private static Item rootNotListed(PreflightContext ctx, Repo r, RepositoryProbe.Response root, RepositoryProbe probe) {
+        String url = r.effectiveUrl();
+        if (probe == null || !CENTRAL_ID.equals(r.id)) {
+            return Item.info(Topic.REPOSITORY, Texts.t("preflight.remote.root.unconfirmed", r.label(), root.code))
+                    .evidence(Evidence.hint(Text.maskUserInfo(url)));
+        }
+        String known = slash(url) + CENTRAL_CONTENT;
+        RepositoryProbe.Response file = probe.head(known, proxyFor(ctx, known), ctx.options.timeoutMillis);
+        if (file.failure == null && file.code >= 200 && file.code < 400) {
+            return Item.ok(Topic.REPOSITORY, Texts.t("preflight.remote.ok.content", r.label(), root.code, file.millis))
+                    .evidence(Evidence.hint(Text.maskUserInfo(url)));
+        }
+        if (file.failure == null && file.code == 404) {
+            return Item.warning(Topic.REPOSITORY, Texts.t("preflight.remote.not.found", r.label()))
+                    .evidence(Evidence.hint(Text.maskUserInfo(url)))
+                    .evidence(Evidence.hint(Text.maskUserInfo(known)));
+        }
+        return answer(ctx, r, file, null);   // Anmeldung, Serverfehler, keine Verbindung: wie bei der Wurzel melden
     }
 
     /** Parents/BOMs, die lokal fehlen: liegt die POM in einem der erreichbaren Repositories? */

@@ -486,6 +486,46 @@ class PreflightTest {
     }
 
     @Test
+    void wurzelMit404WirdUeberCentralInhaltGeklaert() throws IOException {
+        pom("""
+                <repositories>
+                  <repository><id>private</id><url>https://repo.private.example/maven</url></repository>
+                </repositories>""");
+        String nexus = "https://nexus.corp.example/repository/public/";
+        List<String> asked = new ArrayList<>();
+        // Nexus 3: die Wurzel ist nicht durchsuchbar (404), Inhalte liefert er
+        RepositoryProbe browseless = (url, proxy, timeout) -> {
+            asked.add(url);
+            return RepositoryProbe.Response.status(url.equals(nexus) ? 404 : 200, 6);
+        };
+        Report r = run(new Preflight.Options().network(true).nexus(nexus).probe(browseless));
+        assertEquals(List.of(nexus, nexus + RemoteRepositories.CENTRAL_CONTENT), asked);
+        Item ok = first(r, Topic.REPOSITORY, Status.OK);
+        assertTrue(ok.getText().contains("HTTP 404 für die Wurzel"), ok.getText());
+        assertEquals(Light.GREEN, r.getLight());
+
+        // falscher Repository-Name: auch die Metadaten fehlen
+        RepositoryProbe wrong = (url, proxy, timeout) -> RepositoryProbe.Response.status(404, 6);
+        List<Item> missing = items(run(new Preflight.Options().network(true).nexus(nexus).probe(wrong)), Topic.REPOSITORY);
+        assertTrue(missing.stream().noneMatch(i -> i.getStatus() == Status.OK), missing.toString());
+        assertTrue(missing.stream().anyMatch(i -> i.getStatus() == Status.WARNING && i.getText().contains("Repository-Namen prüfen")),
+                missing.toString());
+
+        // Wurzel 404, Metadaten nur mit Anmeldung: wie eine Anmeldung an der Wurzel
+        RepositoryProbe locked = (url, proxy, timeout) -> RepositoryProbe.Response.status(url.equals(nexus) ? 404 : 401, 6);
+        List<Item> login = items(run(new Preflight.Options().network(true).nexus(nexus).probe(locked)), Topic.REPOSITORY);
+        assertTrue(login.stream().anyMatch(i -> i.getText().contains("HTTP 401")), login.toString());
+
+        // Repository aus der POM: welcher Inhalt dort liegt, ist unbekannt → offen, nicht grün
+        RepositoryProbe privateRoot = (url, proxy, timeout) ->
+                RepositoryProbe.Response.status(url.startsWith("https://repo.private.example") ? 404 : 200, 6);
+        Item open = items(run(new Preflight.Options().network(true).probe(privateRoot)), Topic.REPOSITORY).stream()
+                .filter(i -> i.getText().startsWith("private")).findFirst().orElseThrow();
+        assertEquals(Status.INFO, open.getStatus());
+        assertTrue(open.getText().contains("nicht bestätigt"), open.getText());
+    }
+
+    @Test
     void eigenerNexusOhneNetzNurAufgelistet() throws IOException {
         pom("");
         Report r = run(new Preflight.Options().nexus("https://nexus.corp.example/maven"));
