@@ -7,6 +7,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Projects in WSL with IntelliJ IDEA 2026.3: the home directory and environment of the WSL distribution were never read (the IDE reported an `IllegalStateException` after every successful Maven build), so `settings.xml` and the local repository inside WSL were missing for *IDE vs. command line*, the preflight and the dependency views.
+
 ## [0.1.4] - 2026-12-01
 
 ### Changed

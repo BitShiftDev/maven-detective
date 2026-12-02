@@ -6,7 +6,9 @@ import com.intellij.execution.wsl.WSLCommandLineOptions;
 import com.intellij.execution.wsl.WSLDistribution;
 import com.intellij.execution.wsl.WslPath;
 import com.intellij.openapi.diagnostic.Logger;
+import com.intellij.openapi.progress.EmptyProgressIndicator;
 import com.intellij.openapi.progress.ProcessCanceledException;
+import com.intellij.openapi.progress.ProgressManager;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.SystemInfo;
 import com.intellij.openapi.util.io.FileUtil;
@@ -76,7 +78,19 @@ public final class IdeWsl {
         return loaded;
     }
 
+    /**
+     * Home und Umgebung holt die Plattform über {@code runBlockingCancellable}; seit 2026.x verlangt das einen
+     * Indicator oder Job im Thread, ein Pool-Thread hat keinen. Läuft der Aufruf schon unter einem Indicator, gilt
+     * dieser, damit der Abbruch des Aufrufers greift; sonst ein eigener.
+     */
     private static Host load(WSLDistribution d) {
+        if (ProgressManager.getGlobalProgressIndicator() != null) {
+            return loadNow(d);
+        }
+        return ProgressManager.getInstance().runProcess(() -> loadNow(d), new EmptyProgressIndicator());
+    }
+
+    private static Host loadNow(WSLDistribution d) {
         Map<String, String> env = null;
         String home = null;
         try {
