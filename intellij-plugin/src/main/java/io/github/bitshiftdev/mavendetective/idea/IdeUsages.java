@@ -1,13 +1,17 @@
 package io.github.bitshiftdev.mavendetective.idea;
 
-import com.intellij.openapi.progress.ProcessCanceledException;
+import com.intellij.openapi.application.ReadAction;
 import com.intellij.openapi.fileEditor.impl.LoadTextUtil;
 import com.intellij.openapi.module.Module;
-import com.intellij.openapi.application.ReadAction;
+import com.intellij.openapi.progress.ProcessCanceledException;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.roots.ContentEntry;
+import com.intellij.openapi.roots.GeneratedSourcesFilter;
 import com.intellij.openapi.roots.ModuleRootManager;
 import com.intellij.openapi.roots.ProjectFileIndex;
+import com.intellij.openapi.roots.SourceFolder;
 import com.intellij.openapi.util.text.StringUtil;
+import com.intellij.openapi.vfs.VfsUtil;
 import com.intellij.openapi.vfs.VfsUtilCore;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.openapi.vfs.VirtualFileVisitor;
@@ -31,7 +35,9 @@ import io.github.bitshiftdev.mavendetective.core.deps.JarIndex;
 import io.github.bitshiftdev.mavendetective.core.deps.SourceScanner;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.jps.model.java.JavaSourceRootProperties;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -59,10 +65,20 @@ final class IdeUsages {
         if (module == null) {
             return SourceScanner.scan(pom.getParent(), cancel);
         }
-        List<VirtualFile> files = IdeMaven.read(() -> sourceFiles(module));
+        List<VirtualFile> generated = IdeMaven.read(() -> generatedRoots(project, module));
+        if (!generated.isEmpty()) {
+            // Maven löscht und erzeugt diese Wurzeln bei jedem Build neu, der VFS erfährt es verzögert (in WSL deutlich):
+            // erst abgleichen, sonst liest die PSI Gelöschtes aus dem Index („Outdated stub in index“)
+            VfsUtil.markDirtyAndRefresh(false, true, true, generated.toArray(VirtualFile.EMPTY_ARRAY));
+        }
+        List<Source> files = IdeMaven.read(() -> sourceFiles(module, generated));
         ClassUsages usages = new ClassUsages();
-        for (VirtualFile f : files) {
+        for (Source s : files) {
             cancel.check();
+            VirtualFile f = s.file();
+            if (s.generated() && isGone(f)) {
+                continue;   // läuft ein Build gerade, kann Maven zwischen Abgleich und Lesen löschen
+            }
             // nicht-blockierend: ein Schreibzugriff bricht ab und startet die Datei neu – daher je Datei frisch sammeln
             ClassUsages one = ReadAction.nonBlocking(() -> {
                         ClassUsages u = new ClassUsages();
@@ -89,21 +105,59 @@ final class IdeUsages {
         }
     }
 
-    /** Quelldateien (auch Test und erzeugte) des Moduls. Read-Action. */
-    private static List<VirtualFile> sourceFiles(Module module) {
-        List<VirtualFile> out = new ArrayList<>();
+    /** Quelldatei; {@code generated}: liegt in einer Wurzel, die ein Build neu erzeugt. */
+    private record Source(VirtualFile file, boolean generated) {
+    }
+
+    /**
+     * Quelldateien (auch Test und erzeugte) des Moduls. Erzeugte bleiben drin: manche Abhängigkeit nutzt nur
+     * erzeugter Code (Annotation-Prozessoren, Generatoren). Read-Action.
+     */
+    private static List<Source> sourceFiles(Module module, List<VirtualFile> generated) {
+        List<Source> out = new ArrayList<>();
         for (VirtualFile root : ModuleRootManager.getInstance(module).getSourceRoots(true)) {
+            boolean isGenerated = generated.contains(root);
             VfsUtilCore.visitChildrenRecursively(root, new VirtualFileVisitor<Void>() {
                 @Override
                 public boolean visitFile(@NotNull VirtualFile file) {
                     if (!file.isDirectory() && SourceScanner.isSource(file.getName())) {
-                        out.add(file);
+                        out.add(new Source(file, isGenerated));
                     }
                     return true;
                 }
             });
         }
         return out;
+    }
+
+    /** Quellwurzeln des Moduls mit erzeugtem Code ({@code target/generated-sources/…}). Read-Action. */
+    private static List<VirtualFile> generatedRoots(Project project, Module module) {
+        List<VirtualFile> out = new ArrayList<>();
+        for (ContentEntry entry : ModuleRootManager.getInstance(module).getContentEntries()) {
+            for (SourceFolder folder : entry.getSourceFolders()) {
+                VirtualFile root = folder.getFile();
+                if (root != null && (folder.getJpsElement().getProperties() instanceof JavaSourceRootProperties p && p.isForGeneratedSources()
+                        || GeneratedSourcesFilter.isGeneratedSourceByAnyFilter(root, project))) {
+                    out.add(root);
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Datei, die der VFS noch kennt, die auf der Platte aber fehlt. Fragt die Platte direkt; der VFS gleicht die
+     * Datei dann im Hintergrund ab.
+     */
+    private static boolean isGone(VirtualFile f) {
+        if (!f.isValid()) {
+            return true;
+        }
+        if (Files.exists(f.toNioPath())) {
+            return false;
+        }
+        f.refresh(true, false);
+        return true;
     }
 
     private static void scan(Project project, VirtualFile f, ClassUsages usages) {

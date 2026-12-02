@@ -10,6 +10,7 @@
 ### Fixed
 
 - Projects in WSL with IntelliJ IDEA 2026.3: the home directory and environment of the WSL distribution were never read (the IDE reported an `IllegalStateException` after every successful Maven build), so `settings.xml` and the local repository inside WSL were missing for *IDE vs. command line*, the preflight and the dependency views.
+- *Usage*: no more "Outdated stub in index" errors for generated sources that Maven deleted or rewrote during or right before the analysis; generated source roots are synced with the disk first, and files that are gone are skipped.
 
 ## [0.1.4] - 2026-12-01
 
