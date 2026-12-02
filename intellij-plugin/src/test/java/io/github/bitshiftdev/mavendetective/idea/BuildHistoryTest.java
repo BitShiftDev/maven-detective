@@ -55,6 +55,33 @@ class BuildHistoryTest {
     }
 
     @Test
+    void verlaufZeigtBefehlUndDauer() {
+        BuildDoctorService.Run green = new BuildDoctorService.Run(true, 0, null, "app [verify]", null, "mvn verify -Pci", 83_000);
+        assertEquals("1 min 23 s · mvn verify -Pci", BuildDoctorPanel.historyDetails(green));
+        assertTrue(BuildDoctorPanel.historyText(green).endsWith(" · grün · 1 min 23 s · mvn verify -Pci"), BuildDoctorPanel.historyText(green));
+        String tooltip = BuildDoctorPanel.historyTooltip(green);
+        assertTrue(tooltip.contains("app [verify]<br><code>mvn verify -Pci</code><br>Dauer: 1 min 23 s"), tooltip);
+        assertTrue(DiagnosisCard.when(green).endsWith(" · 1 min 23 s"), DiagnosisCard.when(green));
+
+        BuildDoctorService.Run clipboard = new BuildDoctorService.Run(false, 0, result(corruptJar()), null, null, null, 4_000);
+        assertEquals("4 s · Log aus der Zwischenablage", BuildDoctorPanel.historyDetails(clipboard));
+        BuildDoctorService.Run unknown = new BuildDoctorService.Run(true, 0, null, "app", null);
+        assertEquals("app", BuildDoctorPanel.historyDetails(unknown), "ohne Befehl und Dauer: Name der Run-Konfiguration");
+        assertNull(BuildDoctorPanel.historyDetails(new BuildDoctorService.Run(true, 0, null, null, null)));
+        assertNull(BuildDoctorPanel.historyTooltip(new BuildDoctorService.Run(true, 0, null, null, null)));
+        assertTrue(BuildDoctorPanel.historyTooltip(new BuildDoctorService.Run(true, 0, null, "a<b", null)).contains("a&lt;b"));
+    }
+
+    @Test
+    void schlankerEintragBehaeltBefehlUndDauer() {
+        BuildDoctorService.Result big = new BuildDoctorService.Result(new BuildFailure(BuildFailure.Source.LOG), List.of(corruptJar()),
+                "y".repeat(BuildDoctorService.Result.SLIM_LOG_CHARS + 10), null, null, null, null, null);
+        BuildDoctorService.Run slim = new BuildDoctorService.Run(false, 1, big, "app", null, "mvn install", 5_000).slim();
+        assertEquals("mvn install", slim.command());
+        assertEquals(5_000, slim.duration());
+    }
+
+    @Test
     void berichtOhneSetupVergleichIstDerKernbericht() {
         String md = BuildDoctorPanel.report(result(corruptJar()));
         assertTrue(md.contains("Kaputtes JAR"), md);

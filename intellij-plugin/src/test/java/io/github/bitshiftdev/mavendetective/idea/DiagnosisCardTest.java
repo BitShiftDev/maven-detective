@@ -109,7 +109,7 @@ class DiagnosisCardTest {
         BuildDoctorService.Result r = result(List.of(diagnosis("corrupt-jar", List.of())));
         BuildDoctorService.Run run = new BuildDoctorService.Run(false, 0, r, "build", null);
         String text = BuildDoctorPanel.historyText(run);
-        assertTrue(text.endsWith(" · #4 Kaputtes JAR · sicher"), text);
+        assertTrue(text.endsWith(" · #4 Kaputtes JAR · sicher · Log aus der Zwischenablage"), text);
         assertEquals("corrupt-jar", run.ruleId());
         assertTrue(run.fromClipboard());   // ohne ExecutionEnvironment: aus der Zwischenablage
         assertNull(new BuildDoctorService.Run(true, 0, null, "build", null).ruleId());

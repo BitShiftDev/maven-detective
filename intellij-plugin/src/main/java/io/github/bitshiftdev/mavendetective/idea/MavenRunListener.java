@@ -9,6 +9,7 @@ import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.Key;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -62,12 +63,16 @@ public final class MavenRunListener implements ExecutionListener {
     /** Zustand eines laufenden Maven-Prozesses. */
     private static final class Run {
         final ExecutionEnvironment env;
+        /** Befehl für den Verlauf, beim Start gelesen (die Run-Konfiguration kann sich bis zum Ende ändern). */
+        final @Nullable String command;
+        final long startedAt = System.currentTimeMillis();
         final StringBuilder log = new StringBuilder();
         volatile boolean destroyed;
         volatile boolean done;
 
-        Run(ExecutionEnvironment env) {
+        Run(ExecutionEnvironment env, @Nullable String command) {
             this.env = env;
+            this.command = command;
         }
 
         String text() {
@@ -89,7 +94,7 @@ public final class MavenRunListener implements ExecutionListener {
         }
         LOG.info("Maven Detective: Maven-Lauf gestartet (" + env.getRunProfile().getName() + ", Handler "
                 + handler.getClass().getSimpleName() + ")");
-        Run run = new Run(env);
+        Run run = new Run(env, IdeMaven.command(project, IdeMaven.mavenConfiguration(env)));
         runs.put(handler, run);
         BuildDoctorService.getInstance(project).runStarted();
         handler.addProcessListener(new ProcessListener() {
@@ -152,6 +157,7 @@ public final class MavenRunListener implements ExecutionListener {
         }
         runs.remove(handler);
         String text = run.text();
+        long duration = System.currentTimeMillis() - run.startedAt;
         LOG.info("Maven Detective: Maven-Lauf beendet, Exit-Code " + exitCode + ", abgebrochen " + run.destroyed
                 + ", " + text.length() + " Zeichen Log (gemeldet über " + via + ")");
         if (project.isDisposed()) {
@@ -163,9 +169,9 @@ public final class MavenRunListener implements ExecutionListener {
             return;
         }
         if (exitCode == 0) {
-            service.recordGreen(run.env);
+            service.recordGreen(run.env, run.command, duration);
         } else {
-            service.analyzeLog(text, run.env, true);
+            service.analyzeLog(text, run.env, true, run.command, duration);
         }
     }
 }

@@ -27,6 +27,7 @@ import io.github.bitshiftdev.mavendetective.core.report.Reports;
 import io.github.bitshiftdev.mavendetective.idea.BuildDoctorService.FixCheck;
 import io.github.bitshiftdev.mavendetective.idea.BuildDoctorService.Run;
 import io.github.bitshiftdev.mavendetective.idea.ui.DetectivePanel;
+import io.github.bitshiftdev.mavendetective.idea.ui.Html;
 import io.github.bitshiftdev.mavendetective.idea.ui.Responsive;
 import io.github.bitshiftdev.mavendetective.idea.ui.TrackingPanel;
 import org.jetbrains.annotations.Nls;
@@ -34,13 +35,17 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import javax.swing.DefaultListModel;
+import javax.swing.Icon;
 import javax.swing.JComponent;
 import javax.swing.JList;
+import javax.swing.ListCellRenderer;
 import javax.swing.JPanel;
 import javax.swing.ListSelectionModel;
 import javax.swing.ScrollPaneConstants;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
+import java.awt.Component;
+import java.awt.Insets;
 import java.awt.datatransfer.StringSelection;
 import java.util.List;
 import java.util.Objects;
@@ -504,13 +509,48 @@ public final class BuildDoctorPanel extends DetectivePanel implements BuildDocto
 
     // ---- Verlauf ------------------------------------------------------------------------------
 
-    /** Eine Zeile Verlauf als Text: „14:02 · #4 Kaputtes JAR · sicher“. */
+    /** Eine Zeile Verlauf als Text: „14:02 · #4 Kaputtes JAR · sicher · 1 min 23 s · mvn clean verify“. */
     static @NotNull String historyText(@NotNull Run run) {
         StringBuilder sb = new StringBuilder(OverviewPanel.time(run.at())).append(" · ").append(historyLabel(run));
         if (run.result() != null && !run.result().diagnoses().isEmpty()) {
             sb.append(" · ").append(DiagnosisCard.confidence(run.result().diagnoses().get(0).getConfidence()));
         }
+        String details = historyDetails(run);
+        if (details != null) {
+            sb.append(" · ").append(details);
+        }
         return sb.toString();
+    }
+
+    /**
+     * Zweite Zeile eines Eintrags: Dauer und Befehl („1 min 23 s · mvn clean verify -Pci“); ohne Befehl der Name der
+     * Run-Konfiguration bzw. „Log aus der Zwischenablage“. {@code null}: nichts davon bekannt.
+     */
+    static @Nls @Nullable String historyDetails(@NotNull Run run) {
+        String what = run.command() != null ? run.command()
+                : run.fromClipboard() ? MavenDetectiveBundle.message("doctor.history.clipboard") : run.name();
+        String duration = RunDurations.format(run.duration());
+        if (duration == null) {
+            return what;
+        }
+        return what == null ? duration : duration + " · " + what;
+    }
+
+    /** Tooltip eines Eintrags: Name bzw. Herkunft, Befehl und Dauer je eine Zeile (HTML). */
+    static @Nls @Nullable String historyTooltip(@NotNull Run run) {
+        List<String> lines = new java.util.ArrayList<>();
+        String origin = run.fromClipboard() ? MavenDetectiveBundle.message("doctor.history.clipboard") : run.name();
+        if (origin != null) {
+            lines.add(Html.esc(origin));
+        }
+        if (run.command() != null) {
+            lines.add("<code>" + Html.esc(run.command()) + "</code>");
+        }
+        String duration = RunDurations.format(run.duration());
+        if (duration != null) {
+            lines.add(Html.esc(MavenDetectiveBundle.message("doctor.history.duration", duration)));
+        }
+        return lines.isEmpty() ? null : "<html>" + String.join("<br>", lines) + "</html>";
     }
 
     static @Nls @NotNull String historyLabel(@NotNull Run run) {
@@ -521,19 +561,57 @@ public final class BuildDoctorPanel extends DetectivePanel implements BuildDocto
         return ds.isEmpty() ? MavenDetectiveBundle.message("doctor.history.unknown") : DiagnosisCard.headline(ds.get(0));
     }
 
-    private static final class HistoryRenderer extends ColoredListCellRenderer<Run> {
-        @Override
-        protected void customizeCellRenderer(@NotNull JList<? extends Run> list, Run run, int index, boolean selected, boolean focus) {
-            setIcon(run.green() ? AllIcons.RunConfigurations.TestPassed
-                    : run.fromClipboard() ? AllIcons.Actions.MenuPaste : AllIcons.RunConfigurations.TestError);
-            append(OverviewPanel.time(run.at()), SimpleTextAttributes.GRAYED_ATTRIBUTES);
-            append("  " + historyLabel(run));
-            if (run.check() != null && run.green()) {
-                append("  " + MavenDetectiveBundle.message("doctor.history.fixed"), SimpleTextAttributes.GRAYED_ITALIC_ATTRIBUTES);
+    /**
+     * Zwei Zeilen je Eintrag: oben Icon, Uhrzeit und Ursache, darunter grau Dauer und Befehl (bündig mit dem Text
+     * der ersten Zeile; zu lang für die Breite: abgeschnitten, ganz im Tooltip).
+     */
+    private static final class HistoryRenderer implements ListCellRenderer<Run> {
+        private final JPanel panel = new JPanel(new BorderLayout());
+        private final ColoredListCellRenderer<Run> top = new ColoredListCellRenderer<>() {
+            @Override
+            protected void customizeCellRenderer(@NotNull JList<? extends Run> list, Run run, int index, boolean selected, boolean focus) {
+                setIcon(icon(run));
+                append(OverviewPanel.time(run.at()), SimpleTextAttributes.GRAYED_ATTRIBUTES);
+                append("  " + historyLabel(run));
+                if (run.check() != null && run.green()) {
+                    append("  " + MavenDetectiveBundle.message("doctor.history.fixed"), SimpleTextAttributes.GRAYED_ITALIC_ATTRIBUTES);
+                }
             }
-            String origin = run.fromClipboard() ? MavenDetectiveBundle.message("doctor.history.clipboard") : run.name();
-            setToolTipText(origin);
-            getAccessibleContext().setAccessibleName(historyText(run) + (origin == null ? "" : " · " + origin));
+        };
+        private final ColoredListCellRenderer<Run> bottom = new ColoredListCellRenderer<>() {
+            @Override
+            protected void customizeCellRenderer(@NotNull JList<? extends Run> list, Run run, int index, boolean selected, boolean focus) {
+                String details = historyDetails(run);
+                if (details != null) {
+                    append(details, SimpleTextAttributes.GRAYED_SMALL_ATTRIBUTES);
+                }
+            }
+        };
+
+        /** Innenabstand des Renderers, wie die Plattform ihn setzt (vor dem Aufteilen auf zwei Zeilen). */
+        private final Insets pad = (Insets) top.getIpad().clone();
+
+        HistoryRenderer() {
+            top.setIpad(new Insets(pad.top, pad.left, 0, pad.right));
+            panel.add(top, BorderLayout.NORTH);
+            panel.add(bottom, BorderLayout.CENTER);
+        }
+
+        private static Icon icon(Run run) {
+            return run.green() ? AllIcons.RunConfigurations.TestPassed
+                    : run.fromClipboard() ? AllIcons.Actions.MenuPaste : AllIcons.RunConfigurations.TestError;
+        }
+
+        @Override
+        public Component getListCellRendererComponent(JList<? extends Run> list, Run run, int index, boolean selected, boolean focus) {
+            top.getListCellRendererComponent(list, run, index, selected, focus);
+            bottom.getListCellRendererComponent(list, run, index, selected, focus);
+            bottom.setIpad(new Insets(0, pad.left + icon(run).getIconWidth() + top.getIconTextGap(), pad.bottom, pad.right));
+            bottom.setVisible(historyDetails(run) != null);
+            panel.setBackground(top.getBackground());
+            panel.setToolTipText(historyTooltip(run));
+            panel.getAccessibleContext().setAccessibleName(historyText(run));
+            return panel;
         }
     }
 }

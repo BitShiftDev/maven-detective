@@ -114,9 +114,17 @@ public final class BuildDoctorService {
      * @param at     Ende des Laufs bzw. Zeitpunkt der Analyse, Millisekunden seit 1970
      * @param result Diagnose bei rotem Lauf oder Log aus der Zwischenablage
      * @param name   Name der Run-Konfiguration ({@code null}: Zwischenablage)
-     * @param check  Lauf nach einem Quick-Fix: welcher Fix, welche Ursache vorher
+     * @param check    Lauf nach einem Quick-Fix: welcher Fix, welche Ursache vorher
+     * @param command  Befehl des Laufs ({@link IdeMaven#command}; {@code null}: Zwischenablage oder nicht lesbar)
+     * @param duration Dauer in Millisekunden ({@link RunDurations#UNKNOWN}: unbekannt)
      */
-    public record Run(boolean green, long at, @Nullable Result result, @Nullable String name, @Nullable FixCheck check) {
+    public record Run(boolean green, long at, @Nullable Result result, @Nullable String name, @Nullable FixCheck check,
+                      @Nullable String command, long duration) {
+
+        /** Ohne Befehl und Dauer. */
+        public Run(boolean green, long at, @Nullable Result result, @Nullable String name, @Nullable FixCheck check) {
+            this(green, at, result, name, check, null, RunDurations.UNKNOWN);
+        }
 
         public boolean fromClipboard() {
             return result != null && !result.fromRun();
@@ -125,7 +133,7 @@ public final class BuildDoctorService {
         /** Derselbe Eintrag mit {@link Result#slim()}. */
         @NotNull Run slim() {
             Result r = result == null ? null : result.slim();
-            return r == result ? this : new Run(green, at, r, name, check);
+            return r == result ? this : new Run(green, at, r, name, check, command, duration);
         }
 
         /** Regel der ersten Diagnose ({@code null}: grün oder keine erkannt). */
@@ -234,8 +242,17 @@ public final class BuildDoctorService {
     /**
      * Analysiert einen Text-Log. Stammt er aus einem Lauf der IDE ({@code env} gesetzt), wird der Lauf
      * als „rot“ abgelegt und mit dem letzten grünen verglichen. {@code notify}: Sprechblase zeigen.
+     * Die Dauer steht dann im Verlauf, wenn der Log eine Zeile {@code Total time:} hat.
      */
     public void analyzeLog(String log, @Nullable ExecutionEnvironment env, boolean notify) {
+        analyzeLog(log, env, notify, null, RunDurations.UNKNOWN);
+    }
+
+    /**
+     * Wie {@link #analyzeLog(String, ExecutionEnvironment, boolean)}, für einen Lauf aus der IDE mit Befehl und
+     * gemessener Dauer ({@link RunDurations#UNKNOWN}: aus {@code Total time:} des Logs).
+     */
+    void analyzeLog(String log, @Nullable ExecutionEnvironment env, boolean notify, @Nullable String command, long duration) {
         ApplicationManager.getApplication().executeOnPooledThread(() -> {
             Result result;
             try {
@@ -272,15 +289,20 @@ public final class BuildDoctorService {
                 }, project.getDisposed());
                 return;
             }
-            ApplicationManager.getApplication().invokeLater(() -> publish(result, notify), project.getDisposed());
+            long took = duration >= 0 ? duration : RunDurations.totalTime(log);
+            ApplicationManager.getApplication().invokeLater(() -> publish(result, notify, command, took), project.getDisposed());
         });
     }
 
-    /** Ein Lauf aus der IDE war grün: Schnappschuss wird die neue Referenz für „Was hat sich geändert?“. */
-    public void recordGreen(@Nullable ExecutionEnvironment env) {
+    /**
+     * Ein Lauf aus der IDE war grün: Schnappschuss wird die neue Referenz für „Was hat sich geändert?“.
+     * {@code command}/{@code duration}: für den Verlauf ({@code null} bzw. {@link RunDurations#UNKNOWN}: unbekannt).
+     */
+    public void recordGreen(@Nullable ExecutionEnvironment env, @Nullable String command, long duration) {
         long at = System.currentTimeMillis();
         String name = env == null ? null : env.getRunProfile().getName();
-        ApplicationManager.getApplication().invokeLater(() -> finished(new Run(true, at, null, name, takeCheck())), project.getDisposed());
+        ApplicationManager.getApplication().invokeLater(
+                () -> finished(new Run(true, at, null, name, takeCheck(), command, duration)), project.getDisposed());
         Path dir = projectDir();
         SnapshotStore store = DetectiveSettings.getInstance().snapshotStore();
         if (dir == null || store == null) {
@@ -403,15 +425,16 @@ public final class BuildDoctorService {
         }
     }
 
-    private void publish(Result result, boolean notify) {
+    private void publish(Result result, boolean notify, @Nullable String command, long duration) {
         last = result;
         for (Listener l : listeners) {
             l.resultChanged(result);
         }
         if (result.environment() != null) {
-            finished(new Run(false, System.currentTimeMillis(), result, result.environment().getRunProfile().getName(), takeCheck()));
+            finished(new Run(false, System.currentTimeMillis(), result, result.environment().getRunProfile().getName(), takeCheck(),
+                    command, duration));
         } else if (!result.diagnoses().isEmpty()) {
-            remember(new Run(false, System.currentTimeMillis(), result, null, null));
+            remember(new Run(false, System.currentTimeMillis(), result, null, null, null, duration));
         }
         // Sprechblase nur, wenn das Tool-Window nicht ohnehin zu sehen ist – sonst genügt das Badge;
         // abschaltbar (Einstellungen), das Badge bleibt

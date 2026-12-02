@@ -122,6 +122,55 @@ final class IdeMaven {
         return env != null && env.getRunProfile() instanceof MavenRunConfiguration m ? m : null;
     }
 
+    /**
+     * Befehl eines Maven-Laufs, wie ihn der Verlauf zeigt: {@code mvn} bzw. {@code mvnw}, Goals und Optionen der
+     * Run-Konfiguration, Profile, {@code -D} und „Skip tests“ des Runners sowie die Schalter der Maven-Einstellungen,
+     * die IntelliJ selbst anhängt ({@code -o}, {@code -U}, {@code -T}, …). Ohne Pfade und ohne die Optionen, mit denen
+     * die IDE ihren eigenen Listener einhängt. {@code null}: kein Maven-Lauf oder nicht lesbar.
+     */
+    static @Nullable String command(@NotNull Project project, @Nullable RunConfiguration run) {
+        MavenRunConfiguration cfg = maven(run);
+        if (cfg == null) {
+            return null;
+        }
+        try {
+            MavenRunnerParameters params = cfg.getRunnerParameters();
+            MavenGeneralSettings general = cfg.getGeneralSettings() != null ? cfg.getGeneralSettings()
+                    : MavenProjectsManager.getInstance(project).getGeneralSettings();
+            MavenRunnerSettings runner = cfg.getRunnerSettings() != null ? cfg.getRunnerSettings()
+                    : MavenRunner.getInstance(project).getSettings();
+            RunCommand c = new RunCommand(general.getMavenHomeType() instanceof MavenWrapper ? "mvnw" : "mvn");
+            c.args(params.getGoals());
+            c.raw(params.getCmdOptions());
+            c.profiles(params.getProfilesMap());
+            if (runner.isSkipTests()) {
+                c.raw("-DskipTests");
+            }
+            Map<String, String> props = runner.getMavenProperties();
+            if (props != null) {
+                props.forEach(c::property);
+            }
+            c.flag(general.isWorkOffline(), "-o");
+            c.flag(general.isAlwaysUpdateSnapshots(), "-U");
+            c.flag(general.isNonRecursive(), "-N");
+            c.flag(general.isPrintErrorStackTraces(), "-e");
+            c.flag(general.getOutputLevel() == org.jetbrains.idea.maven.execution.MavenExecutionOptions.LoggingLevel.DEBUG, "-X");
+            String threads = general.getThreads();
+            if (threads != null && !threads.isBlank()) {
+                c.raw("-T " + threads.trim());
+            }
+            if (general.getFailureBehavior() != null) {
+                c.raw(general.getFailureBehavior().getCommandLineOption());
+            }
+            return c.toString();
+        } catch (ProcessCanceledException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            LOG.warn("Maven Detective: Befehl der Run-Konfiguration nicht lesbar", e);
+            return null;
+        }
+    }
+
     /** Hat die Run-Konfiguration eigene Runner-Einstellungen (eigenes JDK)? */
     static boolean hasOwnRunnerSettings(@Nullable RunConfiguration run) {
         MavenRunConfiguration cfg = maven(run);

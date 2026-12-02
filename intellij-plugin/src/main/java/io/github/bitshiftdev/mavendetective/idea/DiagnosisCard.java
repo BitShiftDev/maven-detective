@@ -107,7 +107,7 @@ final class DiagnosisCard {
         }
         Diagnosis d = result.diagnoses().get(Math.min(index, result.diagnoses().size() - 1));
         JPanel card = frame();
-        card.add(header(AllIcons.General.Error, headline(d), badge(d.getConfidence()), when(run)));
+        card.add(header(AllIcons.General.Error, headline(d), badge(d.getConfidence()), run));
         JComponent cause = text(d.getCause(), JBFont.label().biggerOn(1));
         card.add(cause);
         card.putClientProperty(CAUSE, cause);
@@ -143,7 +143,7 @@ final class DiagnosisCard {
     /** Gescheitert, aber keine Fehlerzeile von Maven: letzte Zeilen zeigen, als Testfall melden lassen. */
     private @NotNull JComponent unknown(@NotNull BuildDoctorService.Run run) {
         JPanel card = frame();
-        card.add(header(AllIcons.General.Warning, MavenDetectiveBundle.message("card.unknown.title"), null, when(run)));
+        card.add(header(AllIcons.General.Warning, MavenDetectiveBundle.message("card.unknown.title"), null, run));
         accessible(card, MavenDetectiveBundle.message("card.unknown.title"), MavenDetectiveBundle.message("card.unknown.text"));
         card.add(text(MavenDetectiveBundle.message("card.unknown.text"), JBFont.label()));
         card.add(code(tail(run.result() == null ? null : run.result().rawLog(), TAIL_LINES)));
@@ -157,7 +157,7 @@ final class DiagnosisCard {
     @NotNull JComponent green(@NotNull BuildDoctorService.Run run) {
         JPanel card = frame();
         card.add(header(AllIcons.General.InspectionsOK, MavenDetectiveBundle.message("card.green.title"),
-                new Badge(MavenDetectiveBundle.message("card.green.badge"), DetectiveColors.SUCCESS_BACKGROUND), when(run)));
+                new Badge(MavenDetectiveBundle.message("card.green.badge"), DetectiveColors.SUCCESS_BACKGROUND), run));
         card.add(text(MavenDetectiveBundle.message("card.green.text"), JBFont.label()));
         accessible(card, MavenDetectiveBundle.message("card.green.title"), MavenDetectiveBundle.message("card.green.text"));
         return card;
@@ -178,10 +178,10 @@ final class DiagnosisCard {
     }
 
     /**
-     * Kopf: Icon und Titel (bricht um, wird nie abgeschnitten), darunter Sicherheit und Zeitpunkt –
-     * auch im schmalen Tool-Window vollständig lesbar.
+     * Kopf: Icon und Titel (bricht um, wird nie abgeschnitten), darunter Sicherheit, Zeitpunkt und Dauer, darunter
+     * der Befehl des Laufs – auch im schmalen Tool-Window vollständig lesbar.
      */
-    private static JComponent header(Icon icon, @Nls String title, @Nullable JComponent badge, @Nls String time) {
+    private static JComponent header(Icon icon, @Nls String title, @Nullable JComponent badge, BuildDoctorService.Run run) {
         Font font = JBFont.h3().asBold();
         JBTextArea text = text(title, font);
         JBLabel iconLabel = new JBLabel(icon);
@@ -196,7 +196,7 @@ final class DiagnosisCard {
         titleRow.add(iconBox, BorderLayout.WEST);
         titleRow.add(text, BorderLayout.CENTER);
 
-        JBLabel at = new JBLabel(time);
+        JBLabel at = new JBLabel(when(run));
         at.setForeground(NamedColorUtil.getInactiveTextColor());
         // FlowLayout setzt hgap auch vor das erste Element: zusammen bündig mit dem Titeltext
         JPanel meta = new JPanel(new WrapLayout(FlowLayout.LEFT, JBUI.scale(8), 0));
@@ -211,6 +211,13 @@ final class DiagnosisCard {
         header.setOpaque(false);
         header.add(titleRow);
         header.add(meta);
+        if (run.command() != null) {
+            JBTextArea command = text(run.command(), EditorColorsManager.getInstance().getGlobalScheme().getFont(EditorFontType.PLAIN));
+            command.setForeground(NamedColorUtil.getInactiveTextColor());
+            command.setBorder(new EmptyBorder(0, icon.getIconWidth() + JBUI.scale(8), 0, 0));
+            command.getAccessibleContext().setAccessibleName(MavenDetectiveBundle.message("card.command"));
+            header.add(command);
+        }
         return header;
     }
 
@@ -226,10 +233,13 @@ final class DiagnosisCard {
         return new Badge(confidence(c), c == Confidence.CERTAIN ? DetectiveColors.SUCCESS_BACKGROUND : DetectiveColors.WARNING_BACKGROUND);
     }
 
-    private static @Nls String when(BuildDoctorService.Run run) {
+    /** „verify · 14:02 · 1 min 23 s“; Zwischenablage statt Name, Dauer nur, wenn bekannt. */
+    static @Nls String when(BuildDoctorService.Run run) {
         String time = OverviewPanel.time(run.at());
-        return run.fromClipboard() ? MavenDetectiveBundle.message("card.from.clipboard", time)
+        String when = run.fromClipboard() ? MavenDetectiveBundle.message("card.from.clipboard", time)
                 : run.name() == null ? time : run.name() + " · " + time;
+        String duration = RunDurations.format(run.duration());
+        return duration == null ? when : when + " · " + duration;
     }
 
     /** Umbrechender, markierbarer Text ohne Rahmen. */

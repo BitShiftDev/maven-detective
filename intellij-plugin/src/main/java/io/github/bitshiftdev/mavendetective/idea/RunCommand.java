@@ -1,0 +1,86 @@
+package io.github.bitshiftdev.mavendetective.idea;
+
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Baut den Befehl eines Maven-Laufs als eine Zeile, wie ihn der Nutzer im Terminal tippen würde:
+ * {@code mvn clean verify -Pci,!slow -DskipTests -o}. Einzelne Argumente mit Leerzeichen kommen in Anführungszeichen;
+ * schon fertige Optionen ({@link #raw}) bleiben, wie sie sind.
+ */
+final class RunCommand {
+
+    private final List<String> parts = new ArrayList<>();
+
+    RunCommand(@NotNull String executable) {
+        parts.add(executable);
+    }
+
+    /** Einzelne Argumente (z. B. Goals einer Run-Konfiguration). */
+    RunCommand args(@Nullable List<String> args) {
+        if (args != null) {
+            for (String a : args) {
+                if (a != null && !a.isBlank()) {
+                    parts.add(quote(a.trim()));
+                }
+            }
+        }
+        return this;
+    }
+
+    /** Fertiger Teil einer Kommandozeile (Optionen-Feld der Run-Konfiguration); leer: nichts. */
+    RunCommand raw(@Nullable String options) {
+        if (options != null && !options.isBlank()) {
+            parts.add(options.trim());
+        }
+        return this;
+    }
+
+    /** Profil-Liste der Run-Konfiguration als ein {@code -P}: an, mit {@code !} davor aus. */
+    RunCommand profiles(@Nullable Map<String, Boolean> profiles) {
+        if (profiles == null || profiles.isEmpty()) {
+            return this;
+        }
+        List<String> ids = new ArrayList<>();
+        profiles.forEach((id, on) -> {
+            if (id != null && !id.isBlank()) {
+                ids.add((Boolean.FALSE.equals(on) ? "!" : "") + id.trim());
+            }
+        });
+        if (!ids.isEmpty()) {
+            parts.add(quote("-P" + String.join(",", ids)));
+        }
+        return this;
+    }
+
+    RunCommand property(@Nullable String name, @Nullable String value) {
+        if (name != null && !name.isBlank()) {
+            parts.add(quote("-D" + name.trim() + (value == null ? "" : "=" + value)));
+        }
+        return this;
+    }
+
+    RunCommand flag(boolean set, @NotNull String flag) {
+        if (set) {
+            parts.add(flag);
+        }
+        return this;
+    }
+
+    /** In Anführungszeichen, wenn nötig (Leerzeichen oder leer); {@code !} bleibt (Maven-Syntax, nicht Shell). */
+    static @NotNull String quote(@NotNull String arg) {
+        if (!arg.isEmpty() && arg.chars().noneMatch(c -> Character.isWhitespace(c) || c == '"')) {
+            return arg;
+        }
+        return "\"" + arg.replace("\"", "\\\"") + "\"";
+    }
+
+    @Override
+    public String toString() {
+        return String.join(" ", parts);
+    }
+}

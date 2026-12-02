@@ -7,6 +7,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- *Build Doctor* history: every run now shows how long it took and the Maven command it ran with (goals, options, profiles, `-D` properties and the flags IntelliJ adds from the Maven settings, such as `-o`, `-U` or `-T`) in a second line, in its tooltip and in the header of the diagnosis card. Logs pasted from the clipboard show the duration from Maven's `Total time:` line.
+
 ### Fixed
 
 - Projects in WSL with IntelliJ IDEA 2026.3: the home directory and environment of the WSL distribution were never read (the IDE reported an `IllegalStateException` after every successful Maven build), so `settings.xml` and the local repository inside WSL were missing for *IDE vs. command line*, the preflight and the dependency views.
