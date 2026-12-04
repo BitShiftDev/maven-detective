@@ -1,0 +1,9 @@
+2026-12-03T08:01:12.4410231Z [INFO] --- maven-compiler-plugin:3.11.0:testCompile (default-testCompile) @ shop-api ---
+2026-12-03T08:01:12.4521874Z [INFO] Changes detected - recompiling the module! :dependency
+2026-12-03T08:01:12.4533019Z [INFO] Compiling 7 source files with javac [debug target 11] to target/test-classes
+2026-12-03T08:01:12.5110942Z [INFO] ------------------------------------------------------------------------
+2026-12-03T08:01:12.5111603Z [INFO] BUILD FAILURE
+2026-12-03T08:01:12.5112098Z [INFO] ------------------------------------------------------------------------
+2026-12-03T08:01:12.5114655Z [ERROR] Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.11.0:testCompile (default-testCompile) on project shop-api: Compilation failure
+2026-12-03T08:01:12.5115121Z [ERROR] No compiler is provided in this environment. Perhaps you are running on a JRE rather than a JDK?
+2026-12-03T08:01:12.5115540Z [ERROR] -> [Help 1]

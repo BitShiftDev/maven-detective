@@ -1,0 +1,14 @@
+[INFO] Running com.acme.export.ExportWriterTest
+[ERROR] Tests run: 3, Failures: 0, Errors: 1, Skipped: 0, Time elapsed: 0.31 s <<< FAILURE! -- in com.acme.export.ExportWriterTest
+[ERROR] com.acme.export.ExportWriterTest.refusesReadOnlyTarget -- Time elapsed: 0.04 s <<< ERROR!
+java.io.FileNotFoundException: /tmp/junit123/readonly/export.csv (Permission denied)
+	at java.base/java.io.FileOutputStream.open0(Native Method)
+	at com.acme.export.ExportWriter.write(ExportWriter.java:41)
+java.nio.file.FileSystemException: C:\Temp\export.csv: The process cannot access the file because it is being used by another process
+	at com.acme.export.ExportWriter.write(ExportWriter.java:44)
+[INFO] 
+[ERROR] Errors: 
+[ERROR]   ExportWriterTest.refusesReadOnlyTarget:27 » FileNotFound /tmp/junit123/readonly/export.csv (Permission denied)
+[ERROR] Tests run: 3, Failures: 0, Errors: 1, Skipped: 0
+[INFO] BUILD FAILURE
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.2:test (default-test) on project export: There are test failures.

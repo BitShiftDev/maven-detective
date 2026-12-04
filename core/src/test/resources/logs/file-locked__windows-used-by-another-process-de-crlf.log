@@ -1,0 +1,14 @@
+[INFO] --- clean:3.4.0:clean (default-clean) @ lager ---
+[INFO] Deleting C:\Projekte\Lager Verwaltung\target
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-clean-plugin:3.4.0:clean (default-clean) on project lager: Failed to clean project: Failed to delete C:\Projekte\Lager Verwaltung\target\lager.war -> [Help 1]
+org.apache.maven.lifecycle.LifecycleExecutionException: Failed to execute goal org.apache.maven.plugins:maven-clean-plugin:3.4.0:clean (default-clean) on project lager: Failed to clean project: Failed to delete C:\Projekte\Lager Verwaltung\target\lager.war
+    at org.apache.maven.lifecycle.internal.MojoExecutor.doExecute2 (MojoExecutor.java:333)
+Caused by: java.io.IOException: Failed to delete C:\Projekte\Lager Verwaltung\target\lager.war
+    at org.apache.maven.plugins.clean.Cleaner.delete (Cleaner.java:318)
+Caused by: java.nio.file.FileSystemException: C:\Projekte\Lager Verwaltung\target\lager.war: Der Prozess kann nicht auf die Datei zugreifen, da sie von einem anderen Prozess verwendet wird
+    at sun.nio.fs.WindowsException.translateToIOException (WindowsException.java:92)
+[ERROR] 
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.

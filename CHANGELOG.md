@@ -10,9 +10,13 @@
 ### Added
 
 - *Build Doctor* history: every run now shows how long it took and the Maven command it ran with (goals, options, profiles, `-D` properties and the flags IntelliJ adds from the Maven settings, such as `-o`, `-U` or `-T`) in a second line, in its tooltip and in the header of the diagnosis card. Logs pasted from the clipboard show the duration from Maven's `Total time:` line.
+- New category *File locked*: a file in `target/` that cannot be deleted or overwritten – kept open by another program on Windows (running application, Explorer, virus scanner; English and German system messages) or owned by another user on Linux and macOS, for example after a Docker run as root.
+- *JDK does not fit* recognises Maven running on a JRE instead of a JDK (`No compiler is provided in this environment`, and `Unable to locate the Javac Compiler` on Java 8).
+- Maven extension in GitHub Actions: the diagnosis card is also appended as Markdown to the job summary, so the cause shows up on the run page; `-DmavenDetective.summary=false` turns it off.
 
 ### Fixed
 
+- The Windows message "The process cannot access the file …" in test output is no longer taken for a compiler error (*Compiler error caused by a dependency* with an empty class name).
 - Projects in WSL with IntelliJ IDEA 2026.3: the home directory and environment of the WSL distribution were never read (the IDE reported an `IllegalStateException` after every successful Maven build), so `settings.xml` and the local repository inside WSL were missing for *IDE vs. command line*, the preflight and the dependency views.
 - Preflight with network check: a repository whose root answers HTTP 404 (or another 4xx) no longer counts as reachable. Repository managers like Nexus 3 answer this way because their root is not browsable, but a wrong repository name gives the same answer. For Maven Central and mirrors in front of it, the preflight now asks for a metadata file that every Central proxy serves: found means reachable, missing means a warning to check the URL. Other repositories are shown as not confirmed.
 - *Usage*: no more "Outdated stub in index" errors for generated sources that Maven deleted or rewrote during or right before the analysis; generated source roots are synced with the disk first, and files that are gone are skipped.

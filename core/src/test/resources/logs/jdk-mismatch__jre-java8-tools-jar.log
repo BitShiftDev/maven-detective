@@ -1,0 +1,16 @@
+Apache Maven 3.8.8 (4c87b05d9aedce574290d1acc98575ed5eb6cd39)
+Maven home: C:\tools\apache-maven-3.8.8
+Java version: 1.8.0_412, vendor: Temurin, runtime: C:\Program Files\Eclipse Adoptium\jre-8.0.412.8-hotspot
+[INFO] --- maven-compiler-plugin:3.1:compile (default-compile) @ legacy-app ---
+[INFO] Changes detected - recompiling the module!
+[INFO] Compiling 120 source files to C:\work\legacy-app\target\classes
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.1:compile (default-compile) on project legacy-app: Fatal error compiling: Unable to locate the Javac Compiler in:
+[ERROR]   C:\Program Files\Eclipse Adoptium\jre-8.0.412.8-hotspot\..\lib\tools.jar
+[ERROR] Please ensure you are using JDK 1.4 or above and
+[ERROR] not a JRE (the com.sun.tools.javac.Main class is required).
+[ERROR] In most cases you can change the location of your Java
+[ERROR] installation by setting the JAVA_HOME environment variable.
+[ERROR] -> [Help 1]

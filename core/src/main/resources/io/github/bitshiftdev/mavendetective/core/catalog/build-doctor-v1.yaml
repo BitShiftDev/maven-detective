@@ -212,6 +212,15 @@ rules:
           type: manual
           label: 'Passendes JDK in ~/.m2/toolchains.xml eintragen'
           label_en: 'Add a matching JDK to ~/.m2/toolchains.xml'
+      # JRE statt JDK: Compiler-Plugin 3.x (javax.tools findet keinen Compiler) und Plexus-javac auf Java 8 (tools.jar fehlt)
+      - regex: 'No compiler is provided in this environment|Unable to locate the Javac Compiler in'
+        cause: 'Maven läuft mit einer JRE statt mit einem JDK – ohne javac kann das Compiler-Plugin nichts kompilieren.'
+        cause_en: 'Maven runs with a JRE instead of a JDK – without javac the compiler plugin cannot compile anything.'
+        confidence: certain
+        fix:
+          type: switch-jdk
+          label: 'Maven mit einem JDK starten (Runner-JDK bzw. JAVA_HOME)'
+          label_en: 'Run Maven with a JDK (runner JDK or JAVA_HOME)'
     cause: 'Das Projekt verlangt Java {required|eine neuere Version}, Maven läuft aber mit JDK {runner|einer älteren Version}.'
     cause_en: 'The project requires Java {required|a newer version}, but Maven runs with JDK {runner|an older version}.'
     checks: [jdk-version]
@@ -365,7 +374,8 @@ rules:
       - regex: '(?<class>[\w.$]+)のクラス・ファイルが見つかりません'
         cause: 'Der Compiler braucht {class}, die Klasse liegt aber in keiner Dependency im Classpath – oft fehlt eine transitive Dependency.'
         cause_en: 'The compiler needs {class}, but the class is in no dependency on the classpath – often a transitive dependency is missing.'
-      - regex: '(?:cannot access |Kein Zugriff auf |无法访问)(?<class>[\w.$]+)'
+      # (?<!process ): Windows-Meldung „The process cannot access the file …“ ist kein javac-Fehler
+      - regex: '(?:(?<!process )cannot access |Kein Zugriff auf |无法访问)(?<class>[\w.$]+)'
         cause: 'Der Compiler kann {class} nicht laden – fehlende oder unpassende Dependency.'
         cause_en: 'The compiler cannot load {class} – a missing or mismatching dependency.'
       - regex: '(?<class>[\w.$]+)にアクセスできません'
@@ -459,6 +469,41 @@ rules:
     cause: 'Das Packaging-Plugin {pluginArtifact|} ist gescheitert.'
     cause_en: 'The packaging plugin {pluginArtifact|} failed.'
     checks: [ear-module, plugin-declaration]
+
+  # ---------------------------------------------------------------- 15 (Erweiterung)
+  - id: file-locked
+    number: 15
+    category: Datei gesperrt
+    category_en: 'File locked'
+    priority: 75
+    outsideTests: true
+    patterns:
+      # Windows: ein anderer Prozess hat die Datei offen (Systemmeldung englisch oder deutsch)
+      - regex: 'used by another process|von einem anderen Prozess verwendet'
+        cause: 'Ein anderes Programm hält {file|eine Datei im Build-Verzeichnis} offen – meist die laufende Anwendung, ein zweiter Maven-Lauf, der Explorer oder ein Virenscanner.'
+        cause_en: 'Another program keeps {file|a file in the build directory} open – usually the running application, a second Maven run, Explorer or a virus scanner.'
+        confidence: certain
+      # Linux/macOS: FileNotFoundException „/pfad (Permission denied)“ – Datei oder Ordner gehört einem anderen Benutzer
+      - regex: '(?<!\S)(?<file>/[^\s()]+) \((?:Permission denied|Operation not permitted|Keine Berechtigung|Vorgang nicht zulässig)\)'
+        cause: 'Maven darf {file} nicht schreiben – die Datei oder ihr Ordner gehört einem anderen Benutzer, z. B. weil ein Docker- oder sudo-Lauf sie als root angelegt hat.'
+        cause_en: 'Maven may not write {file} – the file or its folder belongs to another user, for example because a Docker or sudo run created it as root.'
+        confidence: certain
+        fix:
+          type: manual
+          label: 'Besitzer zurücksetzen (z. B. sudo chown -R "$USER" target) und neu bauen'
+          label_en: 'Reset the owner (e.g. sudo chown -R "$USER" target) and rebuild'
+      - 'Failed to clean project: Failed to delete (?<file>.+?)\s*$'
+      - '(?<!\S)(?<file>(?:[A-Za-z]:)?[\\/][^()\r\n]+?) \((?:Access is denied|Zugriff verweigert)\)'
+      - 'Unable to delete (?:file|directory):? (?<file>.+?)\s*$'
+    extract:
+      - '(?<file>[A-Za-z]:\\[^():\r\n]*?)(?::\s*| \()(?:The process cannot access|Der Prozess kann nicht)'
+      - 'Failed to delete (?<file>.+?)\s*$'
+    cause: '{file|Eine Datei im Build-Verzeichnis} lässt sich nicht löschen oder überschreiben. Unter Windows hält meist ein anderes Programm sie offen (laufende Anwendung, Explorer, Virenscanner), unter Linux und macOS fehlen oft Schreibrechte.'
+    cause_en: '{file|A file in the build directory} cannot be deleted or overwritten. On Windows another program usually keeps it open (running application, Explorer, virus scanner); on Linux and macOS write permissions are often missing.'
+    fix:
+      type: rebuild
+      label: 'Programm schließen, das die Datei offen hält, und neu bauen'
+      label_en: 'Close the program that keeps the file open, then rebuild'
 
   # ---------------------------------------------------------------- 13 (Erweiterung)
   - id: test-failures

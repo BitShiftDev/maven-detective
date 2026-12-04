@@ -25,6 +25,7 @@ import org.eclipse.aether.artifact.DefaultArtifact;
 import org.eclipse.aether.repository.RemoteRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -286,5 +287,69 @@ class DetectiveEventSpyTest {
         spy.onEvent(result);
         spy.close();
         assertEquals(1, result.getExceptions().size(), "Extension ändert das Ergebnis nicht");
+    }
+
+    // --- Zusammenfassung in GitHub Actions --------------------------------------------------------
+
+    private void failWithJre(DetectiveEventSpy spy, Properties user) {
+        user.setProperty(DetectiveEventSpy.PROP_SNAPSHOTS, "false");
+        spy.init(context(user));
+        spy.onEvent(request());
+        DefaultMavenExecutionResult result = new DefaultMavenExecutionResult();
+        result.addException(new MojoExecutionException(
+                "No compiler is provided in this environment. Perhaps you are running on a JRE rather than a JDK?"));
+        spy.onEvent(result);
+        spy.close();
+    }
+
+    private DetectiveEventSpy spyWithSummary(Path summary) {
+        Map<String, String> env = new HashMap<>();
+        env.put(DetectiveEventSpy.ENV_STEP_SUMMARY, summary.toString());
+        return new DetectiveEventSpy(LoggerFactory.getLogger("test"), env);
+    }
+
+    @Test
+    void cardIsAppendedToTheGitHubStepSummary() throws Exception {
+        Path summary = tmp.resolve("step-summary.md");
+        Files.write(summary, "Schritt davor\n".getBytes(StandardCharsets.UTF_8));
+        Properties p = new Properties();
+        p.setProperty(DetectiveEventSpy.PROP_REPORT, "false");   // Karte im Log aus, Zusammenfassung bleibt
+        failWithJre(spyWithSummary(summary), p);
+        String text = new String(Files.readAllBytes(summary), StandardCharsets.UTF_8);
+        assertTrue(text.startsWith("Schritt davor\n"), "angehängt, nicht überschrieben: " + text);
+        assertTrue(text.contains("## Maven Detective"), text);
+        assertTrue(text.contains("### "), "Karte als Markdown: " + text);
+    }
+
+    @Test
+    void stepSummaryCanBeSwitchedOff() throws Exception {
+        Path summary = tmp.resolve("step-summary.md");
+        Files.write(summary, new byte[0]);
+        Properties p = new Properties();
+        p.setProperty(DetectiveEventSpy.PROP_SUMMARY, "false");
+        failWithJre(spyWithSummary(summary), p);
+        assertEquals(0, Files.size(summary));
+    }
+
+    @Test
+    void greenBuildWritesNoStepSummary() throws Exception {
+        Path summary = tmp.resolve("step-summary.md");
+        Files.write(summary, new byte[0]);
+        DetectiveEventSpy spy = spyWithSummary(summary);
+        Properties p = new Properties();
+        p.setProperty(DetectiveEventSpy.PROP_SNAPSHOTS, "false");
+        spy.init(context(p));
+        spy.onEvent(request());
+        spy.onEvent(new DefaultMavenExecutionResult());
+        spy.close();
+        assertEquals(0, Files.size(summary));
+    }
+
+    @Test
+    void unwritableStepSummaryDoesNotBreakTheBuild() throws Exception {
+        Path dir = tmp.resolve("summary-ist-ein-ordner");
+        Files.createDirectories(dir);
+        assertDoesNotThrow(() -> failWithJre(spyWithSummary(dir), new Properties()));
+        assertTrue(Files.isDirectory(dir));
     }
 }

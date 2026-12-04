@@ -58,7 +58,11 @@ import java.util.concurrent.atomic.AtomicInteger;
  * <li>{@code mavenDetective.report=false} – keine Karte im Log</li>
  * <li>{@code mavenDetective.snapshots=false} – keine Schnappschüsse für „Was hat sich geändert?“</li>
  * <li>{@code mavenDetective.home=<ordner>} – Ablage statt {@code ~/.maven-detective}</li>
+ * <li>{@code mavenDetective.summary=false} – keine Karte in der Zusammenfassung von GitHub Actions</li>
  * </ul>
+ *
+ * <p>Läuft Maven in GitHub Actions ({@code GITHUB_STEP_SUMMARY} gesetzt), hängt die Extension die Karte
+ * zusätzlich als Markdown an die Zusammenfassung des Jobs an.
  *
  * <p>Nach jedem Lauf schreibt die Extension einen Schnappschuss (Maven, JDK, Profile, Mirrors, je Modul
  * Parent, Plugins, Versions-Properties und Dependencies) nach {@code ~/.maven-detective/snapshots}.
@@ -77,18 +81,23 @@ public class DetectiveEventSpy extends AbstractEventSpy {
     static final String PROP_EVENTS_FILE = "mavenDetective.eventsFile";
     static final String PROP_REPORT = "mavenDetective.report";
     static final String PROP_SNAPSHOTS = "mavenDetective.snapshots";
+    static final String PROP_SUMMARY = "mavenDetective.summary";
+    /** Datei, die GitHub Actions als Zusammenfassung des Jobs anzeigt; die Runner setzen sie für jeden Schritt. */
+    static final String ENV_STEP_SUMMARY = "GITHUB_STEP_SUMMARY";
     private static final int MAX_REPOSITORY_EVENTS = 500;
     private static final int MAX_CHAIN = 12;
     /** Obergrenze für die ausführliche Mojo-Meldung (hunderte javac-Fehler), damit die Event-Datei klein bleibt. */
     static final int MAX_LONG_MESSAGE = 32 * 1024;
 
     private final Logger log;
+    private final Map<String, String> env;
     private final List<Map<String, Object>> events = Collections.synchronizedList(new ArrayList<Map<String, Object>>());
     /** Events kommen unter {@code -T} und aus Resolver-Threads parallel; Zugriff nur unter {@link #writerLock}. */
     private final Object writerLock = new Object();
     private Writer writer;
     private boolean report = true;
     private boolean snapshots = true;
+    private boolean summary = true;
     private MavenExecutionRequest request;
     private SnapshotStore store;
     private String mavenVersion;
@@ -116,7 +125,13 @@ public class DetectiveEventSpy extends AbstractEventSpy {
 
     /** Für Tests: fängt die Karte ab (im Test gibt es keine slf4j-Bindung). */
     DetectiveEventSpy(Logger log) {
+        this(log, System.getenv());
+    }
+
+    /** Für Tests: eigene Umgebungsvariablen (GitHub Actions). */
+    DetectiveEventSpy(Logger log, Map<String, String> env) {
         this.log = log;
+        this.env = env;
     }
 
     @Override
@@ -130,6 +145,7 @@ public class DetectiveEventSpy extends AbstractEventSpy {
             String eventsFile = user.getProperty(PROP_EVENTS_FILE, system.getProperty(PROP_EVENTS_FILE));
             report = !"false".equalsIgnoreCase(user.getProperty(PROP_REPORT, system.getProperty(PROP_REPORT, "true")));
             snapshots = !"false".equalsIgnoreCase(user.getProperty(PROP_SNAPSHOTS, system.getProperty(PROP_SNAPSHOTS, "true")));
+            summary = !"false".equalsIgnoreCase(user.getProperty(PROP_SUMMARY, system.getProperty(PROP_SUMMARY, "true")));
             String home = user.getProperty(SnapshotStore.PROP_HOME, system.getProperty(SnapshotStore.PROP_HOME));
             store = home != null && !home.trim().isEmpty()
                     ? new SnapshotStore(Paths.get(home.trim()).resolve("snapshots")) : SnapshotStore.defaultStore();
@@ -201,12 +217,22 @@ public class DetectiveEventSpy extends AbstractEventSpy {
             log.debug("Maven Detective: Schnappschuss übersprungen", t);
         }
         try {
-            if (report && result.hasExceptions()) {
-                printDiagnosis(changes);
+            File summaryFile = summaryFile();
+            if ((report || summaryFile != null) && result.hasExceptions()) {
+                report(changes, summaryFile);
             }
         } catch (Throwable t) {
             log.debug("Maven Detective: Karte übersprungen", t);
         }
+    }
+
+    /** Zusammenfassung von GitHub Actions, wenn der Lauf dort stattfindet und sie nicht abgeschaltet ist. */
+    private File summaryFile() {
+        if (!summary || env == null) {
+            return null;
+        }
+        String path = env.get(ENV_STEP_SUMMARY);
+        return path == null || path.trim().isEmpty() ? null : new File(path.trim());
     }
 
     @Override
@@ -447,21 +473,50 @@ public class DetectiveEventSpy extends AbstractEventSpy {
         }
     }
 
-    private void printDiagnosis(SnapshotDiff changes) {
+    private void report(SnapshotDiff changes, File summaryFile) {
         List<Map<String, Object>> snapshot;
         synchronized (events) {
             snapshot = new ArrayList<Map<String, Object>>(events);
         }
         BuildFailure failure = EventLog.fromEvents(snapshot);
-        Environment env = Environment.forBuild(failure, projectDirectory == null ? null : Paths.get(projectDirectory));
-        List<Diagnosis> diagnoses = BuildDoctor.withDefaults().diagnose(failure, env);
+        Environment environment = Environment.forBuild(failure, projectDirectory == null ? null : Paths.get(projectDirectory));
+        List<Diagnosis> diagnoses = BuildDoctor.withDefaults().diagnose(failure, environment);
         if (diagnoses.isEmpty()) {
             return;
         }
-        boolean unicode = Reports.consoleSupportsUnicode();
-        log.error("");
-        for (String line : Reports.consoleCard(diagnoses, changes)) {
-            log.error(unicode ? line : Reports.transliterate(line));
+        if (report) {
+            try {
+                boolean unicode = Reports.consoleSupportsUnicode();
+                log.error("");
+                for (String line : Reports.consoleCard(diagnoses, changes)) {
+                    log.error(unicode ? line : Reports.transliterate(line));
+                }
+            } catch (Throwable t) {
+                log.debug("Maven Detective: Karte übersprungen", t);
+            }
+        }
+        if (summaryFile != null) {
+            appendSummary(summaryFile, Reports.markdown(diagnoses, failure, changes));
+        }
+    }
+
+    /** Hängt an, statt zu überschreiben: mehrere Maven-Läufe in einem Schritt teilen sich die Datei. */
+    private void appendSummary(File file, String markdown) {
+        Writer w = null;
+        try {
+            w = new OutputStreamWriter(new FileOutputStream(file, true), StandardCharsets.UTF_8);
+            w.write("\n## Maven Detective\n\n");
+            w.write(markdown);
+        } catch (Throwable t) {
+            log.debug("Maven Detective: Zusammenfassung für GitHub Actions nicht schreibbar", t);
+        } finally {
+            if (w != null) {
+                try {
+                    w.close();
+                } catch (IOException ignored) {
+                    // egal
+                }
+            }
         }
     }
 

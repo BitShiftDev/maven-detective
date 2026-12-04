@@ -1,0 +1,6 @@
+[INFO] --- maven-jar-plugin:3.3.0:jar (default-jar) @ report-service ---
+[INFO] Building jar: C:\dev\report service\target\report-service.jar
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-jar-plugin:3.3.0:jar (default-jar) on project report-service: Error assembling JAR: Problem creating jar: C:\dev\report service\target\report-service.jar (Access is denied) -> [Help 1]

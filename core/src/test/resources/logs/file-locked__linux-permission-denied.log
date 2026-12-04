@@ -1,0 +1,8 @@
+2026-12-03T10:22:41.118Z [INFO] --- jar:3.4.2:jar (default-jar) @ orders ---
+2026-12-03T10:22:41.120Z [INFO] Building jar: /builds/acme/orders/target/orders-2.3.0.jar
+2026-12-03T10:22:41.204Z [INFO] ------------------------------------------------------------------------
+2026-12-03T10:22:41.204Z [INFO] BUILD FAILURE
+2026-12-03T10:22:41.204Z [INFO] ------------------------------------------------------------------------
+2026-12-03T10:22:41.206Z [ERROR] Failed to execute goal org.apache.maven.plugins:maven-jar-plugin:3.4.2:jar (default-jar) on project orders: Error assembling JAR: Problem creating jar: /builds/acme/orders/target/orders-2.3.0.jar (Permission denied) -> [Help 1]
+2026-12-03T10:22:41.206Z [ERROR] 
+2026-12-03T10:22:41.206Z [ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.

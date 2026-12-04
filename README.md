@@ -75,7 +75,7 @@ Only a confirmed cause is called `certain`.
 | 2 | Access denied (401/403) | `<server>` entry for the repository id, missing `settings.xml` |
 | 3 | HTTP repository blocked | Mirrors and repositories using `http://` (blocked since Maven 3.8.1) |
 | 4 | Corrupt JAR in the local repo | Opens the JAR from the local repository |
-| 5 | JDK does not fit | Required release vs. the JDK Maven actually runs on, toolchains |
+| 5 | JDK does not fit | Required release vs. the JDK Maven actually runs on, toolchains, a JRE without `javac` |
 | 6 | Plugin missing or without version | Unknown prefixes, missing plugin versions and declarations |
 | 7 | Invalid POM | XML errors with line numbers, parent location, `relativePath` |
 | 8 | Reactor problem | Missing child modules, cycles |
@@ -85,6 +85,7 @@ Only a confirmed cause is called `certain`.
 | 12 | Memory | Maven JVM vs. forked test JVM |
 | 13 | Tests failed | Tells a genuine test failure apart from a build problem |
 | 14 | EAR/WAR/EJB packaging | Modules missing from the EAR, WAR dependency without `<type>war</type>`, missing descriptors |
+| 15 | File locked | A file in `target/` that another program keeps open (Windows) or that belongs to another user (e.g. created by a Docker run as root) |
 
 Missing a classic? The catalog is plain YAML – [add your own rule](#extend-the-error-catalog).
 
@@ -265,6 +266,10 @@ supported officially.
 | `-DmavenDetective.snapshots=false` | No snapshots for *What changed?* |
 | `-DmavenDetective.home=…` | Where snapshots live (also env `MAVEN_DETECTIVE_HOME`; default `~/.maven-detective`) |
 | `-DmavenDetective.eventsFile=target/md-events.jsonl` | Also write structured build events as JSON lines |
+| `-DmavenDetective.summary=false` | No card in the GitHub Actions job summary |
+
+**In GitHub Actions** the extension also appends the diagnosis card as Markdown to the job summary
+(`$GITHUB_STEP_SUMMARY`), so the cause of a red build shows up on the run page without opening the log.
 
 **No card and no snapshot at all?** Maven silently ignores a `maven.ext.class.path` that does not point to a JAR. Run
 with `-X` and check the line `Included …` under `Populating class realm maven.ext`: it must show only the JAR path.

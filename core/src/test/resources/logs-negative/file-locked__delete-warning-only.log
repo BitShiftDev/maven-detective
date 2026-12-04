@@ -1,0 +1,6 @@
+[INFO] --- surefire:3.5.2:test (default-test) @ billing ---
+[WARNING] Failed to delete C:\work\billing\target\surefire\surefirebooter-20261203.jar
+[WARNING] Unable to delete directory C:\work\billing\target\surefire
+[ERROR] Tests run: 12, Failures: 1, Errors: 0, Skipped: 0
+[INFO] BUILD FAILURE
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.2:test (default-test) on project billing: There are test failures.
