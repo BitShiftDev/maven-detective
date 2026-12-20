@@ -2,6 +2,7 @@ package io.github.bitshiftdev.mavendetective.core.io;
 
 import io.github.bitshiftdev.mavendetective.core.model.BuildFailure;
 import io.github.bitshiftdev.mavendetective.core.model.ErrorRecord;
+import io.github.bitshiftdev.mavendetective.core.model.SessionInfo;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -71,6 +72,9 @@ public final class MavenLogParser {
             readResult(text, failure);
 
             String lvl = parsed.getLevel();
+            if (lvl != null && !"INFO".equals(lvl)) {
+                readMaven4Messages(text, failure);
+            }
             if (lvl != null) {
                 previousWasError = "ERROR".equals(lvl) || "FATAL".equals(lvl);
                 if (previousWasError) {
@@ -110,6 +114,31 @@ public final class MavenLogParser {
             }
         }
         return failure;
+    }
+
+    /**
+     * Wortlaute, die nur Maven 4 schreibt (in keinem Log von 3.6.3 bis 3.10 gefunden, Fixtures 25.11.2026).
+     * Nicht dabei: {@code auto-discovered prefixes} – das schreibt schon Maven 3.10 mit Resolver 2.
+     */
+    private static final String[] MAVEN_4_MESSAGES = {
+        "Unable to find the root directory",
+        "problem(s) while processing the POMs",
+        "with the '-e' switch",
+        "(use -e to see details)",
+    };
+
+    /** Merkt sich, ob eine Warnung oder ein Fehler den Wortlaut von Maven 4 trägt. */
+    private static void readMaven4Messages(String text, BuildFailure failure) {
+        SessionInfo session = failure.getSession();
+        if (session.hasMaven4Messages()) {
+            return;
+        }
+        for (String m : MAVEN_4_MESSAGES) {
+            if (text.contains(m)) {
+                session.setMaven4Messages(true);
+                return;
+            }
+        }
     }
 
     /** Höchstens so viele Zeilen ohne Präfix merken (eine Anwendung kann Tausende loggen). */

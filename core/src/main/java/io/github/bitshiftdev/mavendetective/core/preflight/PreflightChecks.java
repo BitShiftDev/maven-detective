@@ -3,11 +3,11 @@ package io.github.bitshiftdev.mavendetective.core.preflight;
 import io.github.bitshiftdev.mavendetective.core.Texts;
 import io.github.bitshiftdev.mavendetective.core.check.ProjectPoms;
 import io.github.bitshiftdev.mavendetective.core.deps.EffectiveModel;
-import io.github.bitshiftdev.mavendetective.core.deps.MavenVersion;
 import io.github.bitshiftdev.mavendetective.core.deps.PomFile;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.Evidence;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
 import io.github.bitshiftdev.mavendetective.core.env.BuildSetup;
+import io.github.bitshiftdev.mavendetective.core.env.MavenBehavior;
 import io.github.bitshiftdev.mavendetective.core.env.MavenSettings;
 import io.github.bitshiftdev.mavendetective.core.preflight.Preflight.Item;
 import io.github.bitshiftdev.mavendetective.core.preflight.Preflight.Topic;
@@ -66,7 +66,7 @@ final class PreflightChecks {
                     .fix(open(offline.getFile(), line, Texts.t("preflight.open.settings"))));
         }
 
-        boolean blocks = blocksHttp(ctx.setup.getMavenVersion());
+        boolean blocks = ctx.behavior().blocksHttpRepositories();
         for (MavenSettings s : ctx.settings()) {
             for (MavenSettings.Mirror m : s.getMirrors()) {
                 if (HTTP_BLOCKER.equals(m.id) || m.url == null || !isRemoteHttp(m.url)) {
@@ -297,12 +297,15 @@ final class PreflightChecks {
         if (version == null) {
             items.add(Item.warning(Topic.MAVEN, Texts.t("preflight.maven.unknown", source.trim())));
         } else {
+            MavenBehavior behavior = ctx.behavior();
             int runner = BuildSetup.javaMajor(setup.getJavaVersion());
-            if (version.startsWith("4") && runner > 0 && runner < 17) {
+            int required = behavior.requiredJava();
+            if (runner > 0 && runner < required) {
                 items.add(Item.error(Topic.MAVEN, Texts.t("preflight.maven.java17", version, runner))
-                        .fix(FixAction.of(FixAction.SWITCH_JDK, Texts.t("check.jdk.switch", 17), "required", "17")));
+                        .fix(FixAction.of(FixAction.SWITCH_JDK, Texts.t("check.jdk.switch", required),
+                                "required", String.valueOf(required))));
             }
-            if (MavenVersion.compare(version, "3.6.3") < 0) {
+            if (behavior.isOlderThanSupported()) {
                 items.add(Item.warning(Topic.MAVEN, Texts.t("preflight.maven.old", version)));
             }
             for (Requirement r : enforcerRules(ctx, "requireMavenVersion")) {
@@ -316,11 +319,6 @@ final class PreflightChecks {
             items.add(Item.ok(Topic.MAVEN, Texts.t("preflight.maven.ok", version, source.trim())));
         }
         return items;
-    }
-
-    /** Maven blockiert http-Repositories seit 3.8.1; unbekannte Version zählt als neu. */
-    static boolean blocksHttp(String mavenVersion) {
-        return mavenVersion == null || MavenVersion.compare(mavenVersion, "3.8.1") >= 0;
     }
 
     /** http-Repository, das Maven sperren würde (wie {@code external:http:*}, siehe {@link MavenSettings#isExternalHttp}). */

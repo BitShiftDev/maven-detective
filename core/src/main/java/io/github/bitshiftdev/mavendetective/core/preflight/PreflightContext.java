@@ -5,6 +5,7 @@ import io.github.bitshiftdev.mavendetective.core.deps.EffectiveModel;
 import io.github.bitshiftdev.mavendetective.core.deps.PomFile;
 import io.github.bitshiftdev.mavendetective.core.deps.PomLocator;
 import io.github.bitshiftdev.mavendetective.core.env.BuildSetup;
+import io.github.bitshiftdev.mavendetective.core.env.MavenBehavior;
 import io.github.bitshiftdev.mavendetective.core.env.MavenSettings;
 
 import java.io.IOException;
@@ -50,6 +51,11 @@ final class PreflightContext {
         this.project = project;
         this.setup = setup;
         this.options = options;
+    }
+
+    /** Verhalten der Maven-Version aus dem Setup; unbekannt wie {@link MavenBehavior#assumed()}. */
+    MavenBehavior behavior() {
+        return MavenBehavior.of(setup.getMavenVersion());
     }
 
     // ---------------------------------------------------------------- settings.xml

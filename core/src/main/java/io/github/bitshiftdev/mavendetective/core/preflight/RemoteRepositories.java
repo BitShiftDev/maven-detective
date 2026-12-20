@@ -207,7 +207,7 @@ final class RemoteRepositories {
     static List<Item> check(PreflightContext ctx) {
         List<Item> items = new ArrayList<Item>();
         List<Repo> repos = collect(ctx);
-        boolean blocks = PreflightChecks.blocksHttp(ctx.setup.getMavenVersion());
+        boolean blocks = ctx.behavior().blocksHttpRepositories();
         List<Repo> usable = new ArrayList<Repo>();
         if (ctx.options.nexus != null) {
             items.add(nexusNotice(ctx));

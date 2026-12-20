@@ -17,6 +17,7 @@ public final class SessionInfo {
     private String globalSettings;
     private String localRepository;
     private String projectDirectory;
+    private boolean maven4Messages;
     private final List<String> activeProfiles = new ArrayList<String>();
     private final List<String> goals = new ArrayList<String>();
 
@@ -43,6 +44,13 @@ public final class SessionInfo {
 
     public String getProjectDirectory() { return projectDirectory; }
     public void setProjectDirectory(String projectDirectory) { this.projectDirectory = projectDirectory; }
+
+    /**
+     * {@code true}, wenn das Log Meldungen enthält, die es erst in Maven 4 gibt – ein Hinweis auf die Generation,
+     * falls das Banner von {@code mvn -V} fehlt (siehe {@code MavenBehavior}).
+     */
+    public boolean hasMaven4Messages() { return maven4Messages; }
+    public void setMaven4Messages(boolean maven4Messages) { this.maven4Messages = maven4Messages; }
 
     public List<String> getActiveProfiles() { return activeProfiles; }
 

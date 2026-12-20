@@ -123,6 +123,18 @@ class LogCatalogTest {
         return MavenLogParser.parse(new String(Files.readAllBytes(log), StandardCharsets.UTF_8));
     }
 
+    /** Merkmale von Maven 4 tragen alle {@code __maven4-}-Logs und kein Log einer anderen Version. */
+    @Test
+    void maven4MessagesAreFoundExactlyInMaven4Logs() throws Exception {
+        List<Path> all = new ArrayList<Path>(logs());
+        all.addAll(logs("/logs-negative"));
+        all.addAll(logs("/logs-multi"));
+        for (Path log : all) {
+            boolean maven4 = log.getFileName().toString().contains("__maven4-");
+            assertEquals(maven4, parse(log).getSession().hasMaven4Messages(), log.getFileName().toString());
+        }
+    }
+
     @Test
     void everyDiagnosisHasCauseEvidenceAndNoUnresolvedPlaceholders() throws Exception {
         Environment env = isolatedEnvironment();

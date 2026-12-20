@@ -27,6 +27,7 @@ public final class Environment {
     private final PathMapper paths;
     private final String runnerJavaVersion;
     private final Boolean offline;
+    private final MavenBehavior mavenBehavior;
 
     private MavenSettings userSettings;
     private MavenSettings globalSettings;
@@ -44,6 +45,7 @@ public final class Environment {
         this.runnerJavaVersion = b.runnerJavaVersion;
         this.offline = b.offline;
         this.localRepository = b.localRepository;
+        this.mavenBehavior = b.mavenBehavior;
     }
 
     /**
@@ -72,7 +74,8 @@ public final class Environment {
         Builder b = builder()
                 .host(host)
                 .runnerJavaVersion(s.getJavaVersion())
-                .offline(s.getOffline());
+                .offline(s.getOffline())
+                .mavenBehavior(MavenBehavior.detect(failure, setup));
         if (projectDirectory != null) {
             b.projectDirectory(projectDirectory);
         } else if (s.getProjectDirectory() != null) {
@@ -149,6 +152,12 @@ public final class Environment {
 
     public Boolean getOffline() { return offline; }
 
+    /**
+     * Verhalten der Maven-Version, mit der der Build lief (siehe {@link MavenBehavior#detect}); nie {@code null},
+     * unbekannt ist es {@link MavenBehavior#assumed()}.
+     */
+    public MavenBehavior getMavenBehavior() { return mavenBehavior; }
+
     public MavenSettings userSettings() {
         loadSettings();
         return userSettings;
@@ -192,6 +201,7 @@ public final class Environment {
         private PathMapper paths = PathMapper.NONE;
         private String runnerJavaVersion;
         private Boolean offline;
+        private MavenBehavior mavenBehavior = MavenBehavior.assumed();
 
         public Builder projectDirectory(Path p) { this.projectDirectory = p; return this; }
         public Builder userHome(Path p) { this.userHome = p; return this; }
@@ -207,6 +217,7 @@ public final class Environment {
         }
         public Builder runnerJavaVersion(String v) { this.runnerJavaVersion = v; return this; }
         public Builder offline(Boolean o) { this.offline = o; return this; }
+        public Builder mavenBehavior(MavenBehavior m) { this.mavenBehavior = m == null ? MavenBehavior.assumed() : m; return this; }
 
         public Environment build() {
             return new Environment(this);
