@@ -150,6 +150,68 @@ class PanelModelsTest {
             assertNull(common.getPin());
             assertTrue(ConflictMatrixModel.pinOffers(common, "1.0").isEmpty());
         }
+
+        @Test
+        void nurAbweichendeModuleLaesstModuleMitDerZielversionWeg() throws Exception {
+            ConflictMatrix m = matrix();
+            List<ConflictMatrix.Row> divergent = ConflictMatrixModel.visible(m, true, null).rows();
+            List<String> names = new ArrayList<>();
+            for (ConflictMatrix.Module module : ConflictMatrixModel.deviatingModules(m.getModules(), divergent)) {
+                names.add(module.getName());
+            }
+            assertEquals(List.of("app"), names, "svc hat schon 2.0, der Parent hat lib gar nicht");
+            assertTrue(ConflictMatrixModel.deviatingModules(m.getModules(), List.of()).isEmpty());
+        }
+
+        @Test
+        void abweichungZaehltNurInZeilenMitMehrerenVersionen() throws Exception {
+            ConflictMatrix m = matrix();
+            ConflictMatrix.Row lib = ConflictMatrixModel.preselect(m, "org.lib:lib", true).row();
+            ConflictMatrix.Row common = ConflictMatrixModel.preselect(m, "org.lib:common", false).row();
+            assertEquals("2.0", ConflictMatrixModel.suggested(lib));
+            int deviating = 0;
+            for (ConflictMatrix.Cell c : lib.getCells().values()) {
+                deviating += ConflictMatrixModel.deviates(lib, c) ? 1 : 0;
+            }
+            assertEquals(1, deviating);
+            for (ConflictMatrix.Cell c : common.getCells().values()) {
+                assertFalse(ConflictMatrixModel.deviates(common, c));
+            }
+            assertFalse(ConflictMatrixModel.deviates(lib, null), "leere Zelle");
+        }
+
+        @Test
+        void meisteVersionenZuerstBeiGleichstandInAlterReihenfolge() throws Exception {
+            List<ConflictMatrix.Row> all = ConflictMatrixModel.visible(matrix(), false, null).rows();
+            List<String> expected = new ArrayList<>();
+            expected.add("org.lib:lib");
+            for (String ga : gas(all)) {
+                if (!ga.equals("org.lib:lib")) {
+                    expected.add(ga);
+                }
+            }
+            assertEquals(expected, gas(ConflictMatrixModel.mostVersionsFirst(all)));
+            assertEquals(gas(all).size(), expected.size());
+        }
+
+        @Test
+        void spaltenkoepfeOhneGemeinsamenPraefix() {
+            assertEquals(List.of("order", "billing"), ConflictMatrixModel.shortNames(List.of("shop-order", "shop-billing")));
+            assertEquals(List.of("order", "orders"), ConflictMatrixModel.shortNames(List.of("shop-order", "shop-orders")),
+                    "nur bis zum Trennzeichen");
+            assertEquals(List.of("a", "b"), ConflictMatrixModel.shortNames(List.of("com.acme.a", "com.acme.b")));
+            assertEquals(List.of("api_x", "web"), ConflictMatrixModel.shortNames(List.of("shop_api_x", "shop_web")));
+        }
+
+        @Test
+        void spaltenkoepfeBleibenWennKuerzenNichtsBringt() {
+            assertEquals(List.of("app", "svc"), ConflictMatrixModel.shortNames(List.of("app", "svc")));
+            assertEquals(List.of("shop", "shop-api"), ConflictMatrixModel.shortNames(List.of("shop", "shop-api")),
+                    "ein Name wäre sonst leer");
+            assertEquals(List.of("shop-", "shop-api"), ConflictMatrixModel.shortNames(List.of("shop-", "shop-api")));
+            assertEquals(List.of("shop-order"), ConflictMatrixModel.shortNames(List.of("shop-order")));
+            assertEquals(List.of(), ConflictMatrixModel.shortNames(List.of()));
+        }
     }
 
     @Nested

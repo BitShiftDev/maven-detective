@@ -65,7 +65,7 @@ public final class ConflictCodeVisionProvider implements DaemonBoundCodeVisionPr
 
     private static void open(Project project, String ga) {
         if (project != null) {
-            Navigator.open(project, ConflictMatrixPanel.class, p -> p.select(ga));
+            ConflictMatrixEditor.show(project, p -> p.select(ga));
         }
     }
 

@@ -28,13 +28,7 @@ import com.intellij.ui.SimpleTextAttributes;
 import com.intellij.ui.TableSpeedSearch;
 import com.intellij.ui.components.JBLabel;
 import com.intellij.ui.table.JBTable;
-import io.github.bitshiftdev.mavendetective.core.Cancellation;
-import io.github.bitshiftdev.mavendetective.core.check.ProjectPoms;
 import io.github.bitshiftdev.mavendetective.core.deps.ConflictMatrix;
-import io.github.bitshiftdev.mavendetective.core.deps.DepNode;
-import io.github.bitshiftdev.mavendetective.core.deps.MavenVersion;
-import io.github.bitshiftdev.mavendetective.core.deps.PomFile;
-import io.github.bitshiftdev.mavendetective.core.deps.PomLocator;
 import io.github.bitshiftdev.mavendetective.idea.ui.DetectiveColors;
 import io.github.bitshiftdev.mavendetective.idea.ui.DetectivePanel;
 import io.github.bitshiftdev.mavendetective.idea.ui.Responsive;
@@ -51,10 +45,10 @@ import javax.swing.JPanel;
 import javax.swing.JTable;
 import javax.swing.ListSelectionModel;
 import javax.swing.table.AbstractTableModel;
+import javax.swing.table.JTableHeader;
 import java.awt.BorderLayout;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -68,6 +62,9 @@ import static io.github.bitshiftdev.mavendetective.idea.ui.Html.esc;
  * Doppelklick (oder Enter) auf eine Zelle öffnet „Warum diese Version?“ für Modul und Artifact, das Kontextmenü legt
  * die Version der Zelle fest. Die Artifact-Spalte bleibt beim waagrechten Scrollen stehen; je Version hat eine Zeile
  * eine eigene Farbe, damit Gruppen auffallen (die Version steht immer als Text da).
+ * <p>
+ * Dieselbe Seite steht auch im Editor-Tab {@link ConflictMatrixEditor} – mit eigenem Filterstand, Details rechts
+ * neben der Matrix. Die Matrix selbst rechnet und hält {@link ConflictMatrixService} für beide.
  */
 public final class ConflictMatrixPanel extends DetectivePanel {
 
@@ -76,8 +73,24 @@ public final class ConflictMatrixPanel extends DetectivePanel {
     private static final int HEADER_WIDTH_NARROW = 180;
     private static final int CELL_WIDTH = 130;
     private static final int CELL_WIDTH_NARROW = 100;
+    private static final String SPLIT_KEY = "MavenDetective.Matrix.split";
+    private static final String EDITOR_SPLIT_KEY = "MavenDetective.Matrix.editor.split";
+    /** Anteil der Matrix am Splitter im Tool-Window (übereinander). */
+    private static final float SPLIT_TOOL_WINDOW = 0.6f;
+    /** Anteil der Matrix am Splitter im Editor-Tab: breit nebeneinander, schmal übereinander. */
+    private static final float SPLIT_EDITOR_WIDE = 0.72f;
+    private static final float SPLIT_EDITOR_NARROW = 0.65f;
 
+    /** Wo die Seite steht; der Editor-Tab legt die Details neben die Matrix. */
+    enum Place { TOOL_WINDOW, EDITOR }
+
+    private final Place place;
+    private final ConflictMatrixService service;
     private boolean onlyDivergent = true;
+    /** Nur Module als Spalten, die in einer sichtbaren Zeile vom Vorschlag abweichen. */
+    private boolean onlyDeviatingModules;
+    /** Zeilen mit den meisten Versionen oben. */
+    private boolean mostVersionsFirst;
     private final SearchTextField search;
     private final MatrixModel model = new MatrixModel();
     /** Module als Spalten; die Artifact-Spalte steht fixiert im {@link #header}. */
@@ -101,6 +114,18 @@ public final class ConflictMatrixPanel extends DetectivePanel {
             Object value = getValueAt(row, column);
             return value instanceof ConflictMatrix.Cell c ? cellTooltip(model.rows.get(convertRowIndexToModel(row)), c) : null;
         }
+
+        /** Spaltenkopf zeigt den gekürzten Modulnamen; der Tooltip nennt das Modul voll. */
+        @Override
+        protected JTableHeader createDefaultTableHeader() {
+            return new JBTableHeader() {
+                @Override
+                public String getToolTipText(@NotNull MouseEvent e) {
+                    int column = columnAtPoint(e.getPoint());
+                    return column < 0 ? null : model.moduleTooltip(convertColumnIndexToModel(column));
+                }
+            };
+        }
     };
     /** Erste Spalte (Artifact) als Zeilenkopf: bleibt beim waagrechten Scrollen stehen. */
     private final JBTable header = new JBTable(model) {
@@ -115,23 +140,41 @@ public final class ConflictMatrixPanel extends DetectivePanel {
     private final HtmlView details;
     private final ComboBox<String> versions = new ComboBox<>();
     private final JButton pin = FixBar.primary(new JButton(MavenDetectiveBundle.message("matrix.pin")));
-    private final Background loader = background(MavenDetectiveBundle.message("loading.modules"));
-    private ConflictMatrix matrix;
+    private final JBSplitter splitter;
     /** Zeile, die nach dem (nächsten) Laden gewählt werden soll – Sprung aus dem Editor. */
     private @Nullable String pendingSelect;
 
     public ConflictMatrixPanel(@NotNull Project project) {
+        this(project, Place.TOOL_WINDOW);
+    }
+
+    ConflictMatrixPanel(@NotNull Project project, @NotNull Place place) {
         super(project);
+        this.place = place;
+        service = ConflictMatrixService.getInstance(project);
 
         search = searchField(MavenDetectiveBundle.message("search.artifacts"), this::applyFilter);
         DefaultActionGroup actions = new DefaultActionGroup();
         actions.add(registered("MavenDetective.Refresh"));
-        actions.add(filterGroup(toggle(MavenDetectiveBundle.message("matrix.filter.divergent"), null,
-                () -> onlyDivergent, v -> {
-                    onlyDivergent = v;
-                    applyFilter();
-                })));
+        actions.add(filterGroup(
+                toggle(MavenDetectiveBundle.message("matrix.filter.divergent"), null,
+                        () -> onlyDivergent, v -> {
+                            onlyDivergent = v;
+                            applyFilter();
+                        }),
+                toggle(MavenDetectiveBundle.message("matrix.filter.modules"),
+                        MavenDetectiveBundle.message("matrix.filter.modules.description"),
+                        () -> onlyDeviatingModules, v -> {
+                            onlyDeviatingModules = v;
+                            applyFilter();
+                        }),
+                toggle(MavenDetectiveBundle.message("matrix.sort.versions"), null,
+                        () -> mostVersionsFirst, v -> {
+                            mostVersionsFirst = v;
+                            applyFilter();
+                        })));
         actions.add(registered("MavenDetective.CopyMarkdown"));
+        actions.add(registered("MavenDetective.OpenMatrixInEditor"));
         installToolbar(null, actions, search);
 
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
@@ -197,7 +240,8 @@ public final class ConflictMatrixPanel extends DetectivePanel {
         bottom.add(new FixBar(new JBLabel(MavenDetectiveBundle.message("matrix.version")), versions, pin), BorderLayout.SOUTH);
         showRow(null);
 
-        JBSplitter splitter = new JBSplitter(true, "MavenDetective.Matrix.split", 0.6f);
+        splitter = place == Place.EDITOR ? new JBSplitter(false, EDITOR_SPLIT_KEY, SPLIT_EDITOR_WIDE)
+                : new JBSplitter(true, SPLIT_KEY, SPLIT_TOOL_WINDOW);
         JBScrollPane scroll = new JBScrollPane(table);
         scroll.setBorder(JBUI.Borders.empty());
         scroll.setRowHeaderView(header);
@@ -230,23 +274,47 @@ public final class ConflictMatrixPanel extends DetectivePanel {
         splitter.setSecondComponent(bottom);
         setBody(splitter);
 
-        AnalysisResults.getInstance(project).addListener(new AnalysisResults.Listener() {
+        service.addListener(new ConflictMatrixService.Listener() {
             @Override
-            public void changed(@NotNull AnalysisResults.Analysis analysis, @NotNull AnalysisResults.Summary summary) {
+            public void loading(boolean running) {
+                sharedLoading(running ? MavenDetectiveBundle.message("loading.modules") : null);
             }
 
-            /** Günstig: nach jedem Import von selbst neu rechnen, statt alte Zahlen stehen zu lassen. */
             @Override
-            public void mavenImported() {
-                reload(false);
+            public void matrixChanged() {
+                applyFilter();
+            }
+
+            @Override
+            public void failed(@NotNull Throwable error) {
+                setStatus(MavenDetectiveBundle.message("status.failed", String.valueOf(error.getMessage())));
             }
         }, this);
-        reload(false);
+        if (service.isRunning()) {
+            sharedLoading(MavenDetectiveBundle.message("loading.modules"));
+        }
+        service.ensureLoaded();
+        if (!service.isRunning()) {
+            // Stand schon da (z. B. Editor-Tab nach dem Tool-Window): übernehmen, statt neu zu rechnen
+            applyFilter();
+        }
     }
 
     @Override
     protected void layoutFor(@NotNull Responsive.Mode mode) {
         applyColumnWidths();
+        if (place == Place.EDITOR) {
+            Responsive.splitter(splitter, EDITOR_SPLIT_KEY, SPLIT_EDITOR_WIDE, SPLIT_EDITOR_NARROW, mode);
+        }
+    }
+
+    boolean isInEditor() {
+        return place == Place.EDITOR;
+    }
+
+    /** Fokus beim Öffnen des Editor-Tabs. */
+    @NotNull JComponent focusTarget() {
+        return table;
     }
 
     /**
@@ -271,87 +339,33 @@ public final class ConflictMatrixPanel extends DetectivePanel {
 
     @Override
     public void refresh() {
-        reload(true);
+        service.reload(true);
+    }
+
+    /** Die Rechnung führt der Dienst; „Abbrechen“ in einer Ansicht bricht sie für alle ab. */
+    @Override
+    public boolean isRunning() {
+        return super.isRunning() || service.isRunning();
+    }
+
+    @Override
+    public void cancelRunning() {
+        super.cancelRunning();
+        if (service.isRunning()) {
+            service.cancel();
+            cancelled();
+        }
     }
 
     @Override
     public boolean canCopyMarkdown() {
-        return matrix != null;
+        return service.matrix() != null;
     }
 
     @Override
     public @Nullable String markdown() {
+        ConflictMatrix matrix = service.matrix();
         return matrix == null ? null : matrix.markdown(!onlyDivergent);
-    }
-
-    /**
-     * @param save ungespeicherte POMs vorher speichern – nur auf Klick des Nutzers; beim automatischen Lauf (Öffnen,
-     *             nach einem Import) würde eine halb getippte {@code pom.xml} sonst ungefragt gespeichert
-     */
-    private void reload(boolean save) {
-        if (save) {
-            DependenciesPanel.saveUnsavedPoms();
-        }
-        AnalysisResults results = AnalysisResults.getInstance(project);
-        results.running(AnalysisResults.Analysis.CONFLICTS);
-        loader.run(c -> compute(project, c), m -> {
-            matrix = m;
-            applyFilter();
-            results.set(AnalysisResults.Analysis.CONFLICTS, summary(m));
-            PomInsights.getInstance(project).setConflicts(m);
-        });
-    }
-
-    @Override
-    protected void aborted() {
-        AnalysisResults.getInstance(project).aborted(AnalysisResults.Analysis.CONFLICTS);
-    }
-
-    private static AnalysisResults.Summary summary(@Nullable ConflictMatrix m) {
-        if (m == null) {
-            return AnalysisResults.Summary.NOT_CHECKED;
-        }
-        int n = m.divergent().size();
-        return AnalysisResults.Summary.done(n, MavenDetectiveBundle.message(m.isPartial() ? "summary.conflicts.partial" : "summary.conflicts",
-                n, m.getModules().size()));
-    }
-
-    /** Matrix aus dem IDE-Modell berechnen (Hintergrund-Thread; liest nur Dateien). */
-    static @Nullable ConflictMatrix compute(Project project) {
-        return compute(project, Cancellation.NONE);
-    }
-
-    /** Wie oben; {@code cancel} bricht beim nächsten Modul bzw. der nächsten POM ab. */
-    static @Nullable ConflictMatrix compute(Project project, Cancellation cancel) {
-        AnalysisTiming timing = new AnalysisTiming("Konflikt-Matrix");
-        Path root = IdeMaven.reactorRoot(project);
-        PomLocator locator = DependenciesPanel.locator(project, root, IdeCaches.POMS, cancel);
-        List<PomFile> poms = new ArrayList<>();
-        for (IdeMaven.ModuleRef ref : IdeMaven.modules(project)) {
-            PomFile p = locator.load(ref.pom());
-            if (p != null) {
-                poms.add(p);
-            }
-        }
-        if (poms.isEmpty() && root != null) {
-            // Kein Maven-Import: wenigstens die POMs auf der Platte auswerten
-            for (ProjectPoms.Pom p : new ProjectPoms(root).all()) {
-                PomFile f = locator.load(p.file);
-                if (f != null) {
-                    poms.add(f);
-                }
-            }
-        }
-        if (poms.isEmpty()) {
-            return null;
-        }
-        timing.step("POMs");
-        Map<String, DepNode> trees = IdeMaven.dependencyTrees(project);
-        timing.step("Bäume");
-        ConflictMatrix matrix = ConflictMatrix.build(locator, root, poms, trees, cancel);
-        timing.step("Matrix");
-        timing.done(poms.size());
-        return matrix;
     }
 
     /** Sprung aus dem Editor (Code Vision): Zeile {@code g:a} wählen, notfalls nach dem Laden. */
@@ -364,6 +378,7 @@ public final class ConflictMatrixPanel extends DetectivePanel {
     }
 
     private void applyFilter() {
+        ConflictMatrix matrix = service.matrix();
         ConflictMatrix.Row before = selectedRow();
         if (pendingSelect != null && matrix != null) {
             ConflictMatrixModel.Preselect p = ConflictMatrixModel.preselect(matrix, pendingSelect, onlyDivergent);
@@ -383,8 +398,13 @@ public final class ConflictMatrixPanel extends DetectivePanel {
             return;
         }
         rows.addAll(ConflictMatrixModel.visible(matrix, onlyDivergent, search.getText()).rows());
+        if (mostVersionsFirst) {
+            rows = ConflictMatrixModel.mostVersionsFirst(rows);
+        }
+        List<ConflictMatrix.Module> modules = onlyDeviatingModules
+                ? ConflictMatrixModel.deviatingModules(matrix.getModules(), rows) : matrix.getModules();
         // Breiten nur bei neuen Spalten setzen – sonst setzte jeder Tastendruck in der Suche sie zurück
-        if (model.set(matrix.getModules(), rows)) {
+        if (model.set(modules, rows)) {
             applyColumnWidths();
         }
         int divergent = matrix.divergent().size();
@@ -397,7 +417,9 @@ public final class ConflictMatrixPanel extends DetectivePanel {
         } else {
             emptyText(table.getEmptyText(), MavenDetectiveBundle.message("empty.no.match"), null, null);
         }
+        int hiddenModules = matrix.getModules().size() - modules.size();
         setStatus(MavenDetectiveBundle.message("matrix.status", matrix.getModules().size(), divergent)
+                + (hiddenModules > 0 ? " – " + MavenDetectiveBundle.message("matrix.status.modules.hidden", hiddenModules) : "")
                 + (matrix.isPartial() ? " – " + MavenDetectiveBundle.message("matrix.status.partial") : ""));
         int idx = ConflictMatrixModel.indexOf(rows, before);
         if (idx >= 0) {
@@ -418,6 +440,7 @@ public final class ConflictMatrixPanel extends DetectivePanel {
         pin.setEnabled(false);
         if (row == null) {
             pin.setText(MavenDetectiveBundle.message("matrix.pin"));
+            ConflictMatrix matrix = service.matrix();
             showText("<p>" + MavenDetectiveBundle.message(matrix != null && matrix.divergent().isEmpty() && onlyDivergent
                     ? "matrix.detail.none" : "matrix.detail.select") + "</p>");
             return;
@@ -562,6 +585,12 @@ public final class ConflictMatrixPanel extends DetectivePanel {
         return row.getPin() == null ? null : row.getPin().getTarget().getFile().toString();
     }
 
+    /** {@code g:a} der gewählten Zeile; {@code null} ohne Auswahl. */
+    @Nullable String selectedGa() {
+        ConflictMatrix.Row row = selectedRow();
+        return row == null ? null : row.ga();
+    }
+
     private @Nullable String selectedText() {
         ConflictMatrix.Row row = selectedRow();
         return row == null ? null : row.ga() + " " + String.join(", ", row.versions());
@@ -570,6 +599,8 @@ public final class ConflictMatrixPanel extends DetectivePanel {
     /** Spalte 0 = Artifact, danach je Modul eine Spalte. */
     private static final class MatrixModel extends AbstractTableModel {
         private List<ConflictMatrix.Module> modules = List.of();
+        /** Spaltenköpfe: Modulnamen ohne gemeinsamen Präfix, je Eintrag in {@link #modules}. */
+        private List<String> names = List.of();
         private List<ConflictMatrix.Row> rows = List.of();
 
         /** {@code true}, wenn sich die Spalten geändert haben (dann sind ihre Breiten neu zu setzen). */
@@ -577,6 +608,13 @@ public final class ConflictMatrixPanel extends DetectivePanel {
             boolean structure = !modules.equals(this.modules);
             this.modules = modules;
             this.rows = rows;
+            if (structure) {
+                List<String> full = new ArrayList<>(modules.size());
+                for (ConflictMatrix.Module m : modules) {
+                    full.add(m.getName());
+                }
+                names = ConflictMatrixModel.shortNames(full);
+            }
             if (structure) {
                 fireTableStructureChanged();
             } else {
@@ -597,7 +635,12 @@ public final class ConflictMatrixPanel extends DetectivePanel {
 
         @Override
         public String getColumnName(int column) {
-            return column == 0 ? MavenDetectiveBundle.message("matrix.column.artifact") : modules.get(column - 1).getName();
+            return column == 0 ? MavenDetectiveBundle.message("matrix.column.artifact") : names.get(column - 1);
+        }
+
+        /** Tooltip des Spaltenkopfs (Modellindex): Modul mit {@code g:a}; {@code null} für die Artifact-Spalte. */
+        @Nullable String moduleTooltip(int column) {
+            return column <= 0 || column > modules.size() ? null : modules.get(column - 1).ga();
         }
 
         @Override
@@ -631,8 +674,7 @@ public final class ConflictMatrixPanel extends DetectivePanel {
                 append("–", SimpleTextAttributes.GRAYED_ATTRIBUTES);
                 return;
             }
-            String suggested = r.getPin() != null ? r.getPin().getVersion() : MavenVersion.max(r.versions());
-            boolean deviates = r.isDivergent() && !c.getVersion().equals(suggested);
+            boolean deviates = ConflictMatrixModel.deviates(r, c);
             List<String> vs = r.versions();
             int group = vs.indexOf(c.getVersion());
             if (r.isDivergent() && !selected) {

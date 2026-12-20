@@ -137,7 +137,7 @@ public final class PomInsights implements Disposable {
             ApplicationManager.getApplication().executeOnPooledThread(() -> {
                 ConflictMatrix m = null;
                 try {
-                    m = project.isDisposed() ? null : ConflictMatrixPanel.compute(project);
+                    m = project.isDisposed() ? null : ConflictMatrixService.compute(project);
                 } catch (ProcessCanceledException e) {
                     // nächster Highlighting-Lauf fragt erneut
                 } catch (RuntimeException e) {

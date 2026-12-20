@@ -88,6 +88,8 @@ public abstract class DetectivePanel extends SimpleToolWindowPanel implements Di
     private @Nullable JComponent toolbarTrailing;
     /** Laufende Aufgaben mit Ladeanzeige (nur EDT). */
     private int overlays;
+    /** Ladeanzeige für eine Rechnung, die ein geteilter Dienst führt ({@link #sharedLoading}). */
+    private boolean sharedOverlay;
     private volatile boolean disposed;
 
     protected DetectivePanel(@NotNull Project project) {
@@ -446,6 +448,20 @@ public abstract class DetectivePanel extends SimpleToolWindowPanel implements Di
     @Override
     public final void dispose() {
         disposed = true;   // laufende Aufgaben verwerfen ihr Ergebnis
+    }
+
+    /**
+     * Ladeanzeige für eine Rechnung, die nicht über {@link #background} läuft, sondern ein Dienst für mehrere
+     * Ansichten führt; {@code null} beendet sie. Mehrfaches Ein- oder Ausschalten zählt einmal (EDT).
+     */
+    protected final void sharedLoading(@Nls @Nullable String text) {
+        if (text != null && !sharedOverlay) {
+            sharedOverlay = true;
+            startOverlay(text);
+        } else if (text == null && sharedOverlay) {
+            sharedOverlay = false;
+            stopOverlay();
+        }
     }
 
     private void startOverlay(@Nls String text) {

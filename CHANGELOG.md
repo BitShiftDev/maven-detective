@@ -7,6 +7,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- Conflict matrix: *Open in Editor Tab* shows the matrix in an editor tab, with the details next to it – room for large reactors with many versions. The tab and the tool window share one calculation; jumps from the `pom.xml` and the overview go to the tab while it is open.
+- Conflict matrix filters for large reactors: *Only Deviating Modules* hides module columns that already use the suggested version everywhere, *Most Versions First* puts the most divergent artifacts on top. Column headers drop the name prefix all modules share (`shop-order` → `order`); the tooltip shows the full module.
+
 ### Fixed
 
 - IntelliJ plugin: file links and quick fixes whose path has leading or trailing whitespace now open the file outside WSL too.

@@ -123,6 +123,8 @@
         <editorNotificationProvider implementation="io.github.bitshiftdev.mavendetective.idea.LastBuildNotificationProvider"/>
         <!-- U5: Ergebnis des Upgrade-Simulators als Editor-Tab (Diff der POMs + Baum-Unterschied) -->
         <fileEditorProvider implementation="io.github.bitshiftdev.mavendetective.idea.UpgradeResultEditor$Provider"/>
+        <!-- Konflikt-Matrix als Editor-Tab: viele Module brauchen Breite, die das Tool-Window nicht hat -->
+        <fileEditorProvider implementation="io.github.bitshiftdev.mavendetective.idea.ConflictMatrixEditor$Provider"/>
         <intentionAction>
             <language>XML</language>
             <className>io.github.bitshiftdev.mavendetective.idea.WhyThisVersionIntention</className>
@@ -163,6 +165,9 @@
         <action id="MavenDetective.CopyMarkdown"
                 class="io.github.bitshiftdev.mavendetective.idea.ui.DetectiveActions$CopyMarkdown"
                 icon="AllIcons.Actions.Copy"/>
+        <action id="MavenDetective.OpenMatrixInEditor"
+                class="io.github.bitshiftdev.mavendetective.idea.ConflictMatrixEditor$OpenAction"
+                icon="AllIcons.Actions.OpenNewTab"/>
         <action id="MavenDetective.AnalyzeClipboard"
                 class="io.github.bitshiftdev.mavendetective.idea.BuildDoctorActions$AnalyzeClipboard"
                 icon="AllIcons.Actions.MenuPaste"/>

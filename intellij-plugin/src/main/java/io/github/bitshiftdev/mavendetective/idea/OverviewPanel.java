@@ -77,7 +77,7 @@ public final class OverviewPanel extends DetectivePanel implements BuildDoctorSe
         changes = new Tile(MavenDetectiveBundle.message("tile.changes"), () -> Navigator.buildDoctor(project, null));
         setup = new Tile(MavenDetectiveBundle.message("tile.setup"), () -> Navigator.buildDoctor(project, BuildDoctorPanel::showSetupView));
         preflight = new Tile(MavenDetectiveBundle.message("tile.preflight"), () -> Navigator.buildDoctor(project, BuildDoctorPanel::showPreflight));
-        conflicts = new Tile(MavenDetectiveBundle.message("nav.conflicts"), () -> Navigator.open(project, ConflictMatrixPanel.class, null));
+        conflicts = new Tile(MavenDetectiveBundle.message("nav.conflicts"), () -> ConflictMatrixEditor.show(project, null));
         duplicates = new Tile(MavenDetectiveBundle.message("nav.duplicates"), () -> Navigator.open(project, DuplicateClassesPanel.class, null));
         usage = new Tile(MavenDetectiveBundle.message("nav.usage"), () -> Navigator.open(project, DependencyUsagePanel.class, null));
         exclusions = new Tile(MavenDetectiveBundle.message("tile.exclusions"), this::openExclusions);

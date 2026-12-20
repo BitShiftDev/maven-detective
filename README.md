@@ -159,7 +159,8 @@ when a property you set has *no* effect.
 ### Conflict matrix
 
 One table for the whole reactor: artifact × module, resolved version in every cell, deviations on top. One click pins
-the version in the common parent and names every declaration that would still override it.
+the version in the common parent and names every declaration that would still override it. For large reactors, open
+the matrix in an editor tab and hide the modules that already use the suggested version.
 
 ```
 com.google.guava:guava  – 2 versions
