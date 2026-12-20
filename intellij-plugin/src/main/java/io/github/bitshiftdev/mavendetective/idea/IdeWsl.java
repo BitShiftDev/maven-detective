@@ -131,12 +131,13 @@ public final class IdeWsl {
     }
 
     /**
-     * Pfad für einen Link oder Quick-Fix: übersetzt, wenn das Projekt in WSL liegt, sonst wie geschrieben;
-     * {@code null}, wenn er hier kein gültiger Pfad ist.
+     * Pfad für einen Link oder Quick-Fix: übersetzt, wenn das Projekt in WSL liegt, sonst wie geschrieben (ohne
+     * Leerraum am Rand, wie in WSL); {@code null}, wenn er hier kein gültiger Pfad ist.
      */
     public static @Nullable Path path(@NotNull Project project, @NotNull String text) {
-        Path mapped = paths(project).map(text.trim());
-        return mapped != null ? mapped : toPath(text);
+        String trimmed = text.trim();
+        Path mapped = paths(project).map(trimmed);
+        return mapped != null ? mapped : toPath(trimmed);
     }
 
     /** Startet Maven in der Distribution des Projekts; {@code null}, wenn es nicht in WSL liegt. */

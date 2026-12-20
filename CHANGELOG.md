@@ -7,6 +7,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- IntelliJ plugin: file links and quick fixes whose path has leading or trailing whitespace now open the file outside WSL too.
+
 ## [0.1.5] - 2026-12-04
 
 ### Added
