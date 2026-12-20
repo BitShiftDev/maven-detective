@@ -40,7 +40,8 @@ sandbox (~/.gradle + /tmp read-only, no X11): `~/.gradle/wrapper/dists/gradle-*/
 outside sandbox only: full ./gradlew (release check, network) with JAVA_HOME=/usr/lib/jvm/java-21-openjdk (shell's sdkman current = Java 8 ⇒ "Gradle requires JVM 17"); Plugin Verifier; install-maven.sh
 gh outside sandbox only (sandbox gh not logged in, shared IP hits anonymous rate limit); keyring login BitShiftDev
 job logs while run still going: `gh api --allow-escape-sequences repos/BitShiftDev/maven-detective/actions/jobs/<id>/logs`
-BasePlatformTestCase (platform test framework) not in offline cache
+plugin tests incl. BasePlatformTestCase (JUnit 3 style testXxx) run offline in sandbox: `:intellij-plugin:test --tests '*Name*'` ~20 s, all 254 a few min; JUnit 5 model tests (PanelModelsTest) without IDE
+platform tests on pooled-thread work: dispatchAllInvocationEventsInIdeEventQueue() not enough ⇒ PlatformTestUtil.waitWithEventsDispatching(msg, () -> done, s)
 
 [CLI]
 java -jar core/build/libs/maven-detective-core-*.jar <cmd>; shared opts --project DIR, --markdown, --tree tree.txt|- (dependency:tree -Dverbose output), --all

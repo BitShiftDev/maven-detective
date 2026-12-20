@@ -1,7 +1,8 @@
 [structure]
 three tabs: OverviewPanel (tiles ui/Tile), BuildDoctorPanel, DependencyAnalysisView (nav left, pages A1–A6 right)
 every page extends idea/ui/DetectivePanel (SimpleToolWindowPanel): installToolbar(leading, ActionGroup, trailing), setBody, setStatus, background(text).run(c → …, result → …) (generation, Cancellation, loading indicator, errors ⇒ failed), rows(table, location, text) (context menu MavenDetective.RowPopup, F4 via path:line, Ctrl+C), toggle/filterGroup/searchField; hooks supportsRefresh/refresh/refreshText/refreshIcon, canCopyMarkdown/markdown
-jumps only via Navigator.open(project, PanelClass.class, p → …) / buildDoctor / find (no switch); NEVER via tab names
+work owned by a shared project service (not background()): sharedLoading(text | null) for the overlay, override isRunning/cancelRunning to ask/cancel the service (Stop action + OverviewPanel use them)
+jumps only via Navigator.open(project, PanelClass.class, p → …) / buildDoctor / find (no switch); NEVER via tab names; matrix jumps via ConflictMatrixEditor.show (open tab, else tool window)
 AnalysisResults per analysis (running/set/aborted, Summary.done(n, text)); finished + Maven import ⇒ STALE (listener mavenImported): cheap pages recompute, expensive ones setStale(true) (bar "Check again" → refresh())
 new page ⇒ add to DependencyAnalysisView.pages, report state, override aborted()
 NEVER JButtons in FlowLayout bars: commands = AnAction registered in plugin.xml (text action.<id>.text); main action for selection = FixBar.primary(button)
@@ -19,7 +20,7 @@ LogNavigatorView: Disposable, EditorFactory.createViewer; clean() strips ANSI/\r
 actions MavenDetective.Preflight (also in Maven.NavigatorActionsToolbar), MavenDetective.ShowLog
 
 [editor]
-PomInsights (project service) supplies Facts per pom.xml (managed/conflicts/risks/clashes; CachedValue on VFS + own tracker; matrix in background or from ConflictMatrixPanel; duplicate classes only from DuplicateClassesPanel; discarded after import); NEVER compute anything expensive in daemon itself
+PomInsights (project service) supplies Facts per pom.xml (managed/conflicts/risks/clashes; CachedValue on VFS + own tracker; matrix in background or from ConflictMatrixService; duplicate classes only from DuplicateClassesPanel; discarded after import); NEVER compute anything expensive in daemon itself
 consumers: ManagedVersionInlayProvider (declarative inlay, $OpenLocation = inlayActionHandler), ConflictCodeVisionProvider (+$Settings), PomFindingsLineMarkerProvider (on XML_NAME leaf of opening <dependency>), LastBuildNotificationProvider (reads getLastRun, not EDT history; BuildDoctorService.remember triggers EditorNotifications)
 map findings to PSI by structure (PomTags), NEVER by line
 WhyThisVersionPopup + intentions (intentionDescriptions/<Class>/); actions also in Maven.DependencyMenu/ProjectViewPopupMenu via IdeMaven.selectedDependency; WhyThisVersionAction (pom.xml only) + SimulateUpgradeAction (<dependency> or <parent>) in EditorPopupMenu
@@ -31,6 +32,9 @@ plugin depends on com.intellij.java (PSI usages)
 [dependency views]
 A1 DependenciesPanel + VersionTimeline (timeline, breadcrumb)
 A2 ConflictMatrixPanel: row-header JBTable + DetectiveColors.versionBackground; cell context menu via DetectivePanel.rows(scroll, popupOn, extraActions, …); double-click → DependenciesPanel.show; after pin IdeMaven.reimport
+A2 state = ConflictMatrixService (project service, EDT): owns compute(project, cancel) + matrix + AnalysisResults/PomInsights updates; one run per open/click/import (import only if a view listens); views = Listener (loading/matrixChanged/failed), ensureLoaded() on create; filters/selection per view
+A2 editor tab: ConflictMatrixEditor (fileEditorProvider, MatrixFile extends LightVirtualFile, max one per project found via FileEditorManager.getOpenFiles) holds own ConflictMatrixPanel(project, Place.EDITOR) ⇒ details beside matrix via Responsive.splitter (key MavenDetective.Matrix.editor.split); action MavenDetective.OpenMatrixInEditor (only in tool window, carries selected g:a)
+A2 filter logic Swing-free in ConflictMatrixModel: visible, deviates/suggested (pin version else max), deviatingModules (columns), mostVersionsFirst (stable), shortNames (common prefix up to - . _; header tooltip g:a via JBTableHeader)
 A3 DuplicateClassesPanel (checks only on click); A4 ExclusionsPanel (Analysis.EXCLUSIONS, recomputes after import itself; overview only check(ExclusionsPanel.class)); A5 DependencyUsagePanel (multi-select)
 A3/A4/A5 ui/FindingTree<T> (CheckboxTree group → finding, checkable = has fix)
 A6 UpgradeSimulatorPanel (suggestions from trees/parents/BOM imports, versions from local repo; "Download Missing POMs" = Task.Backgroundable with IDE JAVA_HOME + IdeMaven.mavenHome) → UpgradeResultEditor (fileEditorProvider; ResultFile extends LightVirtualFile holds page; page reports via addResultListener); UpgradeLabels markers ↑↓+−~
