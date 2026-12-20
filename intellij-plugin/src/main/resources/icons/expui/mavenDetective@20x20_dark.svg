@@ -1,5 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20">
-  <circle cx="8.5" cy="8.5" r="5.75" fill="none" stroke="#CED0D6" stroke-width="1.5"/>
-  <line x1="12.8" y1="12.8" x2="17.5" y2="17.5" stroke="#CED0D6" stroke-width="2" stroke-linecap="round"/>
-  <path d="M5.75 8.7 L7.75 10.7 L11.4 6.6" fill="none" stroke="#F2884B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Lupe -->
+  <circle cx="9" cy="12" r="4.25" fill="none" stroke="#CED0D6" stroke-width="1.5"/>
+  <line x1="12.1" y1="15.1" x2="15.75" y2="18.5" stroke="#CED0D6" stroke-width="2" stroke-linecap="round"/>
+  <!-- Detektiv-Hut, leicht schräg auf der Lupe -->
+  <g transform="rotate(-10 9 4.5)">
+    <path d="M5.9 5.8 L6.5 2.6 C6.65 1.9 7.2 1.6 7.9 1.85 L9 2.3 L10.1 1.85 C10.8 1.6 11.35 1.9 11.5 2.6 L12.1 5.8 Z" fill="#CED0D6"/>
+    <line x1="6" y1="4.7" x2="12" y2="4.7" stroke="#F2884B" stroke-width="1.2"/>
+    <line x1="3.2" y1="6" x2="14.8" y2="6" stroke="#CED0D6" stroke-width="1.5" stroke-linecap="round"/>
+  </g>
 </svg>
