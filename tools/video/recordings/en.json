@@ -1,0 +1,1181 @@
+{
+ "red": {
+  "command": "mvn verify",
+  "lines": [
+   [
+    1.156,
+    "[\u001b[1;34mINFO\u001b[m] Scanning for projects..."
+   ],
+   [
+    1.217,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m------------------------------------------------------------------------\u001b[m"
+   ],
+   [
+    1.217,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1mReactor Build Order:\u001b[m"
+   ],
+   [
+    1.217,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    1.217,
+    "[\u001b[1;34mINFO\u001b[m] shop-platform                                                      [pom]"
+   ],
+   [
+    1.217,
+    "[\u001b[1;34mINFO\u001b[m] commons                                                            [jar]"
+   ],
+   [
+    1.218,
+    "[\u001b[1;34mINFO\u001b[m] gateway                                                            [jar]"
+   ],
+   [
+    1.218,
+    "[\u001b[1;34mINFO\u001b[m] order-service                                                      [jar]"
+   ],
+   [
+    1.218,
+    "[\u001b[1;34mINFO\u001b[m] billing                                                            [jar]"
+   ],
+   [
+    1.218,
+    "[\u001b[1;34mINFO\u001b[m] notification                                                       [jar]"
+   ],
+   [
+    1.228,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    1.228,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--------------------< \u001b[0;36mcom.acme.shop:shop-platform\u001b[0;1m >---------------------\u001b[m"
+   ],
+   [
+    1.228,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1mBuilding shop-platform 2.4.0-SNAPSHOT                              [1/6]\u001b[m"
+   ],
+   [
+    1.228,
+    "[\u001b[1;34mINFO\u001b[m]   from pom.xml"
+   ],
+   [
+    1.228,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--------------------------------[ pom ]---------------------------------\u001b[m"
+   ],
+   [
+    1.229,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    1.229,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m-----------------------< \u001b[0;36mcom.acme.shop:commons\u001b[0;1m >------------------------\u001b[m"
+   ],
+   [
+    1.229,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1mBuilding commons 2.4.0-SNAPSHOT                                    [2/6]\u001b[m"
+   ],
+   [
+    1.229,
+    "[\u001b[1;34mINFO\u001b[m]   from commons/pom.xml"
+   ],
+   [
+    1.229,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--------------------------------[ jar ]---------------------------------\u001b[m"
+   ],
+   [
+    1.315,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    1.315,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32mresources:3.3.1:resources\u001b[m \u001b[1m(default-resources)\u001b[m @ \u001b[36mcommons\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    1.409,
+    "[\u001b[1;34mINFO\u001b[m] skip non existing resourceDirectory /home/dev/shop-platform/commons/src/main/resources"
+   ],
+   [
+    1.409,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    1.41,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32mcompiler:3.13.0:compile\u001b[m \u001b[1m(default-compile)\u001b[m @ \u001b[36mcommons\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    1.488,
+    "[\u001b[1;34mINFO\u001b[m] Nothing to compile - all classes are up to date."
+   ],
+   [
+    1.488,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    1.488,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32mresources:3.3.1:testResources\u001b[m \u001b[1m(default-testResources)\u001b[m @ \u001b[36mcommons\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    1.492,
+    "[\u001b[1;34mINFO\u001b[m] skip non existing resourceDirectory /home/dev/shop-platform/commons/src/test/resources"
+   ],
+   [
+    1.492,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    1.492,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32mcompiler:3.13.0:testCompile\u001b[m \u001b[1m(default-testCompile)\u001b[m @ \u001b[36mcommons\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    1.494,
+    "[\u001b[1;34mINFO\u001b[m] No sources to compile"
+   ],
+   [
+    1.494,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    1.494,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32msurefire:3.5.2:test\u001b[m \u001b[1m(default-test)\u001b[m @ \u001b[36mcommons\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    1.572,
+    "[\u001b[1;34mINFO\u001b[m] No tests to run."
+   ],
+   [
+    1.584,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    1.584,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32mjar:3.4.2:jar\u001b[m \u001b[1m(default-jar)\u001b[m @ \u001b[36mcommons\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    1.773,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    1.773,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m-----------------------< \u001b[0;36mcom.acme.shop:gateway\u001b[0;1m >------------------------\u001b[m"
+   ],
+   [
+    1.773,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1mBuilding gateway 2.4.0-SNAPSHOT                                    [3/6]\u001b[m"
+   ],
+   [
+    1.773,
+    "[\u001b[1;34mINFO\u001b[m]   from gateway/pom.xml"
+   ],
+   [
+    1.773,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--------------------------------[ jar ]---------------------------------\u001b[m"
+   ],
+   [
+    1.802,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    1.802,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32mresources:3.3.1:resources\u001b[m \u001b[1m(default-resources)\u001b[m @ \u001b[36mgateway\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    1.805,
+    "[\u001b[1;34mINFO\u001b[m] skip non existing resourceDirectory /home/dev/shop-platform/gateway/src/main/resources"
+   ],
+   [
+    1.805,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    1.805,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32mcompiler:3.13.0:compile\u001b[m \u001b[1m(default-compile)\u001b[m @ \u001b[36mgateway\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    1.809,
+    "[\u001b[1;34mINFO\u001b[m] Nothing to compile - all classes are up to date."
+   ],
+   [
+    1.809,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    1.809,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32mresources:3.3.1:testResources\u001b[m \u001b[1m(default-testResources)\u001b[m @ \u001b[36mgateway\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    1.81,
+    "[\u001b[1;34mINFO\u001b[m] skip non existing resourceDirectory /home/dev/shop-platform/gateway/src/test/resources"
+   ],
+   [
+    1.81,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    1.81,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32mcompiler:3.13.0:testCompile\u001b[m \u001b[1m(default-testCompile)\u001b[m @ \u001b[36mgateway\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    1.815,
+    "[\u001b[1;34mINFO\u001b[m] Nothing to compile - all classes are up to date."
+   ],
+   [
+    1.815,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    1.815,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32msurefire:3.5.2:test\u001b[m \u001b[1m(default-test)\u001b[m @ \u001b[36mgateway\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    1.825,
+    "[\u001b[1;34mINFO\u001b[m] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider"
+   ],
+   [
+    1.857,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    1.857,
+    "[\u001b[1;34mINFO\u001b[m] -------------------------------------------------------"
+   ],
+   [
+    1.858,
+    "[\u001b[1;34mINFO\u001b[m]  T E S T S"
+   ],
+   [
+    1.858,
+    "[\u001b[1;34mINFO\u001b[m] -------------------------------------------------------"
+   ],
+   [
+    2.249,
+    "[\u001b[1;34mINFO\u001b[m] Running com.acme.shop.gateway.\u001b[1mGatewayTest\u001b[m"
+   ],
+   [
+    2.458,
+    "[\u001b[1;31mERROR\u001b[m] \u001b[1;31mTests \u001b[0;1mrun: \u001b[0;1m1\u001b[m, Failures: 0, \u001b[1;31mErrors: \u001b[0;1;31m1\u001b[m, Skipped: 0, Time elapsed: 0.180 s\u001b[1;31m <<< FAILURE!\u001b[m -- in com.acme.shop.gateway.\u001b[1mGatewayTest\u001b[m"
+   ],
+   [
+    2.458,
+    "[\u001b[1;31mERROR\u001b[m] com.acme.shop.gateway.GatewayTest.routesOrdersToTheOrderService -- Time elapsed: 0.153 s <<< ERROR!"
+   ],
+   [
+    2.458,
+    "java.lang.NoSuchMethodError: 'com.fasterxml.jackson.databind.node.ObjectNode com.fasterxml.jackson.databind.node.ObjectNode.withObjectProperty(java.lang.String)'"
+   ],
+   [
+    2.458,
+    "\tat com.acme.shop.commons.OrderJson.newOrder(OrderJson.java:22)"
+   ],
+   [
+    2.458,
+    "\tat com.acme.shop.gateway.Gateway.accept(Gateway.java:19)"
+   ],
+   [
+    2.458,
+    "\tat com.acme.shop.gateway.GatewayTest.routesOrdersToTheOrderService(GatewayTest.java:12)"
+   ],
+   [
+    2.458,
+    "\tat java.base/java.lang.reflect.Method.invoke(Method.java:580)"
+   ],
+   [
+    2.458,
+    "\tat java.base/java.util.ArrayList.forEach(ArrayList.java:1596)"
+   ],
+   [
+    2.458,
+    "\tat java.base/java.util.ArrayList.forEach(ArrayList.java:1596)"
+   ],
+   [
+    2.458,
+    ""
+   ],
+   [
+    2.468,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    2.468,
+    "[\u001b[1;34mINFO\u001b[m] Results:"
+   ],
+   [
+    2.468,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    2.468,
+    "[\u001b[1;31mERROR\u001b[m] \u001b[1;31mErrors: \u001b[m"
+   ],
+   [
+    2.468,
+    "[\u001b[1;31mERROR\u001b[m] \u001b[1;31m  GatewayTest.routesOrdersToTheOrderService:12 » NoSuchMethod 'com.fasterxml.jackson.databind.node.ObjectNode com.fasterxml.jackson.databind.node.ObjectNode.withObjectProperty(java.lang.String)'\u001b[m"
+   ],
+   [
+    2.468,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    2.468,
+    "[\u001b[1;31mERROR\u001b[m] \u001b[1;31mTests run: 1, Failures: 0, Errors: 1, Skipped: 0\u001b[m"
+   ],
+   [
+    2.468,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    2.491,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m------------------------------------------------------------------------\u001b[m"
+   ],
+   [
+    2.491,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1mReactor Summary for shop-platform 2.4.0-SNAPSHOT:\u001b[m"
+   ],
+   [
+    2.491,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    2.492,
+    "[\u001b[1;34mINFO\u001b[m] shop-platform ...................................... \u001b[1;32mSUCCESS\u001b[m [  0.002 s]"
+   ],
+   [
+    2.492,
+    "[\u001b[1;34mINFO\u001b[m] commons ............................................ \u001b[1;32mSUCCESS\u001b[m [  0.544 s]"
+   ],
+   [
+    2.492,
+    "[\u001b[1;34mINFO\u001b[m] gateway ............................................ \u001b[1;31mFAILURE\u001b[m [  0.718 s]"
+   ],
+   [
+    2.492,
+    "[\u001b[1;34mINFO\u001b[m] order-service ...................................... \u001b[1;33mSKIPPED\u001b[m"
+   ],
+   [
+    2.492,
+    "[\u001b[1;34mINFO\u001b[m] billing ............................................ \u001b[1;33mSKIPPED\u001b[m"
+   ],
+   [
+    2.492,
+    "[\u001b[1;34mINFO\u001b[m] notification ....................................... \u001b[1;33mSKIPPED\u001b[m"
+   ],
+   [
+    2.492,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m------------------------------------------------------------------------\u001b[m"
+   ],
+   [
+    2.492,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1;31mBUILD FAILURE\u001b[m"
+   ],
+   [
+    2.492,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m------------------------------------------------------------------------\u001b[m"
+   ],
+   [
+    2.492,
+    "[\u001b[1;34mINFO\u001b[m] Total time:  1.343 s"
+   ],
+   [
+    2.493,
+    "[\u001b[1;34mINFO\u001b[m] Finished at: 2026-12-24T11:58:41Z"
+   ],
+   [
+    2.493,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m------------------------------------------------------------------------\u001b[m"
+   ],
+   [
+    2.632,
+    "[\u001b[1;31mERROR\u001b[m] "
+   ],
+   [
+    2.636,
+    "[\u001b[1;31mERROR\u001b[m] +-- Maven Detective · Build Doctor ----------------------------"
+   ],
+   [
+    2.636,
+    "[\u001b[1;31mERROR\u001b[m] | #10 Runtime conflict in tests · certain"
+   ],
+   [
+    2.636,
+    "[\u001b[1;31mERROR\u001b[m] | Cause: com.fasterxml.jackson.databind.node.ObjectNode comes from jackson-databind:2.15.4, which lacks ObjectNode.withObjectProperty(). com.acme.shop:commons:2.4.0-SNAPSHOT asks for version 2.18.2, which has it, but loses against 2.15.4 (nearest wins)."
+   ],
+   [
+    2.636,
+    "[\u001b[1;31mERROR\u001b[m] |   - java.lang.NoSuchMethodError: 'com.fasterxml.jackson.databind.node.ObjectNode com.fasterxml.jackson.databind.node.ObjectNode.withObjectProperty(java.lang.String)'"
+   ],
+   [
+    2.636,
+    "[\u001b[1;31mERROR\u001b[m] |   - Loaded: jackson-databind:2.15.4 (compile) – lacks ObjectNode.withObjectProperty() -> /home/dev/.m2/repository/com/fasterxml/jackson/core/jackson-databind/2.15.4/jackson-databind-2.15.4.jar"
+   ],
+   [
+    2.636,
+    "[\u001b[1;31mERROR\u001b[m] |   - Displaced: jackson-databind:2.18.2, asked for by com.acme.shop:commons:2.4.0-SNAPSHOT, 2.15.4 wins – has ObjectNode.withObjectProperty() -> /home/dev/.m2/repository/com/fasterxml/jackson/core/jackson-databind/2.18.2/jackson-databind-2.18.2.jar"
+   ],
+   [
+    2.636,
+    "[\u001b[1;31mERROR\u001b[m] |   - Caller com.acme.shop.commons.OrderJson comes from commons:2.4.0-SNAPSHOT -> /home/dev/shop-platform/commons/target/classes"
+   ],
+   [
+    2.636,
+    "[\u001b[1;31mERROR\u001b[m] | Fix: Show com.fasterxml.jackson.core:jackson-databind in the dependency tree"
+   ],
+   [
+    2.636,
+    "[\u001b[1;31mERROR\u001b[m] |   or: Check and pin the winning version (module A “Why This Version?”)"
+   ],
+   [
+    2.636,
+    "[\u001b[1;31mERROR\u001b[m] | Since the last green build (2026-12-24 11:58):"
+   ],
+   [
+    2.636,
+    "[\u001b[1;31mERROR\u001b[m] |   - Dependency com.fasterxml.jackson.core:jackson-databind 2.18.2 → 2.15.4"
+   ],
+   [
+    2.636,
+    "[\u001b[1;31mERROR\u001b[m] +--------------------------------------------------------------"
+   ],
+   [
+    2.636,
+    "[\u001b[1;31mERROR\u001b[m] Failed to execute goal \u001b[32morg.apache.maven.plugins:maven-surefire-plugin:3.5.2:test\u001b[m \u001b[1m(default-test)\u001b[m on project \u001b[36mgateway\u001b[m: \u001b[1;31m\u001b[m"
+   ],
+   [
+    2.636,
+    "[\u001b[1;31mERROR\u001b[m] \u001b[1;31m\u001b[m"
+   ],
+   [
+    2.636,
+    "[\u001b[1;31mERROR\u001b[m] \u001b[1;31mSee /home/dev/shop-platform/gateway/target/surefire-reports for the individual test results.\u001b[m"
+   ],
+   [
+    2.636,
+    "[\u001b[1;31mERROR\u001b[m] \u001b[1;31mSee dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.\u001b[m"
+   ],
+   [
+    2.636,
+    "[\u001b[1;31mERROR\u001b[m] -> \u001b[1m[Help 1]\u001b[m"
+   ],
+   [
+    2.636,
+    "[\u001b[1;31mERROR\u001b[m] "
+   ],
+   [
+    2.636,
+    "[\u001b[1;31mERROR\u001b[m] To see the full stack trace of the errors, re-run Maven with the \u001b[1m-e\u001b[m switch."
+   ],
+   [
+    2.636,
+    "[\u001b[1;31mERROR\u001b[m] Re-run Maven using the \u001b[1m-X\u001b[m switch to enable full debug logging."
+   ],
+   [
+    2.636,
+    "[\u001b[1;31mERROR\u001b[m] "
+   ],
+   [
+    2.636,
+    "[\u001b[1;31mERROR\u001b[m] For more information about the errors and possible solutions, please read the following articles:"
+   ],
+   [
+    2.636,
+    "[\u001b[1;31mERROR\u001b[m] \u001b[1m[Help 1]\u001b[m http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException"
+   ],
+   [
+    2.636,
+    "[\u001b[1;31mERROR\u001b[m] "
+   ],
+   [
+    2.636,
+    "[\u001b[1;31mERROR\u001b[m] After correcting the problems, you can resume the build with the command"
+   ],
+   [
+    2.636,
+    "[\u001b[1;31mERROR\u001b[m]   \u001b[1mmvn <args> -rf :gateway\u001b[m"
+   ],
+   [
+    2.636,
+    "\u001b[0m\u001b[0m"
+   ]
+  ]
+ },
+ "fix": {
+  "command": "java -jar maven-detective-cli.jar upgrade com.fasterxml.jackson.core:jackson-databind:2.18.2 --apply",
+  "lines": [
+   [
+    0.292,
+    "Upgrade simulation: com.fasterxml.jackson.core:jackson-databind 2.18.2/2.15.4 → 2.18.2 (POMs unchanged)"
+   ],
+   [
+    0.292,
+    ""
+   ],
+   [
+    0.292,
+    "Changes to the POMs:"
+   ],
+   [
+    0.292,
+    "  1. com.fasterxml.jackson.core:jackson-databind:2.18.2 added to dependencyManagement  → /home/dev/shop-platform/pom.xml:59"
+   ],
+   [
+    0.292,
+    "     Comes from the BOM com.fasterxml.jackson:jackson-bom:2.18.2 – the project’s own entry takes precedence"
+   ],
+   [
+    0.292,
+    "  2. Dependency jackson-databind: version changed from 2.15.4 to 2.18.2  → /home/dev/shop-platform/gateway/pom.xml:23"
+   ],
+   [
+    0.292,
+    "     Declared directly in gateway"
+   ],
+   [
+    0.292,
+    ""
+   ],
+   [
+    0.292,
+    "Module gateway: 1 upgraded"
+   ],
+   [
+    0.292,
+    "  ↑ com.fasterxml.jackson.core:jackson-databind 2.15.4 → 2.18.2 (direct)"
+   ],
+   [
+    0.292,
+    ""
+   ],
+   [
+    0.292,
+    "Unchanged: shop-platform, billing, commons, notification, order-service"
+   ],
+   [
+    0.292,
+    ""
+   ],
+   [
+    0.296,
+    "/home/dev/shop-platform/pom.xml:59: com.fasterxml.jackson.core:jackson-databind:2.18.2 added to dependencyManagement"
+   ],
+   [
+    0.299,
+    "/home/dev/shop-platform/gateway/pom.xml:23: Dependency jackson-databind: version changed from 2.15.4 to 2.18.2"
+   ]
+  ]
+ },
+ "green": {
+  "command": "mvn verify",
+  "lines": [
+   [
+    1.218,
+    "[\u001b[1;34mINFO\u001b[m] Scanning for projects..."
+   ],
+   [
+    1.302,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m------------------------------------------------------------------------\u001b[m"
+   ],
+   [
+    1.305,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1mReactor Build Order:\u001b[m"
+   ],
+   [
+    1.305,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    1.305,
+    "[\u001b[1;34mINFO\u001b[m] shop-platform                                                      [pom]"
+   ],
+   [
+    1.305,
+    "[\u001b[1;34mINFO\u001b[m] commons                                                            [jar]"
+   ],
+   [
+    1.305,
+    "[\u001b[1;34mINFO\u001b[m] gateway                                                            [jar]"
+   ],
+   [
+    1.305,
+    "[\u001b[1;34mINFO\u001b[m] order-service                                                      [jar]"
+   ],
+   [
+    1.305,
+    "[\u001b[1;34mINFO\u001b[m] billing                                                            [jar]"
+   ],
+   [
+    1.305,
+    "[\u001b[1;34mINFO\u001b[m] notification                                                       [jar]"
+   ],
+   [
+    1.311,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    1.311,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--------------------< \u001b[0;36mcom.acme.shop:shop-platform\u001b[0;1m >---------------------\u001b[m"
+   ],
+   [
+    1.311,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1mBuilding shop-platform 2.4.0-SNAPSHOT                              [1/6]\u001b[m"
+   ],
+   [
+    1.311,
+    "[\u001b[1;34mINFO\u001b[m]   from pom.xml"
+   ],
+   [
+    1.311,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--------------------------------[ pom ]---------------------------------\u001b[m"
+   ],
+   [
+    1.312,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    1.312,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m-----------------------< \u001b[0;36mcom.acme.shop:commons\u001b[0;1m >------------------------\u001b[m"
+   ],
+   [
+    1.312,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1mBuilding commons 2.4.0-SNAPSHOT                                    [2/6]\u001b[m"
+   ],
+   [
+    1.312,
+    "[\u001b[1;34mINFO\u001b[m]   from commons/pom.xml"
+   ],
+   [
+    1.312,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--------------------------------[ jar ]---------------------------------\u001b[m"
+   ],
+   [
+    1.437,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    1.437,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32mresources:3.3.1:resources\u001b[m \u001b[1m(default-resources)\u001b[m @ \u001b[36mcommons\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    1.547,
+    "[\u001b[1;34mINFO\u001b[m] skip non existing resourceDirectory /home/dev/shop-platform/commons/src/main/resources"
+   ],
+   [
+    1.548,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    1.548,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32mcompiler:3.13.0:compile\u001b[m \u001b[1m(default-compile)\u001b[m @ \u001b[36mcommons\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    1.653,
+    "[\u001b[1;34mINFO\u001b[m] Nothing to compile - all classes are up to date."
+   ],
+   [
+    1.654,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    1.654,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32mresources:3.3.1:testResources\u001b[m \u001b[1m(default-testResources)\u001b[m @ \u001b[36mcommons\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    1.656,
+    "[\u001b[1;34mINFO\u001b[m] skip non existing resourceDirectory /home/dev/shop-platform/commons/src/test/resources"
+   ],
+   [
+    1.657,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    1.657,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32mcompiler:3.13.0:testCompile\u001b[m \u001b[1m(default-testCompile)\u001b[m @ \u001b[36mcommons\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    1.663,
+    "[\u001b[1;34mINFO\u001b[m] No sources to compile"
+   ],
+   [
+    1.663,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    1.663,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32msurefire:3.5.2:test\u001b[m \u001b[1m(default-test)\u001b[m @ \u001b[36mcommons\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    1.753,
+    "[\u001b[1;34mINFO\u001b[m] No tests to run."
+   ],
+   [
+    1.76,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    1.76,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32mjar:3.4.2:jar\u001b[m \u001b[1m(default-jar)\u001b[m @ \u001b[36mcommons\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    1.944,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    1.944,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m-----------------------< \u001b[0;36mcom.acme.shop:gateway\u001b[0;1m >------------------------\u001b[m"
+   ],
+   [
+    1.944,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1mBuilding gateway 2.4.0-SNAPSHOT                                    [3/6]\u001b[m"
+   ],
+   [
+    1.944,
+    "[\u001b[1;34mINFO\u001b[m]   from gateway/pom.xml"
+   ],
+   [
+    1.944,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--------------------------------[ jar ]---------------------------------\u001b[m"
+   ],
+   [
+    1.969,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    1.969,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32mresources:3.3.1:resources\u001b[m \u001b[1m(default-resources)\u001b[m @ \u001b[36mgateway\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    1.971,
+    "[\u001b[1;34mINFO\u001b[m] skip non existing resourceDirectory /home/dev/shop-platform/gateway/src/main/resources"
+   ],
+   [
+    1.972,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    1.972,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32mcompiler:3.13.0:compile\u001b[m \u001b[1m(default-compile)\u001b[m @ \u001b[36mgateway\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    1.975,
+    "[\u001b[1;34mINFO\u001b[m] Nothing to compile - all classes are up to date."
+   ],
+   [
+    1.975,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    1.976,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32mresources:3.3.1:testResources\u001b[m \u001b[1m(default-testResources)\u001b[m @ \u001b[36mgateway\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    1.976,
+    "[\u001b[1;34mINFO\u001b[m] skip non existing resourceDirectory /home/dev/shop-platform/gateway/src/test/resources"
+   ],
+   [
+    1.977,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    1.977,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32mcompiler:3.13.0:testCompile\u001b[m \u001b[1m(default-testCompile)\u001b[m @ \u001b[36mgateway\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    1.982,
+    "[\u001b[1;34mINFO\u001b[m] Nothing to compile - all classes are up to date."
+   ],
+   [
+    1.982,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    1.982,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32msurefire:3.5.2:test\u001b[m \u001b[1m(default-test)\u001b[m @ \u001b[36mgateway\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    1.991,
+    "[\u001b[1;34mINFO\u001b[m] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider"
+   ],
+   [
+    2.021,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    2.021,
+    "[\u001b[1;34mINFO\u001b[m] -------------------------------------------------------"
+   ],
+   [
+    2.021,
+    "[\u001b[1;34mINFO\u001b[m]  T E S T S"
+   ],
+   [
+    2.021,
+    "[\u001b[1;34mINFO\u001b[m] -------------------------------------------------------"
+   ],
+   [
+    2.361,
+    "[\u001b[1;34mINFO\u001b[m] Running com.acme.shop.gateway.\u001b[1mGatewayTest\u001b[m"
+   ],
+   [
+    2.526,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1;32mTests run: \u001b[0;1;32m1\u001b[m, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.154 s -- in com.acme.shop.gateway.\u001b[1mGatewayTest\u001b[m"
+   ],
+   [
+    2.536,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    2.536,
+    "[\u001b[1;34mINFO\u001b[m] Results:"
+   ],
+   [
+    2.536,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    2.536,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1;32mTests run: 1, Failures: 0, Errors: 0, Skipped: 0\u001b[m"
+   ],
+   [
+    2.536,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    2.539,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    2.539,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32mjar:3.4.2:jar\u001b[m \u001b[1m(default-jar)\u001b[m @ \u001b[36mgateway\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    2.545,
+    "[\u001b[1;34mINFO\u001b[m] Building jar: /home/dev/shop-platform/gateway/target/gateway-2.4.0-SNAPSHOT.jar"
+   ],
+   [
+    2.586,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    2.588,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--------------------< \u001b[0;36mcom.acme.shop:order-service\u001b[0;1m >---------------------\u001b[m"
+   ],
+   [
+    2.588,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1mBuilding order-service 2.4.0-SNAPSHOT                              [4/6]\u001b[m"
+   ],
+   [
+    2.588,
+    "[\u001b[1;34mINFO\u001b[m]   from order-service/pom.xml"
+   ],
+   [
+    2.588,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--------------------------------[ jar ]---------------------------------\u001b[m"
+   ],
+   [
+    2.617,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    2.617,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32mresources:3.3.1:resources\u001b[m \u001b[1m(default-resources)\u001b[m @ \u001b[36morder-service\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    2.619,
+    "[\u001b[1;34mINFO\u001b[m] skip non existing resourceDirectory /home/dev/shop-platform/order-service/src/main/resources"
+   ],
+   [
+    2.619,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    2.619,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32mcompiler:3.13.0:compile\u001b[m \u001b[1m(default-compile)\u001b[m @ \u001b[36morder-service\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    2.622,
+    "[\u001b[1;34mINFO\u001b[m] Nothing to compile - all classes are up to date."
+   ],
+   [
+    2.622,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    2.622,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32mresources:3.3.1:testResources\u001b[m \u001b[1m(default-testResources)\u001b[m @ \u001b[36morder-service\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    2.623,
+    "[\u001b[1;34mINFO\u001b[m] skip non existing resourceDirectory /home/dev/shop-platform/order-service/src/test/resources"
+   ],
+   [
+    2.623,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    2.623,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32mcompiler:3.13.0:testCompile\u001b[m \u001b[1m(default-testCompile)\u001b[m @ \u001b[36morder-service\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    2.625,
+    "[\u001b[1;34mINFO\u001b[m] No sources to compile"
+   ],
+   [
+    2.625,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    2.625,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32msurefire:3.5.2:test\u001b[m \u001b[1m(default-test)\u001b[m @ \u001b[36morder-service\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    2.627,
+    "[\u001b[1;34mINFO\u001b[m] No tests to run."
+   ],
+   [
+    2.627,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    2.627,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32mjar:3.4.2:jar\u001b[m \u001b[1m(default-jar)\u001b[m @ \u001b[36morder-service\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    2.63,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    2.63,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m-----------------------< \u001b[0;36mcom.acme.shop:billing\u001b[0;1m >------------------------\u001b[m"
+   ],
+   [
+    2.63,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1mBuilding billing 2.4.0-SNAPSHOT                                    [5/6]\u001b[m"
+   ],
+   [
+    2.63,
+    "[\u001b[1;34mINFO\u001b[m]   from billing/pom.xml"
+   ],
+   [
+    2.632,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--------------------------------[ jar ]---------------------------------\u001b[m"
+   ],
+   [
+    2.639,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    2.639,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32mresources:3.3.1:resources\u001b[m \u001b[1m(default-resources)\u001b[m @ \u001b[36mbilling\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    2.64,
+    "[\u001b[1;34mINFO\u001b[m] skip non existing resourceDirectory /home/dev/shop-platform/billing/src/main/resources"
+   ],
+   [
+    2.64,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    2.641,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32mcompiler:3.13.0:compile\u001b[m \u001b[1m(default-compile)\u001b[m @ \u001b[36mbilling\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    2.643,
+    "[\u001b[1;34mINFO\u001b[m] Nothing to compile - all classes are up to date."
+   ],
+   [
+    2.643,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    2.643,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32mresources:3.3.1:testResources\u001b[m \u001b[1m(default-testResources)\u001b[m @ \u001b[36mbilling\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    2.644,
+    "[\u001b[1;34mINFO\u001b[m] skip non existing resourceDirectory /home/dev/shop-platform/billing/src/test/resources"
+   ],
+   [
+    2.644,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    2.644,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32mcompiler:3.13.0:testCompile\u001b[m \u001b[1m(default-testCompile)\u001b[m @ \u001b[36mbilling\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    2.645,
+    "[\u001b[1;34mINFO\u001b[m] No sources to compile"
+   ],
+   [
+    2.645,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    2.645,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32msurefire:3.5.2:test\u001b[m \u001b[1m(default-test)\u001b[m @ \u001b[36mbilling\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    2.647,
+    "[\u001b[1;34mINFO\u001b[m] No tests to run."
+   ],
+   [
+    2.65,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    2.65,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32mjar:3.4.2:jar\u001b[m \u001b[1m(default-jar)\u001b[m @ \u001b[36mbilling\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    2.65,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    2.65,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m---------------------< \u001b[0;36mcom.acme.shop:notification\u001b[0;1m >---------------------\u001b[m"
+   ],
+   [
+    2.65,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1mBuilding notification 2.4.0-SNAPSHOT                               [6/6]\u001b[m"
+   ],
+   [
+    2.65,
+    "[\u001b[1;34mINFO\u001b[m]   from notification/pom.xml"
+   ],
+   [
+    2.65,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--------------------------------[ jar ]---------------------------------\u001b[m"
+   ],
+   [
+    2.654,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    2.654,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32mresources:3.3.1:resources\u001b[m \u001b[1m(default-resources)\u001b[m @ \u001b[36mnotification\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    2.654,
+    "[\u001b[1;34mINFO\u001b[m] skip non existing resourceDirectory /home/dev/shop-platform/notification/src/main/resources"
+   ],
+   [
+    2.654,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    2.654,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32mcompiler:3.13.0:compile\u001b[m \u001b[1m(default-compile)\u001b[m @ \u001b[36mnotification\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    2.656,
+    "[\u001b[1;34mINFO\u001b[m] Nothing to compile - all classes are up to date."
+   ],
+   [
+    2.656,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    2.657,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32mresources:3.3.1:testResources\u001b[m \u001b[1m(default-testResources)\u001b[m @ \u001b[36mnotification\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    2.657,
+    "[\u001b[1;34mINFO\u001b[m] skip non existing resourceDirectory /home/dev/shop-platform/notification/src/test/resources"
+   ],
+   [
+    2.657,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    2.657,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32mcompiler:3.13.0:testCompile\u001b[m \u001b[1m(default-testCompile)\u001b[m @ \u001b[36mnotification\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    2.658,
+    "[\u001b[1;34mINFO\u001b[m] No sources to compile"
+   ],
+   [
+    2.658,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    2.658,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32msurefire:3.5.2:test\u001b[m \u001b[1m(default-test)\u001b[m @ \u001b[36mnotification\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    2.659,
+    "[\u001b[1;34mINFO\u001b[m] No tests to run."
+   ],
+   [
+    2.66,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    2.66,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m--- \u001b[0;32mjar:3.4.2:jar\u001b[m \u001b[1m(default-jar)\u001b[m @ \u001b[36mnotification\u001b[0;1m ---\u001b[m"
+   ],
+   [
+    2.662,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m------------------------------------------------------------------------\u001b[m"
+   ],
+   [
+    2.662,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1mReactor Summary for shop-platform 2.4.0-SNAPSHOT:\u001b[m"
+   ],
+   [
+    2.662,
+    "[\u001b[1;34mINFO\u001b[m] "
+   ],
+   [
+    2.662,
+    "[\u001b[1;34mINFO\u001b[m] shop-platform ...................................... \u001b[1;32mSUCCESS\u001b[m [  0.002 s]"
+   ],
+   [
+    2.662,
+    "[\u001b[1;34mINFO\u001b[m] commons ............................................ \u001b[1;32mSUCCESS\u001b[m [  0.630 s]"
+   ],
+   [
+    2.662,
+    "[\u001b[1;34mINFO\u001b[m] gateway ............................................ \u001b[1;32mSUCCESS\u001b[m [  0.644 s]"
+   ],
+   [
+    2.662,
+    "[\u001b[1;34mINFO\u001b[m] order-service ...................................... \u001b[1;32mSUCCESS\u001b[m [  0.044 s]"
+   ],
+   [
+    2.662,
+    "[\u001b[1;34mINFO\u001b[m] billing ............................................ \u001b[1;32mSUCCESS\u001b[m [  0.019 s]"
+   ],
+   [
+    2.662,
+    "[\u001b[1;34mINFO\u001b[m] notification ....................................... \u001b[1;32mSUCCESS\u001b[m [  0.012 s]"
+   ],
+   [
+    2.662,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m------------------------------------------------------------------------\u001b[m"
+   ],
+   [
+    2.662,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1;32mBUILD SUCCESS\u001b[m"
+   ],
+   [
+    2.662,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m------------------------------------------------------------------------\u001b[m"
+   ],
+   [
+    2.663,
+    "[\u001b[1;34mINFO\u001b[m] Total time:  1.450 s"
+   ],
+   [
+    2.663,
+    "[\u001b[1;34mINFO\u001b[m] Finished at: 2026-12-24T11:58:44Z"
+   ],
+   [
+    2.663,
+    "[\u001b[1;34mINFO\u001b[m] \u001b[1m------------------------------------------------------------------------\u001b[m"
+   ],
+   [
+    2.673,
+    "\u001b[0m\u001b[0m"
+   ]
+  ]
+ }
+}
