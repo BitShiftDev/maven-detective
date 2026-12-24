@@ -1,0 +1,33 @@
+# Statische Analyse und Suche nach eingecheckten Schlüsseln, bei jeder Änderung und wöchentlich. Die
+# Prüfungen selbst liegen in BitShiftDev/.github, auch die Versionen der Actions.
+name: security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  codeql:
+    name: CodeQL
+    permissions:
+      contents: read
+      # Ergebnisse in „Security → Code scanning“ hochladen
+      security-events: write
+    uses: BitShiftDev/.github/.github/workflows/codeql.yml@main
+    with:
+      languages: '["java-kotlin", "actions"]'
+
+  secrets:
+    name: gitleaks
+    uses: BitShiftDev/.github/.github/workflows/gitleaks.yml@main
