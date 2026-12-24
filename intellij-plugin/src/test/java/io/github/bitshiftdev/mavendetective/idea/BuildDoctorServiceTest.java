@@ -202,6 +202,11 @@ public class BuildDoctorServiceTest extends PomFixtureTestCase {
         return environment(cfg);
     }
 
+    /** Woran der Neubau einer Konfiguration mit diesen Goals zu erkennen ist. */
+    private IdeMaven.RunKey key(String... goals) {
+        return IdeMaven.runKey(IdeMaven.mavenConfiguration(mavenEnvironment("app", goals)));
+    }
+
     private ExecutionEnvironment environment(RunProfile profile) {
         Executor executor = DefaultRunExecutor.getRunExecutorInstance();
         return new ExecutionEnvironmentBuilder(getProject(), executor).runProfile(profile).runner(new NoRunner()).build();
@@ -369,7 +374,7 @@ public class BuildDoctorServiceTest extends PomFixtureTestCase {
         waitFor("roter Lauf", () -> events.finished.size() == 1);
         BuildDoctorService.Result before = service.getLast();
 
-        service.expectCheck("Tag korrigieren", before);
+        service.expectCheck("Tag korrigieren", before, key("verify"));
         assertEquals(new BuildDoctorService.FixCheck("Tag korrigieren", "invalid-pom"), service.getPendingCheck());
 
         run(listener, mavenEnvironment("app", "verify"), "[INFO] BUILD SUCCESS\n", 0);
@@ -384,7 +389,7 @@ public class BuildDoctorServiceTest extends PomFixtureTestCase {
 
     public void testRoterLaufNachDemFixTraegtDiePruefungUndDieNeueDiagnose() {
         MavenRunListener listener = new MavenRunListener(getProject());
-        service.expectCheck("Neu bauen mit -U", null);
+        service.expectCheck("Neu bauen mit -U", null, key("verify"));
         assertNull("ohne Diagnose davor keine Regel", service.getPendingCheck().previousRule());
 
         run(listener, mavenEnvironment("app", "verify"), malformedLog(), 1);
@@ -399,7 +404,7 @@ public class BuildDoctorServiceTest extends PomFixtureTestCase {
 
     public void testStoppDurchDenNutzerVerwirftDiePruefung() {
         MavenRunListener listener = new MavenRunListener(getProject());
-        service.expectCheck("Neu bauen mit -U", null);
+        service.expectCheck("Neu bauen mit -U", null, key("verify"));
         FakeProcess process = new FakeProcess();
         listener.processStarting(DefaultRunExecutor.EXECUTOR_ID, mavenEnvironment("app", "verify"), process);
         process.startNotify();
@@ -415,6 +420,44 @@ public class BuildDoctorServiceTest extends PomFixtureTestCase {
         run(listener, mavenEnvironment("app", "verify"), "[INFO] BUILD SUCCESS\n", 0);
         waitFor("nächster Lauf", () -> !events.finished.isEmpty());
         assertNull("der nächste Lauf ist keine Prüfung mehr", service.getLastRun().check());
+    }
+
+    /** Prüfbericht: Ein Build, der neben dem Neubau läuft, bekam das „Behoben“. */
+    public void testFremderLaufBekommtDiePruefungNicht() {
+        MavenRunListener listener = new MavenRunListener(getProject());
+        service.expectCheck("Tag korrigieren", null, key("verify"));
+
+        run(listener, mavenEnvironment("anderer", "clean"), "[INFO] BUILD SUCCESS\n", 0);
+        waitFor("fremder Lauf", () -> events.finished.size() == 1);
+        assertNull(service.getLastRun().check());
+        assertNotNull("der Neubau steht noch aus", service.getPendingCheck());
+
+        FakeProcess rebuild = new FakeProcess();
+        listener.processStarting(DefaultRunExecutor.EXECUTOR_ID, mavenEnvironment("app", "verify"), rebuild);
+        rebuild.startNotify();
+        PlatformTestUtil.dispatchAllEventsInIdeEventQueue();
+        assertEquals("Tag korrigieren", service.getRunningCheck().fix());
+
+        run(listener, mavenEnvironment("anderer", "clean"), "[INFO] BUILD SUCCESS\n", 0);
+        waitFor("zweiter fremder Lauf", () -> events.finished.size() == 2);
+        assertNull(service.getLastRun().check());
+
+        rebuild.exit(0);
+        waitFor("Neubau", () -> events.finished.size() == 3);
+        assertEquals("Tag korrigieren", service.getLastRun().check().fix());
+        assertNull(service.getRunningCheck());
+    }
+
+    public void testNichtGestarteterNeubauVerwirftDiePruefung() {
+        MavenRunListener listener = new MavenRunListener(getProject());
+        service.expectCheck("Tag korrigieren", null, key("verify"));
+        listener.processNotStarted(DefaultRunExecutor.EXECUTOR_ID, mavenEnvironment("anderer", "clean"));
+        PlatformTestUtil.dispatchAllEventsInIdeEventQueue();
+        assertNotNull("ein anderer Lauf startete nicht", service.getPendingCheck());
+
+        listener.processNotStarted(DefaultRunExecutor.EXECUTOR_ID, mavenEnvironment("app", "verify"));
+        PlatformTestUtil.dispatchAllEventsInIdeEventQueue();
+        assertNull(service.getPendingCheck());
     }
 
     // --- ältere Einträge, Abmelden, Preflight ---

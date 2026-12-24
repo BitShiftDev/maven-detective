@@ -38,7 +38,9 @@ import java.nio.file.Paths;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -143,10 +145,14 @@ public final class BuildDoctorService {
     }
 
     /**
-     * Fix-und-Prüf-Schleife: Nach einem Quick-Fix startet derselbe Lauf neu; der nächste Lauf trägt,
+     * Fix-und-Prüf-Schleife: Nach einem Quick-Fix startet derselbe Lauf neu; genau dieser Neubau trägt,
      * welcher Fix davor lief und welche Regel ihn ausgelöst hatte.
      */
     public record FixCheck(@NotNull String fix, @Nullable String previousRule) {
+    }
+
+    /** Erwartete Prüfung samt dem Lauf, zu dem sie gehört – ein anderer Build daneben darf sie nicht bekommen. */
+    private record PendingCheck(@NotNull FixCheck check, @NotNull IdeMaven.RunKey run) {
     }
 
     /** So viele Einträge hält der Verlauf (nur im Speicher). */
@@ -166,8 +172,10 @@ public final class BuildDoctorService {
     private final Deque<Run> history = new ArrayDeque<>();
     /** Laufende Maven-Läufe samt anschließender Analyse; nur EDT. */
     private int running;
-    /** Fix, nach dem der nächste Lauf startet; nur EDT. */
-    private @Nullable FixCheck pendingCheck;
+    /** Fix, dessen Neubau noch nicht begonnen hat; nur EDT. */
+    private @Nullable PendingCheck pendingCheck;
+    /** Laufende Neubauten nach einem Fix; andere Maven-Läufe stehen nicht drin. Nur EDT. */
+    private final Map<ExecutionEnvironment, FixCheck> runningChecks = new IdentityHashMap<>();
     /** {@link Run#at()} des Laufs, dessen Editor-Banner der Nutzer weggeklickt hat (gelesen im Hintergrund). */
     private volatile long bannerDismissed = -1;
 
@@ -197,23 +205,43 @@ public final class BuildDoctorService {
         return running > 0;
     }
 
-    /** Fix, nach dem gerade neu gebaut wird ({@code null}: keiner). (EDT) */
+    /** Fix, dessen Neubau angestoßen ist, aber noch nicht läuft ({@code null}: keiner). (EDT) */
     public @Nullable FixCheck getPendingCheck() {
-        return pendingCheck;
+        return pendingCheck == null ? null : pendingCheck.check();
     }
 
-    /** {@link MavenRunListener}: ein Maven-Lauf beginnt. */
-    void runStarted() {
+    /** Fix, nach dem gerade neu gebaut wird ({@code null}: keiner). (EDT) */
+    public @Nullable FixCheck getRunningCheck() {
+        return runningChecks.isEmpty() ? null : runningChecks.values().iterator().next();
+    }
+
+    /** {@link MavenRunListener}: ein Maven-Lauf beginnt; ist es der erwartete Neubau, trägt er ab jetzt die Prüfung. */
+    void runStarted(@NotNull ExecutionEnvironment env) {
+        IdeMaven.RunKey key = IdeMaven.runKey(IdeMaven.mavenConfiguration(env));
         ApplicationManager.getApplication().invokeLater(() -> {
+            if (pendingCheck != null && pendingCheck.run().equals(key)) {
+                runningChecks.put(env, pendingCheck.check());
+                pendingCheck = null;
+            }
             running++;
             listeners.forEach(Listener::runningChanged);
         }, project.getDisposed());
     }
 
-    /** {@link MavenRunListener}: vom Nutzer gestoppt – zählt nicht als Prüfung eines Fixes. */
-    void runAborted() {
+    /** {@link MavenRunListener}: Der Start kam nicht zustande (Vorbereitung gescheitert, vom Nutzer abgelehnt). */
+    void runNotStarted(@NotNull ExecutionEnvironment env) {
+        IdeMaven.RunKey key = IdeMaven.runKey(IdeMaven.mavenConfiguration(env));
         ApplicationManager.getApplication().invokeLater(() -> {
-            pendingCheck = null;
+            if (pendingCheck != null && pendingCheck.run().equals(key)) {
+                pendingCheck = null;
+            }
+        }, project.getDisposed());
+    }
+
+    /** {@link MavenRunListener}: vom Nutzer gestoppt – zählt nicht als Prüfung eines Fixes. */
+    void runAborted(@NotNull ExecutionEnvironment env) {
+        ApplicationManager.getApplication().invokeLater(() -> {
+            takeCheck(env);
             runEnded();
         }, project.getDisposed());
     }
@@ -226,10 +254,12 @@ public final class BuildDoctorService {
     /**
      * {@link FixRunner}: Nach dem Fix startet der Lauf neu; dessen Ergebnis wird als Prüfung des Fixes
      * gezeigt („Behoben“ oder die neue Diagnose). EDT.
+     *
+     * @param run der Lauf, der jetzt startet ({@code null}: nicht erkennbar, dann keine Prüfung)
      */
-    void expectCheck(@NotNull String fix, @Nullable Result before) {
+    void expectCheck(@NotNull String fix, @Nullable Result before, @Nullable IdeMaven.RunKey run) {
         String rule = before == null || before.diagnoses().isEmpty() ? null : before.diagnoses().get(0).getRuleId();
-        pendingCheck = new FixCheck(fix, rule);
+        pendingCheck = run == null ? null : new PendingCheck(new FixCheck(fix, rule), run);
         listeners.forEach(Listener::runningChanged);
     }
 
@@ -273,18 +303,16 @@ public final class BuildDoctorService {
                 SnapshotDiff changes = env == null ? null : changesSinceGreen(cfg);
                 result = new Result(failure, diagnoses, log, env, cfg, changes, compareSetups(cfg), environment.getLocalRepository());
             } catch (ProcessCanceledException e) {
+                abandonAnalysis(env);
                 throw e;
-            } catch (RuntimeException e) {
+            } catch (RuntimeException | Error e) {   // Error: StackOverflowError aus einer Regex, LinkageError nach einem IDE-Update
+                abandonAnalysis(env);
                 // Ohne diese Meldung täte der Knopf „Log aus Zwischenablage analysieren“ scheinbar nichts
                 LOG.warn("Maven Detective: Analyse fehlgeschlagen", e);
                 ApplicationManager.getApplication().invokeLater(() -> {
-                    if (env != null) {
-                        pendingCheck = null;
-                        runEnded();
-                    }
                     NotificationGroupManager.getInstance().getNotificationGroup(TOOL_WINDOW_ID)
                             .createNotification(MavenDetectiveBundle.message("notification.analysis.failed"),
-                                    FixRunner.plainToHtml(String.valueOf(e.getMessage())), NotificationType.ERROR)
+                                    FixRunner.plainToHtml(e.getMessage() == null ? e.toString() : e.getMessage()), NotificationType.ERROR)
                             .notify(project);
                 }, project.getDisposed());
                 return;
@@ -292,6 +320,17 @@ public final class BuildDoctorService {
             long took = duration >= 0 ? duration : RunDurations.totalTime(log);
             ApplicationManager.getApplication().invokeLater(() -> publish(result, notify, command, took), project.getDisposed());
         });
+    }
+
+    /** Analyse ohne Ergebnis beendet: Der Lauf zählt nicht mehr als laufend, sonst stünde „Build läuft“ für immer da. */
+    private void abandonAnalysis(@Nullable ExecutionEnvironment env) {
+        if (env == null) {
+            return;
+        }
+        ApplicationManager.getApplication().invokeLater(() -> {
+            takeCheck(env);
+            runEnded();
+        }, project.getDisposed());
     }
 
     /**
@@ -302,7 +341,7 @@ public final class BuildDoctorService {
         long at = System.currentTimeMillis();
         String name = env == null ? null : env.getRunProfile().getName();
         ApplicationManager.getApplication().invokeLater(
-                () -> finished(new Run(true, at, null, name, takeCheck(), command, duration)), project.getDisposed());
+                () -> finished(new Run(true, at, null, name, takeCheck(env), command, duration)), project.getDisposed());
         Path dir = projectDir();
         SnapshotStore store = DetectiveSettings.getInstance().snapshotStore();
         if (dir == null || store == null) {
@@ -431,8 +470,8 @@ public final class BuildDoctorService {
             l.resultChanged(result);
         }
         if (result.environment() != null) {
-            finished(new Run(false, System.currentTimeMillis(), result, result.environment().getRunProfile().getName(), takeCheck(),
-                    command, duration));
+            finished(new Run(false, System.currentTimeMillis(), result, result.environment().getRunProfile().getName(),
+                    takeCheck(result.environment()), command, duration));
         } else if (!result.diagnoses().isEmpty()) {
             remember(new Run(false, System.currentTimeMillis(), result, null, null, null, duration));
         }
@@ -497,11 +536,9 @@ public final class BuildDoctorService {
         EditorNotifications.getInstance(project).updateAllNotifications();
     }
 
-    /** Wartende Prüfung eines Fixes dem gerade beendeten Lauf zuordnen (EDT). */
-    private @Nullable FixCheck takeCheck() {
-        FixCheck c = pendingCheck;
-        pendingCheck = null;
-        return c;
+    /** Prüfung, die der gerade beendete Lauf trägt ({@code null}: keine, etwa ein Build neben dem Neubau). EDT. */
+    private @Nullable FixCheck takeCheck(@Nullable ExecutionEnvironment env) {
+        return runningChecks.remove(env);
     }
 
     public @Nullable Path projectDir() {

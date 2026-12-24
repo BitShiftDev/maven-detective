@@ -96,7 +96,7 @@ public final class MavenRunListener implements ExecutionListener {
                 + handler.getClass().getSimpleName() + ")");
         Run run = new Run(env, IdeMaven.command(project, IdeMaven.mavenConfiguration(env)));
         runs.put(handler, run);
-        BuildDoctorService.getInstance(project).runStarted();
+        BuildDoctorService.getInstance(project).runStarted(env);
         handler.addProcessListener(new ProcessListener() {
             @Override
             public void onTextAvailable(@NotNull ProcessEvent event, @NotNull Key outputType) {
@@ -125,6 +125,13 @@ public final class MavenRunListener implements ExecutionListener {
         log.append(text);
         if (log.length() > MAX_CHARS) {
             log.replace(HEAD_CHARS, log.length() - MAX_CHARS / 2, cutMarker());
+        }
+    }
+
+    @Override
+    public void processNotStarted(@NotNull String executorId, @NotNull ExecutionEnvironment env) {
+        if (IdeMaven.isMavenRun(env)) {
+            BuildDoctorService.getInstance(project).runNotStarted(env);
         }
     }
 
@@ -165,7 +172,7 @@ public final class MavenRunListener implements ExecutionListener {
         }
         BuildDoctorService service = BuildDoctorService.getInstance(project);
         if (userAborted(run.destroyed, exitCode)) {
-            service.runAborted();
+            service.runAborted(run.env);
             return;
         }
         if (exitCode == 0) {

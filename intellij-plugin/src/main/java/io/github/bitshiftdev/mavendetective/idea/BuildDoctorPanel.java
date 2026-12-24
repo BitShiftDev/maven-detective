@@ -305,9 +305,9 @@ public final class BuildDoctorPanel extends DetectivePanel implements BuildDocto
 
     private void updateRunning() {
         boolean running = service.isRunning();
-        FixCheck pending = service.getPendingCheck();
-        runningBanner.setText(pending != null
-                ? MavenDetectiveBundle.message("doctor.running.check", pending.fix())
+        FixCheck check = service.getRunningCheck();
+        runningBanner.setText(check != null
+                ? MavenDetectiveBundle.message("doctor.running.check", check.fix())
                 : MavenDetectiveBundle.message("doctor.running"));
         runningBanner.setVisible(running);
         // Während neu gebaut wird, gehört „Behoben/gleiche Ursache“ des alten Laufs nicht mehr dazu

@@ -243,13 +243,14 @@ final class FixRunner {
         boolean hasArgs = args != null && !args.isBlank();
         boolean removes = remove != null && !remove.isBlank();
         if (!hasArgs && !removes && result.environment() != null) {
-            BuildDoctorService.getInstance(project).expectCheck(fixLabel, result);
+            BuildDoctorService.getInstance(project).expectCheck(fixLabel, result,
+                    IdeMaven.runKey(IdeMaven.mavenConfiguration(result.environment())));
             ExecutionUtil.restart(result.environment());
             return;
         }
         if (result.configuration() != null) {
-            BuildDoctorService.getInstance(project).expectCheck(fixLabel, result);
-            if (IdeMaven.runWithChangedArgs(project, result.configuration(), hasArgs ? args : "", removes ? remove : "")) {
+            if (IdeMaven.runWithChangedArgs(project, result.configuration(), hasArgs ? args : "", removes ? remove : "",
+                    run -> BuildDoctorService.getInstance(project).expectCheck(fixLabel, result, run))) {
                 return;
             }
         }

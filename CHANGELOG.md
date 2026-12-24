@@ -17,7 +17,9 @@
 - Maven extension with the Maven Daemon (`mvnd`): errors, repository events and settings of an earlier build no longer appear on the card of the next one. Every build now starts from an empty state.
 - Preflight: a dependency without a version is only a warning when a profile with its own `dependencyManagement` could provide the version. Before, the light was red although Maven built the project.
 - Preflight: a dependency with a classifier or type (`commons-lang3` with classifier `tests`) no longer counts as managed because the plain JAR is. Maven manages them separately and stops, so the light is red now.
-- Quick fixes on the command line replace a `pom.xml`, `settings.xml` or `.mvn/jvm.config` only after the new content is completely written, so a crash or a full disk can no longer leave half a file. Permissions and symbolic links stay as they are.
+- Quick fixes that write a file directly replace a `pom.xml`, `settings.xml` or `.mvn/jvm.config` only after the new content is completely written, so a crash or a full disk can no longer leave half a file. Permissions and symbolic links stay as they are.
+- *Build Doctor*: "Fixed" and "Same cause" after a quick fix now belong to the rebuild that the fix started. Another Maven build running at the same time, or one started later because the rebuild never began, no longer gets the result.
+- *Build Doctor*: the "build is running" banner disappears even when the analysis of a log ends with an internal error or is cancelled.
 
 ## [0.1.6] - 2026-12-24
 
