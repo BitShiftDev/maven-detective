@@ -30,6 +30,7 @@ import io.github.bitshiftdev.mavendetective.idea.ui.Badge;
 import io.github.bitshiftdev.mavendetective.idea.ui.DetectiveColors;
 import io.github.bitshiftdev.mavendetective.idea.ui.FixBar;
 import io.github.bitshiftdev.mavendetective.idea.ui.Locations;
+import io.github.bitshiftdev.mavendetective.idea.ui.Mascot;
 import io.github.bitshiftdev.mavendetective.idea.ui.Section;
 import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.NotNull;
@@ -145,7 +146,7 @@ final class DiagnosisCard {
         JPanel card = frame();
         card.add(header(AllIcons.General.Warning, MavenDetectiveBundle.message("card.unknown.title"), null, run));
         accessible(card, MavenDetectiveBundle.message("card.unknown.title"), MavenDetectiveBundle.message("card.unknown.text"));
-        card.add(text(MavenDetectiveBundle.message("card.unknown.text"), JBFont.label()));
+        card.add(withMascot(text(MavenDetectiveBundle.message("card.unknown.text"), JBFont.label()), Mascot.SAD));
         card.add(code(tail(run.result() == null ? null : run.result().rawLog(), TAIL_LINES)));
         if (run.result() != null) {
             card.add(footer(run.result(), false));
@@ -158,7 +159,7 @@ final class DiagnosisCard {
         JPanel card = frame();
         card.add(header(AllIcons.General.InspectionsOK, MavenDetectiveBundle.message("card.green.title"),
                 new Badge(MavenDetectiveBundle.message("card.green.badge"), DetectiveColors.SUCCESS_BACKGROUND), run));
-        card.add(text(MavenDetectiveBundle.message("card.green.text"), JBFont.label()));
+        card.add(withMascot(text(MavenDetectiveBundle.message("card.green.text"), JBFont.label()), Mascot.HAPPY));
         accessible(card, MavenDetectiveBundle.message("card.green.title"), MavenDetectiveBundle.message("card.green.text"));
         return card;
     }
@@ -169,6 +170,19 @@ final class DiagnosisCard {
     private static void accessible(JComponent card, @Nls String name, @Nls String description) {
         card.getAccessibleContext().setAccessibleName(name);
         card.getAccessibleContext().setAccessibleDescription(description);
+    }
+
+    /** Pom rechts neben dem Text; ausgeblendet nur der Text. */
+    private static JComponent withMascot(JComponent text, Mascot pose) {
+        Icon icon = pose.icon();
+        if (icon == null) {
+            return text;
+        }
+        JPanel row = new JPanel(new BorderLayout(JBUI.scale(12), 0));
+        row.setOpaque(false);
+        row.add(text, BorderLayout.CENTER);
+        row.add(new JBLabel(icon), BorderLayout.EAST);
+        return row;
     }
 
     private static JPanel frame() {

@@ -22,6 +22,7 @@ import io.github.bitshiftdev.mavendetective.idea.ui.DetectivePanel;
 import io.github.bitshiftdev.mavendetective.idea.ui.FindingTree;
 import io.github.bitshiftdev.mavendetective.idea.ui.FixBar;
 import io.github.bitshiftdev.mavendetective.idea.ui.HtmlView;
+import io.github.bitshiftdev.mavendetective.idea.ui.Mascot;
 import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -83,7 +84,7 @@ public final class DuplicateClassesPanel extends DetectivePanel {
         tree.addSelectionListener(() -> show(selected()));
         tree.addCheckListener(this::updateApplyChecked);
         // Nicht automatisch prüfen: das öffnet alle JARs aller Module – erst auf Klick
-        intro(tree.component(), MavenDetectiveBundle.message("empty.not.checked"),
+        intro(tree.component(), Mascot.LOOKING, MavenDetectiveBundle.message("empty.not.checked"),
                 MavenDetectiveBundle.message("empty.check.now"), this::reload);
 
         details = new HtmlView(project);
@@ -191,7 +192,7 @@ public final class DuplicateClassesPanel extends DetectivePanel {
     protected void cancelled() {
         super.cancelled();
         if (result == null) {
-            intro(tree.component(), MavenDetectiveBundle.message("empty.not.checked"),
+            intro(tree.component(), Mascot.LOOKING, MavenDetectiveBundle.message("empty.not.checked"),
                     MavenDetectiveBundle.message("empty.check.now"), this::reload);
         }
     }
@@ -279,7 +280,7 @@ public final class DuplicateClassesPanel extends DetectivePanel {
         List<DuplicateClasses.Clash> rows = new ArrayList<>();
         if (result == null) {
             tree.set(Map.of(), l -> null, c -> false);
-            intro(tree.component(), MavenDetectiveBundle.message("empty.no.maven.project"),
+            intro(tree.component(), Mascot.ASLEEP, MavenDetectiveBundle.message("empty.no.maven.project"),
                     MavenDetectiveBundle.message("empty.reload.maven"), () -> IdeMaven.reimport(project));
             show(null);
             return;
@@ -292,9 +293,9 @@ public final class DuplicateClassesPanel extends DetectivePanel {
         int unreadable = DuplicateClassesModel.unreadable(result);
         int n = result.clashes().size();
         if (n == 0) {
-            intro(tree.component(), MavenDetectiveBundle.message("duplicates.empty.none"), null, null);
+            intro(tree.component(), Mascot.HAPPY, MavenDetectiveBundle.message("duplicates.empty.none"), null, null);
         } else {
-            emptyText(tree.component().getEmptyText(), MavenDetectiveBundle.message("empty.all.filtered"), null, null);
+            noMatch(tree.component(), MavenDetectiveBundle.message("empty.all.filtered"));
         }
         setStatus(MavenDetectiveBundle.message("duplicates.status", result.getModules().size(), n)
                 + (hidden > 0 ? " " + MavenDetectiveBundle.message("status.hidden", hidden) : "")
