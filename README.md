@@ -17,7 +17,13 @@
 
 <p align="center">
   <b>500 lines of Maven log in. One sentence of cause, the evidence and a one-click fix out.</b><br>
-  In IntelliJ IDEA, in your terminal and in CI – with the same diagnosis everywhere.
+  Evidence from your own files instead of guesses, and the same diagnosis in IntelliJ IDEA, in your terminal and in CI.
+</p>
+
+<p align="center">
+  <a href="https://bitshiftdev.de/en/#maven"><b>Try it in your browser</b></a> ·
+  <a href="https://plugins.jetbrains.com/plugin/36131"><b>Get the IntelliJ plugin</b></a> ·
+  <a href="https://bitshiftdev.de/en/maven-detective"><b>Website</b></a>
 </p>
 
 <p align="center">
@@ -25,6 +31,7 @@
   <a href="#build-doctor">Build Doctor</a> ·
   <a href="#dependency-x-ray">Dependency X-ray</a> ·
   <a href="#command-line">Command line</a> ·
+  <a href="ROADMAP.md">Roadmap</a> ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
@@ -34,10 +41,15 @@
   <img src="docs/images/diagnosis-card.svg" alt="Diagnosis card in the Maven log: JDK does not fit (certain). Cause: the project requires Java 21, but Maven runs with JDK 17. Fix: switch the runner JDK to Java 21." width="100%">
 </p>
 
+**No installation needed for a first look:** paste a Maven log into the
+[demo on the website](https://bitshiftdev.de/en/#maven) or pick one of its examples. It runs entirely in your browser,
+and your log stays with you. The plugin, the extension and the command line tool go further and check the suspicion
+against your files.
+
 ## Why Maven Detective?
 
 Every Java developer knows the feeling: `BUILD FAILURE`, followed by a wall of stack traces, download noise and
-`-e`/`-X` hints. The real reason is usually one of a dozen classics – a cached failed download, a missing
+`-e`/`-X` hints. The real reason is usually a well-known classic – a cached failed download, a missing
 `<server>` in `settings.xml`, the wrong JDK, a corrupt JAR, a dependency that lost a version fight. Maven Detective
 knows these classics, **proves** which one hit you and fixes it.
 
@@ -61,7 +73,8 @@ knows these classics, **proves** which one hit you and fixes it.
 | **The diagnosis in every `mvn` run** (terminal, CI) | Add the Maven extension – see [Maven extension](#maven-extension). |
 | **The command line tool** | Download `maven-detective-cli-<version>.jar` from the [releases](https://github.com/BitShiftDev/maven-detective/releases) and run `java -jar maven-detective-cli-<version>.jar diagnose build.log` (Java 8+). |
 
-Every release ships `SHA256SUMS`. What changed per version: [CHANGELOG.md](CHANGELOG.md).
+Every release ships `SHA256SUMS`. What changed per version: [CHANGELOG.md](CHANGELOG.md). This page describes `main`;
+whatever is listed there under [Unreleased](CHANGELOG.md#unreleased) comes with the next release.
 
 ## Build Doctor
 
@@ -417,6 +430,9 @@ Requires JDK 21 (core and extension are still compiled to Java 8 bytecode).
 Misdiagnosed a build? That is the most valuable report you can send: open a
 [*Wrong diagnosis* issue](https://github.com/BitShiftDev/maven-detective/issues/new/choose) with an anonymised log
 excerpt around `BUILD FAILURE` and what the real cause was. The plugin's *Wrong diagnosis?* link saves the log for you.
+
+What is planned and what is not: [ROADMAP.md](ROADMAP.md). Ideas are welcome as a
+[feature request](https://github.com/BitShiftDev/maven-detective/issues/new?template=feature_request.yml).
 
 Bug reports, new rules and pull requests are welcome in English or German – see [CONTRIBUTING.md](CONTRIBUTING.md).
 Please report security issues privately as described in [SECURITY.md](SECURITY.md).

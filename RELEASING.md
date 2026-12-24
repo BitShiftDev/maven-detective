@@ -79,7 +79,7 @@ Without a signature `centralBundle` fails; it does not accept `-SNAPSHOT` versio
 
 ## Steps for each release
 
-1. `CHANGELOG.md`: move the entries under `## [Unreleased]` into a new section `## [x.y.z] - YYYY-MM-DD` (in English – the section becomes the change notes and the release text) and update the comparison links at the bottom.
+1. `CHANGELOG.md`: move the entries under `## [Unreleased]` into a new section `## [x.y.z] - YYYY-MM-DD` (in English – the section becomes the change notes and the release text) and update the comparison links at the bottom. Bring *Now* in `ROADMAP.md` up to date as well.
 2. `gradle.properties`: `version=x.y.z` (without `-SNAPSHOT`).
 3. Check locally:
 
