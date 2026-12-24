@@ -93,6 +93,7 @@ public class DetectiveConfigurableTest extends BasePlatformTestCase {
         record Toggle(String key, java.util.function.Function<DetectiveSettings, Boolean> value) {
         }
         List<Toggle> toggles = List.of(
+                new Toggle("settings.mascot", DetectiveSettings::isShowMascot),
                 new Toggle("settings.notify", DetectiveSettings::isNotifyRedBuild),
                 new Toggle("settings.rebuild", DetectiveSettings::isRebuildAfterFix),
                 new Toggle("settings.preview", DetectiveSettings::isPreviewPomFixes),

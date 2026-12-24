@@ -28,6 +28,7 @@ import io.github.bitshiftdev.mavendetective.idea.BuildDoctorService.FixCheck;
 import io.github.bitshiftdev.mavendetective.idea.BuildDoctorService.Run;
 import io.github.bitshiftdev.mavendetective.idea.ui.DetectivePanel;
 import io.github.bitshiftdev.mavendetective.idea.ui.Html;
+import io.github.bitshiftdev.mavendetective.idea.ui.Mascot;
 import io.github.bitshiftdev.mavendetective.idea.ui.Responsive;
 import io.github.bitshiftdev.mavendetective.idea.ui.TrackingPanel;
 import org.jetbrains.annotations.Nls;
@@ -95,6 +96,8 @@ public final class BuildDoctorPanel extends DetectivePanel implements BuildDocto
     private final JBSplitter split = new JBSplitter(false, SPLIT_KEY, SPLIT_WIDE);
     private @Nullable Run shown;
     private int diagnosisIndex;
+    /** Ob die gezeigte Karte mit Pom gebaut ist ({@link #updateMascot}). */
+    private boolean mascotShown = DetectiveSettings.getInstance().isShowMascot();
     /** Welche Ansicht rechts steht (VIEW_*). */
     private String view = VIEW_CARD;
 
@@ -126,11 +129,9 @@ public final class BuildDoctorPanel extends DetectivePanel implements BuildDocto
             }
         });
 
-        empty.getEmptyText().setText(MavenDetectiveBundle.message("doctor.empty"));
-        empty.getEmptyText().appendLine(MavenDetectiveBundle.message("doctor.empty.clipboard"), SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES,
-                e -> ActionManager.getInstance().tryToExecute(registered("MavenDetective.AnalyzeClipboard"), null, this,
+        intro(empty, Mascot.WAVING, MavenDetectiveBundle.message("doctor.empty"), MavenDetectiveBundle.message("doctor.empty.clipboard"),
+                () -> ActionManager.getInstance().tryToExecute(registered("MavenDetective.AnalyzeClipboard"), null, this,
                         ActionPlaces.UNKNOWN, true));
-        empty.getEmptyText().appendLine(MavenDetectiveBundle.message("doctor.empty.reference"));
 
         runningBanner.icon(AnimatedIcon.Default.INSTANCE);
         runningBanner.setVisible(false);
@@ -169,6 +170,7 @@ public final class BuildDoctorPanel extends DetectivePanel implements BuildDocto
                     if (VIEW_PREFLIGHT.equals(view) && !DetectiveSettings.getInstance().isPreflight()) {
                         showCardView();
                     }
+                    updateMascot();
                 });
         reloadHistory(true);
         updateRunning();
@@ -225,10 +227,16 @@ public final class BuildDoctorPanel extends DetectivePanel implements BuildDocto
         shown = run;
         diagnosisIndex = index;
         showCardView();
+        renderRun(run);
+        updateCheckBanner(run);
+    }
+
+    /** Die Karte zum Lauf aufbauen, ohne die Ansicht zu wechseln. */
+    private void renderRun(@NotNull Run run) {
         if (run.green()) {
             showCard(cards.green(run));
         } else {
-            JComponent card = cards.red(run, index, i -> show(run, i));
+            JComponent card = cards.red(run, diagnosisIndex, i -> show(run, i));
             showCard(card);
             // Erste Schritte: beim ersten roten Build zeigen, wo die Ursache steht (einmal je Installation)
             if (!firstStepsShown && card.getClientProperty(DiagnosisCard.CAUSE) instanceof JComponent cause) {
@@ -236,7 +244,27 @@ public final class BuildDoctorPanel extends DetectivePanel implements BuildDocto
                 FirstSteps.redBuild(cause, this);
             }
         }
-        updateCheckBanner(run);
+    }
+
+    /**
+     * Karte neu aufbauen, wenn Pom ein- oder ausgeblendet wurde. Bei jeder anderen Einstellung bleibt sie stehen:
+     * ein Neuaufbau klappt ihre Abschnitte zu und scrollt nach oben.
+     */
+    private void updateMascot() {
+        boolean show = DetectiveSettings.getInstance().isShowMascot();
+        if (show == mascotShown) {
+            return;
+        }
+        mascotShown = show;
+        if (shown != null) {
+            renderRun(shown);
+        }
+    }
+
+    /** Steht im leeren Zustand vor dem ersten Lauf. */
+    @Override
+    protected @Nls @NotNull String about() {
+        return MavenDetectiveBundle.message("doctor.empty.reference");
     }
 
     private void showCard(@Nullable JComponent card) {

@@ -52,6 +52,8 @@ public final class DetectiveSettings implements PersistentStateComponent<Detecti
         public boolean usageViaStarters;
         /** Sprache der Oberfläche ({@link MavenDetectiveBundle.Language}); AUTO = wie die IDE. */
         public String language = MavenDetectiveBundle.Language.AUTO.name();
+        /** Pom, das Maskottchen, in leeren Bereichen und auf der Karte ({@link io.github.bitshiftdev.mavendetective.idea.ui.Mascot}). */
+        public boolean showMascot = true;
     }
 
     private State state = new State();
@@ -157,6 +159,14 @@ public final class DetectiveSettings implements PersistentStateComponent<Detecti
 
     public void setLanguage(@NotNull MavenDetectiveBundle.Language v) {
         state.language = v.name();
+    }
+
+    public boolean isShowMascot() {
+        return state.showMascot;
+    }
+
+    public void setShowMascot(boolean v) {
+        state.showMascot = v;
     }
 
     /**
