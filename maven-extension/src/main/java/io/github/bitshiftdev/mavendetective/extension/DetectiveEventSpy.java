@@ -7,6 +7,7 @@ import io.github.bitshiftdev.mavendetective.core.env.Environment;
 import io.github.bitshiftdev.mavendetective.core.io.EventLog;
 import io.github.bitshiftdev.mavendetective.core.io.Json;
 import io.github.bitshiftdev.mavendetective.core.model.BuildFailure;
+import io.github.bitshiftdev.mavendetective.core.report.MachineReports;
 import io.github.bitshiftdev.mavendetective.core.report.Reports;
 import io.github.bitshiftdev.mavendetective.core.snapshot.SnapshotDiff;
 import io.github.bitshiftdev.mavendetective.core.snapshot.SnapshotStore;
@@ -34,6 +35,8 @@ import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -60,6 +63,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * <li>{@code mavenDetective.snapshots=false} – keine Schnappschüsse für „Was hat sich geändert?“</li>
  * <li>{@code mavenDetective.home=<ordner>} – Ablage statt {@code ~/.maven-detective}</li>
  * <li>{@code mavenDetective.summary=false} – keine Karte in der Zusammenfassung von GitHub Actions</li>
+ * <li>{@code mavenDetective.jsonFile=<pfad>}, {@code mavenDetective.sarifFile=<pfad>} – Diagnose für Programme
+ *     ({@link MachineReports}); entsteht auch bei einem grünen Lauf, dann ohne Ergebnisse</li>
  * </ul>
  *
  * <p>Läuft Maven in GitHub Actions ({@code GITHUB_STEP_SUMMARY} gesetzt), hängt die Extension die Karte
@@ -83,6 +88,8 @@ public class DetectiveEventSpy extends AbstractEventSpy {
     static final String PROP_REPORT = "mavenDetective.report";
     static final String PROP_SNAPSHOTS = "mavenDetective.snapshots";
     static final String PROP_SUMMARY = "mavenDetective.summary";
+    static final String PROP_JSON_FILE = "mavenDetective.jsonFile";
+    static final String PROP_SARIF_FILE = "mavenDetective.sarifFile";
     /** Datei, die GitHub Actions als Zusammenfassung des Jobs anzeigt; die Runner setzen sie für jeden Schritt. */
     static final String ENV_STEP_SUMMARY = "GITHUB_STEP_SUMMARY";
     private static final int MAX_REPOSITORY_EVENTS = 500;
@@ -107,6 +114,9 @@ public class DetectiveEventSpy extends AbstractEventSpy {
         volatile boolean report = true;
         volatile boolean snapshots = true;
         volatile boolean summary = true;
+        /** Zieldateien der Berichte für Programme oder {@code null}. */
+        volatile File jsonFile;
+        volatile File sarifFile;
         volatile MavenExecutionRequest request;
         volatile SnapshotStore store;
         volatile String mavenVersion;
@@ -161,15 +171,14 @@ public class DetectiveEventSpy extends AbstractEventSpy {
             r.report = !"false".equalsIgnoreCase(user.getProperty(PROP_REPORT, system.getProperty(PROP_REPORT, "true")));
             r.snapshots = !"false".equalsIgnoreCase(user.getProperty(PROP_SNAPSHOTS, system.getProperty(PROP_SNAPSHOTS, "true")));
             r.summary = !"false".equalsIgnoreCase(user.getProperty(PROP_SUMMARY, system.getProperty(PROP_SUMMARY, "true")));
+            r.jsonFile = file(user.getProperty(PROP_JSON_FILE, system.getProperty(PROP_JSON_FILE)));
+            r.sarifFile = file(user.getProperty(PROP_SARIF_FILE, system.getProperty(PROP_SARIF_FILE)));
             String home = user.getProperty(SnapshotStore.PROP_HOME, system.getProperty(SnapshotStore.PROP_HOME));
             r.store = home != null && !home.trim().isEmpty()
                     ? new SnapshotStore(Paths.get(home.trim()).resolve("snapshots")) : SnapshotStore.defaultStore();
-            if (eventsFile != null && !eventsFile.trim().isEmpty()) {
-                File f = new File(eventsFile.trim());
-                File parent = f.getAbsoluteFile().getParentFile();
-                if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
-                    log.debug("Maven Detective: kann {} nicht anlegen", parent);
-                }
+            File f = file(eventsFile);
+            if (f != null) {
+                createParent(f);
                 synchronized (writerLock) {
                     writer = new OutputStreamWriter(new FileOutputStream(f, false), StandardCharsets.UTF_8);
                 }
@@ -234,8 +243,9 @@ public class DetectiveEventSpy extends AbstractEventSpy {
         }
         try {
             File summaryFile = summaryFile(r);
-            if ((r.report || summaryFile != null) && result.hasExceptions()) {
-                report(r, changes, summaryFile);
+            boolean machine = r.jsonFile != null || r.sarifFile != null;
+            if (machine || (r.report || summaryFile != null) && result.hasExceptions()) {
+                report(r, result.hasExceptions(), changes, summaryFile);
             }
         } catch (Throwable t) {
             log.debug("Maven Detective: Karte übersprungen", t);
@@ -490,14 +500,23 @@ public class DetectiveEventSpy extends AbstractEventSpy {
         }
     }
 
-    private void report(Run r, SnapshotDiff changes, File summaryFile) {
+    private void report(Run r, boolean failed, SnapshotDiff changes, File summaryFile) {
         List<Map<String, Object>> snapshot;
         synchronized (r.events) {
             snapshot = new ArrayList<Map<String, Object>>(r.events);
         }
         BuildFailure failure = EventLog.fromEvents(snapshot);
-        Environment environment = Environment.forBuild(failure, r.projectDirectory == null ? null : Paths.get(r.projectDirectory));
-        List<Diagnosis> diagnoses = BuildDoctor.withDefaults().diagnose(failure, environment);
+        failure.setReportsFailure(failed);
+        Path project = r.projectDirectory == null ? null : Paths.get(r.projectDirectory);
+        // Auch ein grüner Lauf kann Fehler-Events enthalten (ein Repository von mehreren antwortet nicht)
+        List<Diagnosis> diagnoses = !failed ? Collections.<Diagnosis>emptyList()
+                : BuildDoctor.withDefaults().diagnose(failure, Environment.forBuild(failure, project));
+        if (r.jsonFile != null) {
+            write(r.jsonFile, MachineReports.json(diagnoses, failure, changes));
+        }
+        if (r.sarifFile != null) {
+            write(r.sarifFile, MachineReports.sarif(diagnoses, project));
+        }
         if (diagnoses.isEmpty()) {
             return;
         }
@@ -515,6 +534,27 @@ public class DetectiveEventSpy extends AbstractEventSpy {
         if (summaryFile != null) {
             appendSummary(summaryFile, Reports.markdown(diagnoses, failure, changes));
         }
+    }
+
+    private void write(File file, String text) {
+        try {
+            createParent(file);
+            Files.write(file.toPath(), text.getBytes(StandardCharsets.UTF_8));
+        } catch (Throwable t) {
+            log.debug("Maven Detective: Bericht nicht schreibbar", t);
+        }
+    }
+
+    private void createParent(File file) {
+        File parent = file.getAbsoluteFile().getParentFile();
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+            log.debug("Maven Detective: kann {} nicht anlegen", parent);
+        }
+    }
+
+    /** Datei aus einer Property; {@code null}, wenn sie fehlt oder leer ist. */
+    private static File file(String property) {
+        return property == null || property.trim().isEmpty() ? null : new File(property.trim());
     }
 
     /** Hängt an, statt zu überschreiben: mehrere Maven-Läufe in einem Schritt teilen sich die Datei. */

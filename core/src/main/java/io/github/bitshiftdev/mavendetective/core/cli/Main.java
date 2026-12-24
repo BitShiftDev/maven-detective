@@ -20,7 +20,7 @@ import java.util.Set;
  *
  * <pre>
  * java -jar maven-detective-core.jar diagnose build.log [--project DIR] [--markdown] [--catalog extra.yaml]
- * java -jar maven-detective-core.jar diagnose events.jsonl
+ * java -jar maven-detective-core.jar diagnose events.jsonl [--format text|markdown|json|sarif]
  * mvn verify 2>&amp;1 | java -jar maven-detective-core.jar diagnose -
  * java -jar maven-detective-core.jar evaluate logs/ [--catalog extra.yaml]
  * java -jar maven-detective-core.jar validate-catalog extra.yaml
@@ -100,6 +100,12 @@ public final class Main {
         }
         if (o.target == null && NEEDS_TARGET.contains(command)) {
             err.println(Texts.t("cli.missing.argument", command));
+            usage(err);
+            return 2;
+        }
+        if (o.machineFormat != null && !"diagnose".equals(command)) {
+            // Sonst bekäme ein Skript Text, wo es JSON erwartet
+            err.println(Texts.t("cli.format.only.diagnose", o.machineFormat));
             usage(err);
             return 2;
         }

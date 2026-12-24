@@ -345,6 +345,48 @@ class DetectiveEventSpyTest {
         assertEquals(0, Files.size(summary));
     }
 
+    // --- JSON und SARIF ---------------------------------------------------------------------------
+
+    private Properties machineReports(Path json, Path sarif) {
+        Properties p = new Properties();
+        p.setProperty(DetectiveEventSpy.PROP_REPORT, "false");   // Karte im Log aus, Berichte bleiben
+        p.setProperty(DetectiveEventSpy.PROP_JSON_FILE, json.toString());
+        p.setProperty(DetectiveEventSpy.PROP_SARIF_FILE, sarif.toString());
+        return p;
+    }
+
+    @Test
+    void failedBuildWritesJsonAndSarif() throws Exception {
+        Path json = tmp.resolve("out/detective.json");
+        Path sarif = tmp.resolve("out/detective.sarif");
+        failWithJre(new DetectiveEventSpy(LoggerFactory.getLogger("test"), new HashMap<>()), machineReports(json, sarif));
+        Map<?, ?> root = (Map<?, ?>) Json.parse(Files.readString(json));
+        assertEquals(true, root.get("failed"));
+        assertEquals("jdk-mismatch", ((Map<?, ?>) ((List<?>) root.get("diagnoses")).get(0)).get("ruleId"));
+        assertTrue(Files.readString(sarif).contains("\"ruleId\":\"jdk-mismatch\""), Files.readString(sarif));
+    }
+
+    /** Sonst bliebe der Bericht des letzten gescheiterten Laufs liegen, und GitHub schlösse die Meldung nie. */
+    @Test
+    void greenBuildReplacesOldReportsByEmptyOnes() throws Exception {
+        Path json = Files.writeString(tmp.resolve("detective.json"), "alt");
+        Path sarif = Files.writeString(tmp.resolve("detective.sarif"), "alt");
+        Properties p = machineReports(json, sarif);
+        p.setProperty(DetectiveEventSpy.PROP_SNAPSHOTS, "false");
+        DetectiveEventSpy spy = new DetectiveEventSpy(LoggerFactory.getLogger("test"), new HashMap<>());
+        spy.init(context(p));
+        spy.onEvent(request());
+        spy.onEvent(new DefaultMavenExecutionResult());
+        spy.close();
+        assertEquals(false, ((Map<?, ?>) Json.parse(Files.readString(json))).get("failed"));
+        assertTrue(Files.readString(sarif).contains("\"results\":[]"), Files.readString(sarif));
+    }
+
+    @Test
+    void unwritableReportsDoNotBreakTheBuild() {
+        assertDoesNotThrow(() -> failWithJre(new DetectiveEventSpy(LoggerFactory.getLogger("test"), new HashMap<>()), machineReports(tmp, tmp)));
+    }
+
     @Test
     void unwritableStepSummaryDoesNotBreakTheBuild() throws Exception {
         Path dir = tmp.resolve("summary-ist-ein-ordner");
