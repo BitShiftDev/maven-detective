@@ -522,6 +522,61 @@ class DetectiveEventSpyRobustnessTest {
         assertTrue(log.card().contains("1.7.1") && log.card().contains("1.7.2"), log.card());
     }
 
+    /** Prüfbericht, Fehler 3: mvnd behält die Instanz und ruft nur init() neu auf. */
+    @Test
+    void secondRunOfTheSameInstanceForgetsTheFirst() throws Exception {
+        CapturedLog log = new CapturedLog();
+        DetectiveEventSpy spy = new DetectiveEventSpy(log.logger());
+        spy.init(context(full(), new Properties()));
+        run(spy, app("1.7.1"), new MojoExecutionException(RESOLUTION_FAILURE));
+        spy.close();
+        assertTrue(log.card().contains("org.lib:lib"), log.card());
+        log.errors.clear();
+
+        Properties second = full();
+        second.setProperty(DetectiveEventSpy.PROP_EVENTS_FILE, tmp.resolve("second.jsonl").toString());
+        spy.init(context(second, new Properties()));
+        run(spy, app("1.7.1"), new MojoExecutionException("There are test failures."));
+        spy.close();
+        assertTrue(log.card().contains("Maven Detective"), log.card());
+        assertFalse(log.card().contains("org.lib:lib"), "Fehler des ersten Laufs: " + log.card());
+        assertEquals(List.of(EventLog.TYPE_SESSION, EventLog.TYPE_BUILD_ERROR), types(lines(tmp.resolve("second.jsonl"))));
+    }
+
+    /** Einstellungen eines Laufs gelten nicht für den nächsten; ohne close() landet nichts mehr in der alten Datei. */
+    @Test
+    void settingsOfTheFirstRunDoNotLeakIntoTheSecond() throws Exception {
+        CapturedLog log = new CapturedLog();
+        DetectiveEventSpy spy = new DetectiveEventSpy(log.logger());
+        Properties first = full();
+        first.setProperty(DetectiveEventSpy.PROP_REPORT, "false");
+        spy.init(context(first, new Properties()));
+        run(spy, app("1.7.1"));
+        long size = Files.size(events());
+
+        spy.init(context(props(SnapshotStore.PROP_HOME, home().toString()), new Properties()));
+        run(spy, app("1.7.1"), new MojoExecutionException(RESOLUTION_FAILURE));
+        spy.close();
+        assertTrue(log.card().contains("org.lib:lib"), log.card());
+        assertEquals(size, Files.size(events()));
+    }
+
+    /** Prüfbericht, Fehler 1: Zugangsdaten aus Repository-URLs weder in der Karte noch in der Event-Datei. */
+    @Test
+    void repositoryCredentialsReachNeitherCardNorEventsFile() throws Exception {
+        CapturedLog log = new CapturedLog();
+        DetectiveEventSpy spy = new DetectiveEventSpy(log.logger());
+        spy.init(context(full(), new Properties()));
+        run(spy, app("1.7.1"), new MojoExecutionException("Could not transfer artifact org.lib:lib:jar:1.0 from/to nexus "
+                + "(https://bob:s3cretTok@nexus.corp/repo): status code: 401, reason phrase: Unauthorized (401)"));
+        spy.close();
+        String written = Files.readString(events(), StandardCharsets.UTF_8);
+        assertTrue(written.contains("https://***@nexus.corp/repo"), written);
+        assertFalse(written.contains("s3cretTok"), written);
+        assertTrue(log.card().contains("nexus.corp"), log.card());
+        assertFalse(log.card().contains("s3cretTok"), log.card());
+    }
+
     @Test
     void homeThatIsAFileDoesNotCostTheCard() throws Exception {
         Files.write(home(), "kein Ordner".getBytes(StandardCharsets.UTF_8));

@@ -12,6 +12,10 @@
 - Credentials no longer show up in the output. User names and tokens in repository URLs (`https://user:token@host`) and the values of properties such as `-Dgpg.passphrase` or `-Dnexus.token` are masked on the diagnosis card, in the Markdown report, in the GitHub Actions job summary, in the preflight, in the events file, in the history of the IDE and in logs saved as test cases.
 - *Since the last green build* compares secret `-D` properties without storing them: snapshots keep only a short hash, and the card shows `***#…`. Values that older versions stored in plain text under `~/.maven-detective/snapshots` are replaced as soon as the snapshot is read.
 
+### Fixed
+
+- Maven extension with the Maven Daemon (`mvnd`): errors, repository events and settings of an earlier build no longer appear on the card of the next one. Every build now starts from an empty state.
+
 ## [0.1.6] - 2026-12-24
 
 ### Added
