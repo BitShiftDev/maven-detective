@@ -7,7 +7,6 @@ import io.github.bitshiftdev.mavendetective.core.check.Check;
 import io.github.bitshiftdev.mavendetective.core.check.CheckContext;
 import io.github.bitshiftdev.mavendetective.core.check.CheckResult;
 import io.github.bitshiftdev.mavendetective.core.check.Checks;
-import io.github.bitshiftdev.mavendetective.core.check.ProjectPoms;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.Confidence;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.Diagnosis;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.Evidence;
@@ -15,6 +14,7 @@ import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
 import io.github.bitshiftdev.mavendetective.core.env.Environment;
 import io.github.bitshiftdev.mavendetective.core.io.LogOutline;
 import io.github.bitshiftdev.mavendetective.core.model.BuildFailure;
+import io.github.bitshiftdev.mavendetective.core.pom.ProjectPoms;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -111,6 +111,9 @@ public final class BuildDoctor {
         }
         if (out.isEmpty()) {
             out.add(unknown(lines));
+        }
+        if (poms.isTruncated()) {
+            out.set(0, out.get(0).withEvidence(Evidence.hint(Texts.t("pom.truncated", poms.all().size()))));
         }
         return out;
     }

@@ -1,5 +1,7 @@
 package io.github.bitshiftdev.mavendetective.core.deps;
 
+import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;

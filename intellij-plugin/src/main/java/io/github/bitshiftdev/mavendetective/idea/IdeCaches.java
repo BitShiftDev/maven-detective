@@ -5,7 +5,7 @@ import com.intellij.openapi.project.Project;
 import com.intellij.openapi.project.ProjectCloseListener;
 import com.intellij.openapi.util.LowMemoryWatcher;
 import io.github.bitshiftdev.mavendetective.core.deps.JarIndex;
-import io.github.bitshiftdev.mavendetective.core.deps.PomCache;
+import io.github.bitshiftdev.mavendetective.core.pom.PomCache;
 import org.jetbrains.annotations.NotNull;
 
 /**

@@ -1,32 +1,30 @@
 package io.github.bitshiftdev.mavendetective.core.preflight;
 
-import io.github.bitshiftdev.mavendetective.core.check.ProjectPoms;
-import io.github.bitshiftdev.mavendetective.core.deps.EffectiveModel;
-import io.github.bitshiftdev.mavendetective.core.deps.PomFile;
-import io.github.bitshiftdev.mavendetective.core.deps.PomLocator;
+import io.github.bitshiftdev.mavendetective.core.env.BuildProfiles;
 import io.github.bitshiftdev.mavendetective.core.env.BuildSetup;
+import io.github.bitshiftdev.mavendetective.core.env.Host;
 import io.github.bitshiftdev.mavendetective.core.env.MavenBehavior;
 import io.github.bitshiftdev.mavendetective.core.env.MavenSettings;
+import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel;
+import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
+import io.github.bitshiftdev.mavendetective.core.pom.PomLocator;
+import io.github.bitshiftdev.mavendetective.core.pom.ProfileContext;
+import io.github.bitshiftdev.mavendetective.core.pom.ProjectPoms;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Was alle Prüfungen eines Preflights brauchen, einmal gelesen. */
 final class PreflightContext {
 
-    private static final int MAX_MODULES = 500;
     private static final Pattern LOCAL_REPO_ARG = Pattern.compile("-Dmaven\\.repo\\.local=(\\S+)");
 
     final Path project;
@@ -34,6 +32,7 @@ final class PreflightContext {
     final Preflight.Options options;
 
     private ProjectPoms projectPoms;
+    private ProfileContext profiles;
     private PomLocator locator;
     private List<PomFile> poms;
     private List<ProjectPoms.Pom> modulePoms;
@@ -207,44 +206,24 @@ final class PreflightContext {
 
     PomLocator locator() {
         if (locator == null) {
-            locator = new PomLocator(project, localRepository(), null, options.cancellation);
+            locator = new PomLocator(projectPoms(), localRepository(), profiles());
         }
         return locator;
     }
 
-    /**
-     * POMs des Reactors: die Wurzel und rekursiv ihre {@code <modules>} (ohne Profile), Wurzel zuerst. Andere
-     * {@code pom.xml} unterhalb des Projekts (Beispiele, Testdaten) zählen nicht. Unlesbare POMs stehen drin, damit der
-     * Preflight sie meldet, ihre Module aber nicht.
-     */
+    /** Welche Profile der Build anschaltet. */
+    ProfileContext profiles() {
+        if (profiles == null) {
+            Host host = new Host(options.userHome, options.env, options.paths, options.windows);
+            profiles = BuildProfiles.of(setup, settings(), host);
+        }
+        return profiles;
+    }
+
+    /** POMs des Reactors, wie Maven ihn mit den aktiven Profilen baut, siehe {@link ProjectPoms#reactor}. */
     List<ProjectPoms.Pom> modulePoms() {
         if (modulePoms == null) {
-            modulePoms = new ArrayList<ProjectPoms.Pom>();
-            if (hasRootPom()) {
-                Set<Path> seen = new HashSet<Path>();
-                Deque<Path> queue = new ArrayDeque<Path>();
-                queue.add(rootPom().toAbsolutePath().normalize());
-                while (!queue.isEmpty() && modulePoms.size() < MAX_MODULES) {
-                    options.cancellation.check();
-                    Path file = queue.poll();
-                    if (!seen.add(file)) {
-                        continue;
-                    }
-                    ProjectPoms.Pom pom = projectPoms().read(file);
-                    if (pom == null) {
-                        continue;
-                    }
-                    modulePoms.add(pom);
-                    PomFile f = pom.parseable ? locator().load(file) : null;
-                    if (f == null) {
-                        continue;
-                    }
-                    for (String module : f.getModules()) {
-                        Path target = file.getParent().resolve(module.trim()).normalize();
-                        queue.add(Files.isDirectory(target) ? target.resolve("pom.xml") : target);
-                    }
-                }
-            }
+            modulePoms = projectPoms().reactor(profiles());
         }
         return modulePoms;
     }
@@ -254,7 +233,7 @@ final class PreflightContext {
         String key = pom.file + (withoutProfiles ? "|p" : "|");
         List<String> lines = code.get(key);
         if (lines == null) {
-            lines = ProjectPoms.codeLines(pom.lines, withoutProfiles);
+            lines = ProjectPoms.codeLines(pom.lines(), withoutProfiles);
             code.put(key, lines);
         }
         return lines;
@@ -279,9 +258,8 @@ final class PreflightContext {
         if (poms == null) {
             poms = new ArrayList<PomFile>();
             for (ProjectPoms.Pom p : modulePoms()) {
-                PomFile f = p.parseable ? locator().load(p.file) : null;
-                if (f != null) {
-                    poms.add(f);
+                if (p.isParseable()) {
+                    poms.add(p.model());
                 }
             }
         }

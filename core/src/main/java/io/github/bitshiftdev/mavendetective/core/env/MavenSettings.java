@@ -144,17 +144,20 @@ public final class MavenSettings {
     private final List<Mirror> mirrors;
     private final List<String> pluginGroups;
     private final List<Proxy> proxies;
+    private final List<String> activeProfiles;
     private final Boolean offline;
     private final String localRepository;
 
     private MavenSettings(Path file, List<String> lines, List<String> serverIds, List<Mirror> mirrors,
-                          List<String> pluginGroups, List<Proxy> proxies, Boolean offline, String localRepository) {
+                          List<String> pluginGroups, List<Proxy> proxies, List<String> activeProfiles, Boolean offline,
+                          String localRepository) {
         this.file = file;
         this.lines = lines;
         this.serverIds = serverIds;
         this.mirrors = mirrors;
         this.pluginGroups = pluginGroups;
         this.proxies = proxies;
+        this.activeProfiles = activeProfiles;
         this.offline = offline;
         this.localRepository = localRepository;
     }
@@ -219,10 +222,17 @@ public final class MavenSettings {
                     protocol == null ? "http" : protocol, unresolved(host) ? null : host, portNumber,
                     in.text(child(p, "nonProxyHosts"))));
         }
+        List<String> activeProfiles = new ArrayList<String>();
+        for (Element p : children(child(root, "activeProfiles"), "activeProfile")) {
+            String id = in.text(p);
+            if (id != null && !id.trim().isEmpty()) {
+                activeProfiles.add(id.trim());
+            }
+        }
         String offlineText = in.text(child(root, "offline"));
         Boolean offline = offlineText == null || unresolved(offlineText) ? null : Boolean.valueOf(offlineText.trim());
         String localRepository = in.text(child(root, "localRepository"));
-        return new MavenSettings(file, lines, servers, mirrors, groups, proxies, offline,
+        return new MavenSettings(file, lines, servers, mirrors, groups, proxies, activeProfiles, offline,
                 unresolved(localRepository) ? null : localRepository);
     }
 
@@ -299,6 +309,9 @@ public final class MavenSettings {
         }
         return null;
     }
+
+    /** {@code <activeProfiles>}: wirken wie {@code -P} auch auf Profile der POMs. */
+    public List<String> getActiveProfiles() { return Collections.unmodifiableList(activeProfiles); }
 
     public Boolean getOffline() { return offline; }
 

@@ -1,14 +1,13 @@
-package io.github.bitshiftdev.mavendetective.core.deps;
+package io.github.bitshiftdev.mavendetective.core.pom;
 
-import io.github.bitshiftdev.mavendetective.core.Cancellation;
 import io.github.bitshiftdev.mavendetective.core.Texts;
-import io.github.bitshiftdev.mavendetective.core.check.ProjectPoms;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -21,11 +20,13 @@ import java.util.Set;
 public final class PomLocator {
 
     private final ProjectPoms reactor;
-    private final Cancellation cancellation;
     private final Path localRepository;
-    private final PomCache shared;
-    private final Map<Path, PomFile> cache = new HashMap<Path, PomFile>();
+    private final ProfileContext profiles;
+    private final ProfileContext externalProfiles;
+    /** Modelle der Projekt-POMs und eigenständiger POMs aus dem Repository, je Datei. */
     private final Map<Path, EffectiveModel> models = new HashMap<Path, EffectiveModel>();
+    /** Modelle importierter BOMs: ohne die mit {@code -P} gewählten Profile, siehe {@link #importedModel}. */
+    private final Map<Path, EffectiveModel> importedModels = new HashMap<Path, EffectiveModel>();
     private final Set<String> missing = new LinkedHashSet<String>();
     /** Reactor-POMs nach {@code groupId:artifactId}; lazy, siehe {@link #reactor(String, String)}. */
     private Map<String, List<ReactorPom>> reactorIndex;
@@ -35,43 +36,39 @@ public final class PomLocator {
     private Set<Path> touched;
 
     /**
+     * Ohne Wissen über den Lauf: Von den Profilen gelten nur die mit {@code activeByDefault}.
+     *
      * @param projectRoot     Wurzel des Reactors (darf {@code null} sein)
      * @param localRepository lokales Repository, meist {@code ~/.m2/repository}
      */
     public PomLocator(Path projectRoot, Path localRepository) {
-        this(projectRoot, localRepository, null);
-    }
-
-    /** Wie oben, liest POMs aber über einen langlebigen {@link PomCache} (IDE). */
-    public PomLocator(Path projectRoot, Path localRepository, PomCache shared) {
-        this(projectRoot, localRepository, shared, Cancellation.NONE);
+        this(new ProjectPoms(projectRoot), localRepository, ProfileContext.UNKNOWN);
     }
 
     /**
-     * Wie oben; {@code cancellation} wird vor jedem Dateizugriff geprüft, damit eine IDE-Inspection
-     * abbrechen kann (die Exception des Aufrufers geht unverändert durch).
+     * Teilt sich die gelesenen POMs mit {@code reactor}; dessen {@code Cancellation} wird vor jedem Dateizugriff geprüft,
+     * damit eine IDE-Inspection abbrechen kann (die Exception des Aufrufers geht unverändert durch).
+     *
+     * @param profiles entscheidet, welche Profile in die Modelle eingehen
      */
-    public PomLocator(Path projectRoot, Path localRepository, PomCache shared, Cancellation cancellation) {
-        this.cancellation = cancellation == null ? Cancellation.NONE : cancellation;
-        this.reactor = new ProjectPoms(projectRoot, this.cancellation, shared);
+    public PomLocator(ProjectPoms reactor, Path localRepository, ProfileContext profiles) {
+        if (reactor == null || profiles == null) {
+            throw new IllegalArgumentException("reactor und profiles dürfen nicht null sein");
+        }
+        this.reactor = reactor;
         this.localRepository = localRepository;
-        this.shared = shared;
+        this.profiles = profiles;
+        this.externalProfiles = profiles.forExternalPom();
         this.overrides = Collections.emptyMap();
     }
 
+    /** Die gelesenen POMs bleiben, effektive Modelle nicht: Sie können von einer geänderten Datei abhängen. */
     private PomLocator(PomLocator base, Map<Path, PomFile> overrides) {
-        this.cancellation = base.cancellation;
         this.reactor = base.reactor;
         this.localRepository = base.localRepository;
-        this.shared = base.shared;
+        this.profiles = base.profiles;
+        this.externalProfiles = base.externalProfiles;
         this.overrides = overrides;
-        // gelesene, unveränderte POMs weiterverwenden (BOMs mit Tausenden Einträgen nicht neu parsen);
-        // effektive Modelle nicht – sie können von einer geänderten Datei abhängen
-        for (Map.Entry<Path, PomFile> e : base.cache.entrySet()) {
-            if (!overrides.containsKey(e.getKey())) {
-                cache.put(e.getKey(), e.getValue());
-            }
-        }
     }
 
     /**
@@ -91,7 +88,22 @@ public final class PomLocator {
                 throw new IllegalArgumentException(Texts.t("pom.invalid.after.change", key, ex.getMessage()), ex);
             }
         }
-        return new PomLocator(this, Collections.unmodifiableMap(parsed));
+        PomLocator changed = new PomLocator(this, parsed);
+        for (Path key : new ArrayList<Path>(parsed.keySet())) {
+            changed.completeParent(key, new HashSet<Path>());
+        }
+        return changed;
+    }
+
+    /** Ergänzt einer geänderten POM die Koordinaten, die ihr {@code <parent>} weglässt (Modell 4.1.0). */
+    private void completeParent(Path key, Set<Path> seen) {
+        PomFile pom = overrides.get(key);
+        if (pom == null || !pom.needsParentCoordinates() || !seen.add(key)) {
+            return;
+        }
+        Path parent = ProjectPoms.parentFile(pom);
+        completeParent(parent, seen);
+        overrides.put(key, pom.withParent(load(parent)));
     }
 
     public Path getLocalRepository() { return localRepository; }
@@ -113,17 +125,14 @@ public final class PomLocator {
             touched.add(p.getFile());
         }
         for (EffectiveModel.ImportStep step : m.getImports()) {
-            if (step.bom != null) {
+            if (step.model != null) {
                 touched.add(step.bom.getFile());
-                EffectiveModel bom = models.get(step.bom.getFile());
-                if (bom != null) {
-                    touch(bom, seen);
-                }
+                touch(step.model, seen);
             }
         }
     }
 
-    /** Alle lesbaren POMs des Reactors (über den Cache). */
+    /** Alle lesbaren POMs des Projekts, siehe {@link ProjectPoms#all()}. */
     public List<PomFile> reactorPoms() {
         List<PomFile> out = new ArrayList<PomFile>();
         for (ProjectPoms.Pom p : reactor.all()) {
@@ -140,51 +149,66 @@ public final class PomLocator {
         return Collections.unmodifiableList(new ArrayList<String>(missing));
     }
 
+    /** Wurden nicht alle Module des Projekts gelesen, siehe {@link ProjectPoms#isTruncated()}? */
+    public boolean isTruncated() { return reactor.isTruncated(); }
+
     /** Liest eine POM-Datei (gecacht); {@code null}, wenn sie fehlt oder kaputt ist. */
     public PomFile load(Path file) {
         Path key = file.toAbsolutePath().normalize();
         // bekannte Datei ohne Dateisystem-Aufruf: load() läuft je Modell und je Parent-Suche, bei Hunderten Modulen oft
-        if (!cache.containsKey(key) && Files.isDirectory(key)) {
+        if (!overrides.containsKey(key) && !reactor.isRead(key) && Files.isDirectory(key)) {
             key = key.resolve("pom.xml");
         }
         if (touched != null) {
             touched.add(key);
         }
-        if (cache.containsKey(key)) {
-            return cache.get(key);
-        }
         if (overrides.containsKey(key)) {
-            cache.put(key, overrides.get(key));
             return overrides.get(key);
         }
-        // vor dem try/catch(Exception) unten, sonst würde ein Abbruch geschluckt
-        cancellation.check();
-        PomFile pom = null;
-        if (shared != null) {
-            pom = shared.load(key);
-        } else if (Files.isRegularFile(key)) {
-            try {
-                pom = PomFile.read(key);
-            } catch (Exception e) {
-                pom = null;
-            }
-        }
-        cache.put(key, pom);
-        return pom;
+        ProjectPoms.Pom pom = reactor.read(key);
+        return pom == null ? null : pom.model();
     }
 
-    /** Effektives Modell (Vererbung + BOM-Importe) einer POM, gecacht pro Datei. */
+    /**
+     * Effektives Modell (Vererbung, aktive Profile, BOM-Importe) einer POM, gecacht pro Datei. Für POMs aus dem lokalen
+     * Repository gelten die mit {@code -P} gewählten Profile nicht.
+     */
     public EffectiveModel model(PomFile pom) {
-        EffectiveModel m = models.get(pom.getFile());
+        boolean external = localRepository != null && pom.getFile().startsWith(localRepository.toAbsolutePath().normalize());
+        return external ? importedModel(pom) : model(pom, models, profiles);
+    }
+
+    /** Modell eines importierten BOMs: Maven baut es für sich, ohne {@code -P} – auch wenn es ein Modul des Projekts ist. */
+    EffectiveModel importedModel(PomFile pom) {
+        return model(pom, importedModels, externalProfiles);
+    }
+
+    private EffectiveModel model(PomFile pom, Map<Path, EffectiveModel> built, ProfileContext context) {
+        EffectiveModel m = built.get(pom.getFile());
         if (m == null) {
-            m = new EffectiveModel(pom, this);
-            models.put(pom.getFile(), m);
+            m = new EffectiveModel(pom, this, context);
+            built.put(pom.getFile(), m);
             m.build();
         }
         if (touched != null) {
-            touch(m, new java.util.HashSet<EffectiveModel>());
+            touch(m, new HashSet<EffectiveModel>());
         }
         return m;
+    }
+
+    /** Ergänzt {@code pom}, was der Reactor über weggelassene Koordinaten weiß (Modell 4.1.0). */
+    PomFile withInferredDependencies(PomFile pom) {
+        return pom.withInferredDependencies(new PomFile.Reactor() {
+            @Override
+            public PomFile module(String groupId, String artifactId) {
+                if (groupId == null) {
+                    ProjectPoms.Pom found = reactor.find(null, artifactId);
+                    return found == null ? null : found.model();
+                }
+                List<ReactorPom> found = reactor(groupId, artifactId);
+                return found.isEmpty() ? null : found.get(0).model;
+            }
+        });
     }
 
     /** Parent-POM; {@code null}, wenn es keinen gibt oder er lokal nicht zu finden ist. */
@@ -216,7 +240,7 @@ public final class PomLocator {
         for (ReactorPom r : reactor(groupId, artifactId)) {
             String v = reactorVersion(r);
             if (open || version.equals(v) || v == null || v.contains("${")) {
-                PomFile f = load(r.pom.file);
+                PomFile f = load(r.model.getFile());
                 if (f != null) {
                     return f;
                 }
@@ -238,13 +262,13 @@ public final class PomLocator {
 
     /** Eine POM des Reactors mit (einmal) interpolierter Version. */
     private static final class ReactorPom {
-        final ProjectPoms.Pom pom;
+        final PomFile model;
         String version;
         boolean resolved;
         boolean resolving;
 
-        ReactorPom(ProjectPoms.Pom pom) {
-            this.pom = pom;
+        ReactorPom(PomFile model) {
+            this.model = model;
         }
     }
 
@@ -252,16 +276,16 @@ public final class PomLocator {
         if (reactorIndex == null) {
             Map<String, List<ReactorPom>> index = new HashMap<String, List<ReactorPom>>();
             for (ProjectPoms.Pom p : reactor.all()) {
-                if (p.artifactId == null || p.effectiveGroupId() == null) {
+                if (!p.isParseable() || p.model().getArtifactId() == null || p.model().getGroupId() == null) {
                     continue;
                 }
-                String key = p.effectiveGroupId() + ":" + p.artifactId;
+                String key = p.model().getGroupId() + ":" + p.model().getArtifactId();
                 List<ReactorPom> list = index.get(key);
                 if (list == null) {
                     list = new ArrayList<ReactorPom>(1);
                     index.put(key, list);
                 }
-                list.add(new ReactorPom(p));
+                list.add(new ReactorPom(p.model()));
             }
             reactorIndex = index;
         }
@@ -275,13 +299,13 @@ public final class PomLocator {
      */
     private String reactorVersion(ReactorPom r) {
         if (r.resolved || r.resolving) {
-            return r.resolved ? r.version : r.pom.effectiveVersion();
+            return r.resolved ? r.version : r.model.getVersion();
         }
-        String v = r.pom.effectiveVersion();
+        String v = r.model.getVersion();
         if (v != null && v.contains("${")) {
             r.resolving = true;
             try {
-                PomFile f = load(r.pom.file);
+                PomFile f = load(r.model.getFile());
                 if (f != null) {
                     String interpolated = model(f).interpolate(v).value;
                     if (interpolated != null) {

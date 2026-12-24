@@ -2,10 +2,12 @@ package io.github.bitshiftdev.mavendetective.core.deps;
 
 import io.github.bitshiftdev.mavendetective.core.Cancellation;
 import io.github.bitshiftdev.mavendetective.core.Texts;
-import io.github.bitshiftdev.mavendetective.core.deps.EffectiveModel.Declared;
-import io.github.bitshiftdev.mavendetective.core.deps.EffectiveModel.Interpolated;
-import io.github.bitshiftdev.mavendetective.core.deps.EffectiveModel.Managed;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
+import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel;
+import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel.Declared;
+import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel.Managed;
+import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
+import io.github.bitshiftdev.mavendetective.core.pom.PomLocator;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -276,7 +278,7 @@ public final class ExclusionAudit {
         if (exclusions.isEmpty()) {
             return;
         }
-        String version = dependencyVersion(consumer, d);
+        String version = consumer.versionOf(d);
         if (version == null) {
             for (PomFile.Exclusion e : exclusions) {
                 Finding f = new Finding(pom, d, managed, e, null);
@@ -322,24 +324,6 @@ public final class ExclusionAudit {
             }
             out.add(f);
         }
-    }
-
-    /** Version der Dependency: direkt angegeben, sonst aus dem dependencyManagement des Moduls. */
-    static String dependencyVersion(EffectiveModel consumer, PomFile.Dep d) {
-        if (d.getVersion() != null) {
-            Interpolated v = consumer.interpolate(d.getVersion());
-            return v.isResolved() && isFixed(v.value) ? v.value : null;
-        }
-        Managed m = consumer.managed(d);
-        if (m == null) {
-            return null;
-        }
-        Interpolated v = m.version();
-        return v.isResolved() && isFixed(v.value) ? v.value : null;
-    }
-
-    private static boolean isFixed(String v) {
-        return v != null && !v.isEmpty() && !v.startsWith("[") && !v.startsWith("(");
     }
 
     /** Welche der anderen Exclusions trifft einen Knoten auf dem Pfad? */
@@ -402,15 +386,17 @@ public final class ExclusionAudit {
                 if (last.hasParent() && locator.parentOf(last) == null) {
                     c.missing.add(last.parentGav() + " (" + Texts.t("excl.missing.parent", n.groupId + ":" + n.artifactId) + ")");
                 }
-                // Relocation und Profile bildet der Nachbau nicht ab: was dort käme, fehlt sonst
+                // Relocation und Profile mit offener Bedingung bildet der Nachbau nicht ab: was dort käme, fehlt sonst
                 // stillschweigend – dann lieber „nicht prüfbar“ als „veraltet“.
                 if (pom.isRelocated()) {
                     c.limits.add(Texts.t("excl.missing.relocation", n.groupId + ":" + n.artifactId + ":" + n.version,
                             pom.relocationTarget()));
                 }
                 for (PomFile p : chain) {
-                    for (String profile : p.getProfilesWithDependencies()) {
-                        c.limits.add(Texts.t("excl.missing.profile", profile, p.gav()));
+                    for (PomFile.Profile profile : p.getUndecidedProfiles()) {
+                        if (profile.bringsDependencies()) {
+                            c.limits.add(Texts.t("excl.missing.profile", profile.getId(), p.gav()));
+                        }
                     }
                 }
                 for (Declared d : model.getDependencies().values()) {
@@ -480,22 +466,8 @@ public final class ExclusionAudit {
         /** Management des prüfenden Moduls gewinnt, sonst die Angabe in der POM der Dependency. */
         private static String version(EffectiveModel consumer, EffectiveModel owner, PomFile.Dep d) {
             Managed cm = consumer.managed(d);
-            if (cm != null) {
-                Interpolated v = cm.version();
-                if (v.isResolved() && isFixed(v.value)) {
-                    return v.value;
-                }
-            }
-            if (d.getVersion() != null) {
-                Interpolated v = owner.interpolate(d.getVersion());
-                return v.isResolved() && isFixed(v.value) ? v.value : null;
-            }
-            Managed m = owner.managed(d);
-            if (m == null) {
-                return null;
-            }
-            Interpolated v = m.version();
-            return v.isResolved() && isFixed(v.value) ? v.value : null;
+            String managed = cm == null ? null : cm.version().fixedVersion();
+            return managed != null ? managed : owner.versionOf(d);
         }
     }
 

@@ -3,9 +3,12 @@ package io.github.bitshiftdev.mavendetective.core.deps;
 import io.github.bitshiftdev.mavendetective.core.Cancellation;
 import io.github.bitshiftdev.mavendetective.core.Texts;
 import io.github.bitshiftdev.mavendetective.core.deps.ClassUsages.Use;
-import io.github.bitshiftdev.mavendetective.core.deps.EffectiveModel.Declared;
 import io.github.bitshiftdev.mavendetective.core.deps.ModuleClasspath.Entry;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
+import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel;
+import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel.Declared;
+import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
+import io.github.bitshiftdev.mavendetective.core.pom.PomLocator;
 
 import java.io.IOException;
 import java.nio.file.FileVisitResult;
@@ -256,6 +259,11 @@ public final class DependencyUsage {
             String file = declared.declaredIn.getFile().toString();
             if (isInherited()) {
                 out.add(FixAction.of(FixAction.OPEN_FILE, Texts.t("usage.fix.inherited", entry.ga(), declared.declaredIn.getArtifactId()),
+                        "file", file, "line", String.valueOf(declared.dep.getLine())));
+                return out;
+            }
+            if (declared.dep.getProfile() != null) {
+                out.add(FixAction.of(FixAction.OPEN_FILE, Texts.t("fix.open.in.profile", entry.ga(), declared.dep.getProfile()),
                         "file", file, "line", String.valueOf(declared.dep.getLine())));
                 return out;
             }

@@ -2,6 +2,7 @@ package io.github.bitshiftdev.mavendetective.core.check;
 
 import io.github.bitshiftdev.mavendetective.core.diagnosis.Evidence;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
+import io.github.bitshiftdev.mavendetective.core.pom.ProjectPoms;
 import io.github.bitshiftdev.mavendetective.core.testkit.CheckBench;
 import io.github.bitshiftdev.mavendetective.core.testkit.TestPom;
 import org.junit.jupiter.api.Test;
@@ -255,13 +256,13 @@ class PomChecksTest {
     @Test
     void knownPrefixDeclaredInAnotherModuleShowsWhere() {
         CheckBench b = bench();
-        b.projectFile("pom.xml", "<project>\n</project>\n");
+        b.projectFile("pom.xml", "<project>\n<modules><module>app</module></modules>\n</project>\n");
         Path app = b.projectFile("app/pom.xml", "<project>\n<build><plugins><plugin>\n"
                 + "<artifactId>spring-boot-maven-plugin</artifactId>\n</plugin></plugins></build>\n</project>\n");
         CheckResult r = b.var("prefix", "spring-boot").run(new PomChecks.PluginPrefix());
         assertConfirmed(r);
         assertEvidence(r.getEvidence(), abs(app), 3);
-        assertFix(r.getFixes(), FixAction.OPEN_FILE, "line", "2");
+        assertFix(r.getFixes(), FixAction.OPEN_FILE, "line", "3");
     }
 
     @Test
@@ -338,7 +339,7 @@ class PomChecksTest {
     @Test
     void pluginDeclarationPrefersTheFailedModule() {
         CheckBench b = bench();
-        b.projectFile("pom.xml", "<project><artifactId>root</artifactId>\n<build><pluginManagement><plugins><plugin>\n"
+        b.projectFile("pom.xml", "<project><artifactId>root</artifactId><modules><module>web</module></modules>\n<build><pluginManagement><plugins><plugin>\n"
                 + "<artifactId>maven-war-plugin</artifactId></plugin></plugins></pluginManagement></build></project>\n");
         Path web = b.projectFile("web/pom.xml", "<project><artifactId>web</artifactId>\n<build><plugins><plugin>\n"
                 + "<artifactId>maven-war-plugin</artifactId></plugin></plugins></build></project>\n");
@@ -364,7 +365,7 @@ class PomChecksTest {
 
     private CheckBench earProject(String webPackaging, String earDependencies) {
         CheckBench b = bench();
-        b.projectFile("pom.xml", TestPom.of("com.acme", "root", "1.0").packaging("pom").xml());
+        b.projectFile("pom.xml", TestPom.of("com.acme", "root", "1.0").packaging("pom").module("web").module("app").xml());
         b.projectFile("web/pom.xml", TestPom.of(null, "web", null).parent("com.acme", "root", "1.0").packaging(webPackaging).xml());
         b.projectFile("app/pom.xml", "<project>\n<parent><groupId>com.acme</groupId><artifactId>root</artifactId><version>1.0</version></parent>\n"
                 + "<artifactId>app</artifactId>\n<packaging>ear</packaging>\n" + earDependencies
@@ -421,7 +422,7 @@ class PomChecksTest {
     @Test
     void jakartaPackageWithBothApisIsOnlyAHint() {
         CheckBench b = bench();
-        b.projectFile("pom.xml", JAVAX_API);
+        b.projectFile("pom.xml", JAVAX_API.replace("<dependencies>", "<modules><module>web</module></modules><dependencies>"));
         b.projectFile("web/pom.xml", "<project><dependencies><dependency><groupId>jakarta.platform</groupId>"
                 + "<artifactId>jakarta.jakartaee-api</artifactId></dependency></dependencies></project>");
         assertInfo(b.var("package", "jakarta.servlet.http").run(new PomChecks.EeNamespace()));

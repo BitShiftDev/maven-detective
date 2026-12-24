@@ -1,9 +1,11 @@
 package io.github.bitshiftdev.mavendetective.core.check;
 
 import io.github.bitshiftdev.mavendetective.core.Texts;
+import io.github.bitshiftdev.mavendetective.core.base.Text;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.Evidence;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
 import io.github.bitshiftdev.mavendetective.core.model.ErrorRecord;
+import io.github.bitshiftdev.mavendetective.core.pom.ProjectPoms;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -59,7 +61,7 @@ final class RuntimeChecks {
                     + (home == null ? "" : " (" + home + ")"))));
             for (String marker : RELEASE_MARKERS) {
                 for (ProjectPoms.Location l : ctx.projectPoms().findText(marker)) {
-                    r.evidence(Evidence.file(Texts.t("check.jdk.project", l.pom.lines.get(l.line - 1).trim()), l.pom.file.toString(), l.line));
+                    r.evidence(Evidence.file(Texts.t("check.jdk.project", l.pom.lines().get(l.line - 1).trim()), l.pom.file.toString(), l.line));
                     if (tooOld) {
                         r.fix(FixAction.of(FixAction.OPEN_FILE, Texts.t("check.jdk.raise"), "file", l.pom.file.toString(), "line", String.valueOf(l.line)));
                     }
@@ -265,7 +267,7 @@ final class RuntimeChecks {
             List<ProjectPoms.Location> argLines = ctx.projectPoms().findText("<argLine>");
             String forkXmx = null;
             for (ProjectPoms.Location l : argLines) {
-                String text = l.pom.lines.get(l.line - 1).trim();
+                String text = l.pom.lines().get(l.line - 1).trim();
                 r.evidence(Evidence.file(Texts.t("check.memory.argline.found", Text.truncate(text, 120)), l.pom.file.toString(), l.line));
                 forkXmx = xmx(text, forkXmx);
             }

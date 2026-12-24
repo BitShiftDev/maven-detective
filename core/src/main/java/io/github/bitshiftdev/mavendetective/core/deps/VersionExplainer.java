@@ -1,13 +1,16 @@
 package io.github.bitshiftdev.mavendetective.core.deps;
 
 import io.github.bitshiftdev.mavendetective.core.Texts;
-import io.github.bitshiftdev.mavendetective.core.deps.EffectiveModel.Declared;
-import io.github.bitshiftdev.mavendetective.core.deps.EffectiveModel.ImportStep;
-import io.github.bitshiftdev.mavendetective.core.deps.EffectiveModel.Interpolated;
-import io.github.bitshiftdev.mavendetective.core.deps.EffectiveModel.Managed;
-import io.github.bitshiftdev.mavendetective.core.deps.EffectiveModel.PropertyOrigin;
 import io.github.bitshiftdev.mavendetective.core.deps.VersionExplanation.Source;
 import io.github.bitshiftdev.mavendetective.core.deps.VersionExplanation.Station.Kind;
+import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel;
+import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel.Declared;
+import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel.ImportStep;
+import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel.Interpolated;
+import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel.Managed;
+import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel.PropertyOrigin;
+import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
+import io.github.bitshiftdev.mavendetective.core.pom.PomLocator;
 
 import java.nio.file.Path;
 import java.util.LinkedHashSet;
@@ -54,7 +57,7 @@ public final class VersionExplainer {
             computed = explainDirect(x, model, declared, managed);
         } else if (managed != null) {
             if (declared != null) {
-                x.add(Kind.DIRECT, Texts.t("why.declared.managed", label(declared.declaredIn)),
+                x.add(Kind.DIRECT, Texts.t("why.declared.managed", label(declared.declaredIn, declared.dep.getProfile())),
                         file(declared.declaredIn), declared.dep.getLine(), 0);
                 inheritance(x, model, declared.declaredIn, Texts.t("why.inherited.dependency"));
             } else if (included != null) {
@@ -71,7 +74,7 @@ public final class VersionExplainer {
             x.setSummary(managedSummary(model, managed, computed));
         } else if (declared != null) {
             computed = null;
-            x.add(Kind.DIRECT, Texts.t("why.declared.unmanaged", label(declared.declaredIn)),
+            x.add(Kind.DIRECT, Texts.t("why.declared.unmanaged", label(declared.declaredIn, declared.dep.getProfile())),
                     file(declared.declaredIn), declared.dep.getLine(), 0);
             inheritance(x, model, declared.declaredIn, Texts.t("why.inherited.dependency"));
             ImportStep suspect = suspectBom(model, groupId);
@@ -107,7 +110,7 @@ public final class VersionExplainer {
     private String explainDirect(VersionExplanation x, EffectiveModel model, Declared declared, Managed managed) {
         Interpolated v = model.interpolate(declared.dep.getVersion());
         boolean inherited = declared.declaredIn != model.getPom();
-        x.add(Kind.DIRECT, Texts.t(inherited ? "why.direct.inherited" : "why.direct", versionTag(declared.dep.getVersion()), label(declared.declaredIn)),
+        x.add(Kind.DIRECT, Texts.t(inherited ? "why.direct.inherited" : "why.direct", versionTag(declared.dep.getVersion()), label(declared.declaredIn, declared.dep.getProfile())),
                 file(declared.declaredIn), declared.dep.getVersionLine(), 0);
         if (inherited) {
             inheritance(x, model, declared.declaredIn, Texts.t("why.inherited.dependency"));
@@ -137,7 +140,8 @@ public final class VersionExplainer {
                 inheritance(x, model, first.declaredIn, Texts.t("why.inherited.import"));
             }
             for (ImportStep step : managed.via) {
-                x.add(Kind.IMPORT, Texts.t("why.import", step.declaration.ga() + ":" + step.version.value, versionTag(step.declaration.getVersion()), label(step.declaredIn)),
+                x.add(Kind.IMPORT, Texts.t("why.import", step.declaration.ga() + ":" + step.version.value, versionTag(step.declaration.getVersion()),
+                                label(step.declaredIn, step.declaration.getProfile())),
                         file(step.declaredIn), step.declaration.getVersionLine(), level);
                 properties(x, step.version, level + 1);
                 if (step.bom != null && step.bom.hasParent() && step.bom != managed.declaredIn
@@ -148,7 +152,8 @@ public final class VersionExplainer {
             }
         }
         Interpolated v = managed.version();
-        x.add(Kind.MANAGED, Texts.t("why.managed", managed.dep.ga() + " " + versionTag(managed.dep.getVersion()), label(managed.declaredIn)), file(managed.declaredIn), managed.dep.getVersionLine(), level);
+        x.add(Kind.MANAGED, Texts.t("why.managed", managed.dep.ga() + " " + versionTag(managed.dep.getVersion()),
+                label(managed.declaredIn, managed.dep.getProfile())), file(managed.declaredIn), managed.dep.getVersionLine(), level);
         properties(x, v, level + 1);
         if (!managed.via.isEmpty()) {
             // Nur der erste Import wird im Kontext des Moduls aufgelöst; alles dahinter im Kontext der BOMs
@@ -238,9 +243,9 @@ public final class VersionExplainer {
                 x.add(Kind.PROPERTY, "${" + o.name + "} = " + o.value + " (" + Texts.t("why.property.builtin") + ")", null, -1, level);
                 continue;
             }
-            x.add(Kind.PROPERTY, Texts.t("why.property.set", "${" + o.name + "} = " + o.value, label(o.pom)), file(o.pom), o.line, level);
+            x.add(Kind.PROPERTY, Texts.t("why.property.set", "${" + o.name + "} = " + o.value, label(o.pom, o.profile)), file(o.pom), o.line, level);
             for (PropertyOrigin s : o.shadowed) {
-                x.add(Kind.PROPERTY, Texts.t("why.property.overrides", s.value, label(s.pom)), file(s.pom), s.line, level + 1);
+                x.add(Kind.PROPERTY, Texts.t("why.property.overrides", s.value, label(s.pom, s.profile)), file(s.pom), s.line, level + 1);
             }
         }
         for (String name : v.unresolved) {
@@ -266,8 +271,10 @@ public final class VersionExplainer {
     private void notes(VersionExplanation x, EffectiveModel model, boolean unmanaged) {
         Set<String> profiles = new LinkedHashSet<String>();
         for (PomFile p : model.getChain()) {
-            for (String id : p.getProfilesTouchingVersions()) {
-                profiles.add(id + " (" + p.getArtifactId() + ")");
+            for (PomFile.Profile profile : p.getProfiles()) {
+                if (profile.touchesVersions() && !p.getActiveProfiles().contains(profile)) {
+                    profiles.add(profile.getId() + " (" + p.getArtifactId() + ")");
+                }
             }
         }
         if (!profiles.isEmpty()) {
@@ -342,6 +349,11 @@ public final class VersionExplainer {
 
     private static String versionTag(String raw) {
         return raw == null ? "(" + Texts.t("why.no.version") + ")" : "<version>" + raw + "</version>";
+    }
+
+    /** Wie {@link #label(PomFile)}, mit dem Profil, in dem die Stelle steht ({@code null}: in keinem). */
+    private String label(PomFile pom, String profile) {
+        return label(pom) + (profile == null ? "" : ", " + Texts.t("why.in.profile", profile));
     }
 
     private String label(PomFile pom) {

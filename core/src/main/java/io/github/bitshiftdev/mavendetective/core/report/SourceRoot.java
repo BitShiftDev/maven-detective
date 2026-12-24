@@ -1,6 +1,6 @@
 package io.github.bitshiftdev.mavendetective.core.report;
 
-import io.github.bitshiftdev.mavendetective.core.check.Text;
+import io.github.bitshiftdev.mavendetective.core.base.Text;
 
 import java.net.URI;
 import java.net.URISyntaxException;

@@ -1,4 +1,4 @@
-package io.github.bitshiftdev.mavendetective.core.snapshot;
+package io.github.bitshiftdev.mavendetective.core.env;
 
 import java.util.ArrayList;
 import java.util.Collections;

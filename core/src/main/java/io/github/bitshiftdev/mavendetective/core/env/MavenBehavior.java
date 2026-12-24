@@ -1,6 +1,6 @@
 package io.github.bitshiftdev.mavendetective.core.env;
 
-import io.github.bitshiftdev.mavendetective.core.deps.MavenVersion;
+import io.github.bitshiftdev.mavendetective.core.base.MavenVersion;
 import io.github.bitshiftdev.mavendetective.core.model.BuildFailure;
 import io.github.bitshiftdev.mavendetective.core.model.SessionInfo;
 
@@ -22,6 +22,8 @@ public final class MavenBehavior {
 
     /** Ab dieser Version sperrt Maven http-Repositories ({@code maven-default-http-blocker}). */
     private static final String HTTP_BLOCKER_SINCE = "3.8.1";
+    /** Ab dieser Version übernimmt das {@code mvn}-Skript Argumente aus der Umgebungsvariable {@code MAVEN_ARGS}. */
+    private static final String MAVEN_ARGS_SINCE = "3.9.0";
     /** Älter verlangen aktuelle Plugin-Versionen nicht. */
     private static final String OLDEST_SUPPORTED = "3.6.3";
     /** Java-Version, die Maven 4 zur Laufzeit mindestens braucht. */
@@ -123,6 +125,11 @@ public final class MavenBehavior {
     /** Sperrt Maven http-Repositories (ab 3.8.1)? Unbekannt zählt als neu, also ja. */
     public boolean blocksHttpRepositories() {
         return version == null || MavenVersion.compare(version, HTTP_BLOCKER_SINCE) >= 0;
+    }
+
+    /** Übernimmt das {@code mvn}-Skript Argumente aus {@code MAVEN_ARGS} (ab 3.9.0)? Unbekannt zählt als neu, also ja. */
+    public boolean readsMavenArgs() {
+        return version == null || MavenVersion.compare(version, MAVEN_ARGS_SINCE) >= 0;
     }
 
     /** Java-Version, die diese Maven-Version zur Laufzeit mindestens braucht, oder {@code 0} ohne eigene Grenze. */

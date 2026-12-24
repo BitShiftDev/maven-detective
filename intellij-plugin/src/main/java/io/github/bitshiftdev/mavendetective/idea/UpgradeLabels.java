@@ -1,7 +1,7 @@
 package io.github.bitshiftdev.mavendetective.idea;
 
 import com.intellij.ui.SimpleTextAttributes;
-import io.github.bitshiftdev.mavendetective.core.deps.MavenVersion;
+import io.github.bitshiftdev.mavendetective.core.base.MavenVersion;
 import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator;
 import io.github.bitshiftdev.mavendetective.idea.ui.DetectiveColors;
 import org.jetbrains.annotations.Nls;

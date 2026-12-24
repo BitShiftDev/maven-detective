@@ -41,7 +41,7 @@ returned result collections: `Collections.unmodifiable*`; mutable only on parser
 bad argument ⇒ `IllegalArgumentException`; parsers throw own type with line (`CatalogException`, `YamlException`)
 own files: explicit `StandardCharsets.UTF_8`, never platform default
 user files (POM, settings.xml, .mvn/jvm.config): read/write only via `io/TextFile` (keeps charset + BOM, aborts instead of U+FFFD); NEVER `Files.readAllBytes` + UTF-8 rewrite (destroyed umlauts in Latin-1 POMs)
-path from log or session text ⇒ `check/Text.localPath(s)` before any `Files.*`; null ⇒ skip (UNC path opens SMB, leaks NTLM hash)
+path from log or session text ⇒ `base/Text.localPath(s)` before any `Files.*`; null ⇒ skip (UNC path opens SMB, leaks NTLM hash)
 core compiled with `-Xlint:all` ⇒ add no rawtypes/unchecked/deprecation warnings (extension too, though not enforced)
 [intellij-plugin]
 Java 21: diamond, lambdas, method refs, records ok (streams/Optional still banned)

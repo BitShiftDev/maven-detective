@@ -1,7 +1,7 @@
 package io.github.bitshiftdev.mavendetective.idea;
 
-import io.github.bitshiftdev.mavendetective.core.deps.PomFile;
-import io.github.bitshiftdev.mavendetective.core.deps.PomLocator;
+import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
+import io.github.bitshiftdev.mavendetective.core.pom.PomLocator;
 
 import java.io.IOException;
 import java.io.OutputStream;

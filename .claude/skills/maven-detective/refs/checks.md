@@ -5,7 +5,7 @@ test in topic class (PomChecksTest, ResolutionChecksTest, …): call run directl
 one test per status the check can produce; compare variables, fix type + params, file + line, NEVER texts
 end-to-end through catalog: ChecksTest; extend README list "Available checks"
 ChecksContractTest runs every registered check: no file change in project/home/repo, no network (throwing ProxySelector), garbage vars (`:`, `a:`, 99999999999, UNC, \0 …) throw nothing; check reads new variable ⇒ add name to its VARS
-numbers from log text: bound regex (\d{1,9} for int) or check/Text.number(s) / Text.javaForClassVersion(String) (−1 if not a number or too large); NEVER bare Integer.parseInt on a log group
+numbers from log text: bound regex (\d{1,9} for int) or base/Text.number(s) / Text.javaForClassVersion(String) (−1 if not a number or too large); NEVER bare Integer.parseInt on a log group
 split g:a ⇒ split(":", -1) + check length + empty parts
 BuildDoctor checks Cancellation per rule, passes it to ProjectPoms; check looping over many files/JARs calls ctx.cancellation().check() outside any catch
 
@@ -31,10 +31,11 @@ tests: ClasspathChecksTest compiles real classes via javax.tools (--release 8) i
 
 [preflight core/preflight]
 Preflight.run → Report: Item per finding (Topic, Status, Evidence, FixActions like card), light GREEN|YELLOW|RED; every check yields ≥1 row
-PreflightContext: user settings.xml from setup.getUserSettings() else ~/.m2; global from BuildSetup.getMavenHome()/conf; SAX line from cause; POMs via ProjectPoms + PomLocator (missingPoms builds all models first)
+PreflightContext: user settings.xml from setup.getUserSettings() else ~/.m2; global from BuildSetup.getMavenHome()/conf; SAX line from cause; POMs via ProjectPoms.reactor(profiles()) + PomLocator (missingPoms builds all models first)
+model 4.1.0/<subprojects> under Maven 3 ⇒ ERROR, Maven version unknown ⇒ WARNING; truncated search ⇒ WARNING
 release = max over modules of maven.compiler.release/target/source (interpolated; location = property holding literal) + <release>; maven-toolchains-plugin ⇒ only INFO + toolchains.xml check
 enforcer ranges via VersionRange (like enforcer: unreadable = satisfied)
-dependency without version reported only if parent chain + BOM imports complete
+dependency without version reported only if parent chain + BOM imports complete; profile not active but managing it ⇒ WARNING
 NEVER report maven-default-http-blocker as user's own http mirror
 network only with Options.network(true) (RemoteRepositories + RepositoryProbe.HTTP: HEAD, proxy from settings.xml incl. nonProxyHosts, NEVER send credentials); tests inject Options.probe(...)
 missing parent/BOM "in no repository" only if all repos answered (401/error ⇒ no verdict)

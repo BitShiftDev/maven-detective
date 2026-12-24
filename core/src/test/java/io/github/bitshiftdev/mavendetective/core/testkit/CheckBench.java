@@ -4,13 +4,13 @@ import io.github.bitshiftdev.mavendetective.core.Cancellation;
 import io.github.bitshiftdev.mavendetective.core.check.Check;
 import io.github.bitshiftdev.mavendetective.core.check.CheckContext;
 import io.github.bitshiftdev.mavendetective.core.check.CheckResult;
-import io.github.bitshiftdev.mavendetective.core.check.ProjectPoms;
 import io.github.bitshiftdev.mavendetective.core.env.Environment;
 import io.github.bitshiftdev.mavendetective.core.env.PathMapper;
 import io.github.bitshiftdev.mavendetective.core.model.BuildFailure;
 import io.github.bitshiftdev.mavendetective.core.model.ErrorRecord;
 import io.github.bitshiftdev.mavendetective.core.model.PomProblem;
 import io.github.bitshiftdev.mavendetective.core.model.RepositoryRequest;
+import io.github.bitshiftdev.mavendetective.core.pom.ProjectPoms;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;

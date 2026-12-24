@@ -1,6 +1,7 @@
 package io.github.bitshiftdev.mavendetective.core.snapshot;
 
-import io.github.bitshiftdev.mavendetective.core.deps.PomFile;
+import io.github.bitshiftdev.mavendetective.core.env.RunArguments;
+import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -62,12 +63,13 @@ class DeclaredVersionsTest {
         "<property><name>ci</name></property>||''|-",
         "<property><name>ci</name></property>||-Pp|2.0",
         "<property><name>ci</name></property>||-P!p|1.0",
-        // Maven entschiede hier sicher (Nutzer-Property vor System-Property); noch nicht ausgewertet → unsicher
-        "<property><name>ci</name></property>||-Dci|-",
+        "<property><name>ci</name></property>||-Dci|2.0",
         "<property><name>!ci</name></property>||''|-",
         "<jdk>[21,)</jdk>||''|-",
         "<os><family>windows</family></os>||''|-",
-        "<file><exists>${basedir}/flag</exists></file>||''|-",
+        "<file><exists>${basedir}/flag</exists></file>||''|1.0",
+        "<file><missing>${basedir}/flag</missing></file>||''|2.0",
+        "<file><exists>${user.home}/flag</exists></file>||''|-",
         "<activeByDefault>true</activeByDefault><jdk>17</jdk>||''|-",
     })
     void profilAktivierung(String activationP, String activationQ, String args, String expected) throws Exception {

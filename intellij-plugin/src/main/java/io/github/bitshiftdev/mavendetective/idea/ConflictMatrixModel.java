@@ -1,7 +1,7 @@
 package io.github.bitshiftdev.mavendetective.idea;
 
+import io.github.bitshiftdev.mavendetective.core.base.MavenVersion;
 import io.github.bitshiftdev.mavendetective.core.deps.ConflictMatrix;
-import io.github.bitshiftdev.mavendetective.core.deps.MavenVersion;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 

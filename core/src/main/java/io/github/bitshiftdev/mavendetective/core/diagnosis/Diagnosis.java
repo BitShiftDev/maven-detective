@@ -30,6 +30,13 @@ public final class Diagnosis {
         this.fixes = Collections.unmodifiableList(new ArrayList<FixAction>(fixes));
     }
 
+    /** Dieselbe Diagnose mit einem Beleg mehr am Ende. */
+    public Diagnosis withEvidence(Evidence more) {
+        List<Evidence> all = new ArrayList<Evidence>(evidence);
+        all.add(more);
+        return new Diagnosis(ruleId, number, category, cause, confidence, all, fixes);
+    }
+
     public String getRuleId() { return ruleId; }
 
     /** Nummer der Kategorie im Fehlerkatalog (1–12 in Version 1), 0 für unbekannt. */

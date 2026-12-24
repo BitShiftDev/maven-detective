@@ -1,6 +1,6 @@
 package io.github.bitshiftdev.mavendetective.core.preflight;
 
-import io.github.bitshiftdev.mavendetective.core.deps.MavenVersion;
+import io.github.bitshiftdev.mavendetective.core.base.MavenVersion;
 
 import java.util.ArrayList;
 import java.util.List;

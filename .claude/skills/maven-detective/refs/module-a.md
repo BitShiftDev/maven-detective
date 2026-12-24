@@ -2,17 +2,33 @@
 NEVER network except PomFetcher on explicit request
 tests build project + local repo in @TempDir (pattern: VersionExplainerTest)
 
+[ProjectPoms]
+the ONE reactor search (Build Doctor, preflight, module A, CLI, plugin); NEVER walk folders for POMs elsewhere
+all() = follows <modules>/<subprojects> of ALL profiles (= belongs to project); reactor(ProfileContext) = what Maven builds; folder scan only without readable root POM or below broken POM
+model 4.1.0 with packaging pom and no list ⇒ direct subfolders with pom.xml (Maven 4 does so even if a profile has a list)
+MAX_POMS 10000 ⇒ isTruncated(): every consumer must show it (Texts pom.truncated)
+model() completes <parent/> without groupId/artifactId/version from parent file
+
 [PomFile]
-raw POM via SAX with line numbers (properties, dependencies, dependencyManagement, parent); profiles not evaluated, only reported
+raw POM via SAX with line numbers (properties, dependencies, dependencyManagement, parent, profiles as own PomSection); immutable: withParent/withProfiles/withInferredDependencies return copies, equals by file
+needsMaven4() = Maven 3 cannot read it (modelVersion 4.1.0, or <subprojects>); getMaven4Line()
+Dep.getProfile/Property.getProfile ≠ null ⇒ came from active profile; PomEditor NEVER edits profiles ⇒ fix OPEN_FILE or problem text
 Dep: getExclusionEntries (with line; matches with *), isOptional
 
+[ProfileContext]
+select(pom, module) → active + undecided (condition needs unknown value, e.g. maven.version); semantics = Maven: per POM of chain, activeByDefault only if no other profile of same POM active, conditions ANDed, basedir/packaging = module being built, BOMs and repo POMs without -P
+sources of a run: env/BuildProfiles (setup, settings activeProfiles, .mvn, MAVEN_ARGS ≥ 3.9, env); UNKNOWN = nothing known about the run
+undecided profile ⇒ NEVER certain finding (preflight WARNING, ExclusionAudit UNKNOWN)
+ProfileDifferentialTest compares with Maven's model builder; new condition ⇒ add there
+
 [PomLocator]
+reactorPoms() for project POMs; (ProjectPoms, repo, ProfileContext) shares search with preflight/checks
 parent via relativePath → reactor → local repo; never network; missing POMs in getMissing()
 withOverrides(Map<Path,String>) = in-memory POM texts for simulation (PomFile.parse(path, xml), own cache)
-plugin: static PomCache (mtime+size) via PomLocator(root, repo, cache)
+plugin: static PomCache (mtime+size) via ProjectPoms(root, cancellation, cache)
 
 [EffectiveModel]
-Maven order: inherit (child wins) → interpolate in child's context → BOM imports (first wins; BOM interpolated in own context); every value keeps file+line
+Maven order: inject active profiles per POM → inherit (child wins) → interpolate in child's context → BOM imports (first wins; BOM interpolated in own context); every value keeps file+line
 
 [A1 VersionExplainer]
 → VersionExplanation: steps (Kind, file, line, level), Source DIRECT|MANAGED|BOM|TRANSITIVE|UNKNOWN
