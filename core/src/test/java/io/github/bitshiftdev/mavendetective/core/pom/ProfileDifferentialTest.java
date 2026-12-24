@@ -131,7 +131,9 @@ class ProfileDifferentialTest {
     }
 
     private void assertSameAsMaven(Path pom, MavenReference.Run run, String what) {
-        if (what.toLowerCase(Locale.ROOT).contains("<family>unix") && run.system.getProperty("os.name").startsWith("Windows")) {
+        boolean windowsRun = run.system.getProperty("os.name").startsWith("Windows");
+        boolean windowsHost = ";".equals(System.getProperty("path.separator"));
+        if (what.toLowerCase(Locale.ROOT).contains("<family>unix") && windowsRun != windowsHost) {
             return; // Maven fragt dafür den Pfadtrenner der laufenden JVM, der sich hier nicht umstellen lässt
         }
         EffectiveModel ours = new PomLocator(new ProjectPoms(project), repo.root(), context(run)).model(read(pom));
