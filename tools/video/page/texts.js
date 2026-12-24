@@ -1,0 +1,53 @@
+// Texte je Sprache. `marks` sind die Stellen in der aufgezeichneten Ausgabe, die markiert werden.
+const TEXTS = {
+  de: {
+    claim: "Sagt dir, warum dein Maven-Build rot ist.",
+    where: "IntelliJ IDEA · Terminal · CI",
+    url: "bitshiftdev.de/maven-detective",
+    captions: {
+      start: "Ein ganz normaler Maven-Build.",
+      red: "Der Build ist rot. Aber warum?",
+      cause: "Maven Detective nennt die Ursache, direkt im Log.",
+      evidence: "Mit Belegen aus deinen Dateien.",
+      changes: "Und mit dem, was seit dem letzten grünen Build anders ist.",
+      fix: "Ein Befehl setzt die passende Version in die POMs.",
+      check: "Noch einmal bauen …",
+      green: "Wieder grün.",
+      ide: "Dieselbe Diagnose in IntelliJ IDEA.",
+    },
+    source: "Ausschnitt aus einem Screenshot des Plugins",
+    marks: {
+      failure: /BUILD FAILURE/,
+      cause: /kommt aus jackson-databind:2\.15\.4, dort fehlt ObjectNode\.withObjectProperty\(\)/,
+      evidence: /(Geladen|Verdrängt): jackson-databind:[\d.]+/,
+      changes: /jackson-databind 2\.18\.2 → 2\.15\.4/,
+      fix: /jackson-databind 2\.15\.4 → 2\.18\.2/,
+      green: /BUILD SUCCESS/,
+    },
+  },
+  en: {
+    claim: "Know why your Maven build failed.",
+    where: "IntelliJ IDEA · Terminal · CI",
+    url: "bitshiftdev.de/en/maven-detective",
+    captions: {
+      start: "An ordinary Maven build.",
+      red: "The build is red. But why?",
+      cause: "Maven Detective names the cause, right in the log.",
+      evidence: "With evidence from your files.",
+      changes: "And with what changed since the last green build.",
+      fix: "One command puts the right version into the POMs.",
+      check: "Build again …",
+      green: "Green again.",
+      ide: "The same diagnosis in IntelliJ IDEA.",
+    },
+    source: "Excerpt from a screenshot of the plugin",
+    marks: {
+      failure: /BUILD FAILURE/,
+      cause: /comes from jackson-databind:2\.15\.4, which lacks ObjectNode\.withObjectProperty\(\)/,
+      evidence: /(Loaded|Displaced): jackson-databind:[\d.]+/,
+      changes: /jackson-databind 2\.18\.2 → 2\.15\.4/,
+      fix: /jackson-databind 2\.15\.4 → 2\.18\.2/,
+      green: /BUILD SUCCESS/,
+    },
+  },
+};

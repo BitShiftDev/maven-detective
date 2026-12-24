@@ -1,0 +1,205 @@
+@font-face {
+  font-family: "Schibsted Grotesk";
+  src: url("../fonts/schibsted-grotesk.woff2") format("woff2");
+  font-weight: 400 900;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../../../docs/marketplace/src/fonts/JetBrainsMono-Regular.woff2") format("woff2");
+  font-weight: 400;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../../../docs/marketplace/src/fonts/JetBrainsMono-Bold.woff2") format("woff2");
+  font-weight: 700;
+}
+
+/* Maße der Bühne. Das GIF ist kleiner und zeigt größere Schrift, weil die README es verkleinert. */
+#stage {
+  --width: 1920px;
+  --height: 1080px;
+  --side: 100px;
+  --top: 122px;
+  --bottom: 146px;
+  --pad: 30px;
+  --bar: 46px;
+  --code: 27.4px;
+  --row: 37px;
+  --caption: 46px;
+  --pom: 96px;
+}
+
+#stage.gif {
+  --width: 1200px;
+  --height: 750px;
+  --side: 28px;
+  --top: 100px;
+  --bottom: 82px;
+  --pad: 18px;
+  --bar: 32px;
+  --code: 21.5px;
+  --row: 29px;
+  --caption: 32px;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+#stage {
+  position: relative;
+  width: var(--width);
+  height: var(--height);
+  overflow: hidden;
+  background: #fcf5dc;
+  color: #1d1e22;
+  font-family: "Schibsted Grotesk";
+}
+
+#title,
+#ide {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+#title .logo {
+  width: 190px;
+  height: 190px;
+}
+
+#title h1 {
+  margin-top: 34px;
+  color: #755700;
+  font-size: 132px;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+#title .claim {
+  margin-top: 18px;
+  font-size: 58px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+#title .where {
+  height: 1.4em;
+  margin-top: 44px;
+  color: #5b5d66;
+  font-size: 38px;
+}
+
+#terminal {
+  position: absolute;
+  z-index: 1;
+  inset: var(--top) var(--side) var(--bottom);
+  overflow: hidden;
+  border-radius: 14px;
+  background: #18160e;
+  box-shadow: 0 18px 44px rgb(70 52 0 / 0.24);
+}
+
+#terminal .bar {
+  height: var(--bar);
+  padding-left: var(--pad);
+  background: #2a2618;
+  color: #b9b195;
+  font: calc(var(--bar) * 0.46) / var(--bar) "JetBrains Mono";
+}
+
+#terminal .view {
+  position: absolute;
+  inset: calc(var(--bar) + var(--pad) * 0.5) var(--pad) auto;
+  height: calc(100% - var(--bar) - var(--pad));
+  overflow: hidden;
+}
+
+/* Umbrechen wie ein echtes Terminal: mitten im Wort, sobald die Zeile voll ist */
+#terminal .lines div {
+  min-height: var(--row);
+  color: #ded9c8;
+  font: var(--code) / var(--row) "JetBrains Mono";
+  font-variant-ligatures: none;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+#terminal .prompt {
+  color: #e8c65a;
+}
+
+#terminal .cursor {
+  background: #ded9c8;
+}
+
+.b { font-weight: 700; }
+.c31 { color: #ff8573; }
+.c32 { color: #8fd98a; }
+.c33 { color: #e8c65a; }
+.c34 { color: #92b5f7; }
+.c36 { color: #82d3cf; }
+
+.lines mark {
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--mark, #e8c65a) var(--share, 0%), transparent);
+  color: color-mix(in srgb, #18160e var(--share, 0%), var(--plain, #ded9c8));
+}
+
+mark.failure { --mark: #ff8573; --plain: #ff8573; }
+mark.green { --mark: #8fd98a; --plain: #8fd98a; }
+
+#ide {
+  align-items: flex-start;
+  padding: 0 0 90px var(--side);
+}
+
+/* Ausschnitt aus docs/images/screenshots/build-doctor.webp: Kopf, Ursache und Schritte der Karte, 1,5-fach */
+#ide .crop {
+  position: relative;
+  flex: none;
+  width: 2274px;
+  height: 284px;
+  overflow: hidden;
+  border-radius: 14px;
+  box-shadow: 0 18px 44px rgb(70 52 0 / 0.28);
+}
+
+#ide .crop img {
+  position: absolute;
+  left: -63px;
+  top: -618px;
+  width: 2400px;
+}
+
+#ide .source {
+  margin-top: 26px;
+  color: #5b5d66;
+  font-size: 30px;
+}
+
+#pom {
+  position: absolute;
+  width: var(--pom);
+  image-rendering: pixelated;
+}
+
+#caption {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: var(--bottom);
+  font-size: var(--caption);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: var(--bottom);
+  text-align: center;
+}
