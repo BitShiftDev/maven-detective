@@ -31,7 +31,6 @@ import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator;
 import io.github.bitshiftdev.mavendetective.core.env.BuildSetup;
 import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
 import io.github.bitshiftdev.mavendetective.core.pom.PomLocator;
-import io.github.bitshiftdev.mavendetective.core.pom.ProjectPoms;
 import io.github.bitshiftdev.mavendetective.idea.ui.DetectiveColors;
 import io.github.bitshiftdev.mavendetective.idea.ui.DetectivePanel;
 import io.github.bitshiftdev.mavendetective.idea.ui.FixBar;
@@ -458,12 +457,7 @@ public final class UpgradeSimulatorPanel extends DetectivePanel {
             }
         }
         if (poms.isEmpty() && root != null) {
-            for (ProjectPoms.Pom p : new ProjectPoms(root).all()) {
-                PomFile f = locator.load(p.file);
-                if (f != null) {
-                    poms.add(f);
-                }
-            }
+            poms.addAll(locator.reactorPoms());
         }
         return poms;
     }

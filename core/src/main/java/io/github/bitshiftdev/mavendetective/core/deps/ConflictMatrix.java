@@ -377,7 +377,14 @@ public final class ConflictMatrix {
             }
             Managed mg = model.managed(row.groupId, row.artifactId);
             if (mg != null && mg.via.isEmpty()) {
-                if (mg.declaredIn == target) {
+                String profile = mg.dep.getProfile();
+                if (profile != null && chain.indexOf(mg.declaredIn) >= 0 && chain.indexOf(mg.declaredIn) <= targetIdx) {
+                    // Maven mischt das Profil zuletzt ein: Es gewinnt auch gegen einen Pin in derselben POM
+                    if (seen.add(mg.declaredIn.getFile() + ":" + mg.dep.getVersionLine())) {
+                        overrides.add(new Blocker(m, Texts.t("matrix.blocker.profile", profile, mg.declaredIn.getArtifactId(),
+                                mg.version().value), mg.declaredIn.getFile().toString(), mg.dep.getVersionLine()));
+                    }
+                } else if (mg.declaredIn.equals(target)) {
                     existing = mg.version().value;
                 } else if (chain.indexOf(mg.declaredIn) >= 0 && chain.indexOf(mg.declaredIn) < targetIdx) {
                     String key = mg.declaredIn.getFile() + ":" + mg.dep.getVersionLine();

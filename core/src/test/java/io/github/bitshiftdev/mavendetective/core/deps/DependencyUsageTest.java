@@ -394,4 +394,18 @@ class DependencyUsageTest {
         assertNull(find(m, "jakarta.servlet:jakarta.servlet-api"), m.getFindings().toString());
         assertNull(find(m, "org.impl:impl"), "nicht undeklariert – die Klasse kommt aus der Deklaration");
     }
+
+    /** Der POM-Editor ändert nichts in Profilen: statt zu entfernen, öffnet der Vorschlag die Stelle. */
+    @Test
+    void unusedDependencyInAnActiveProfileIsOnlyOpened() throws IOException {
+        artifact("org.lib", "lib", "1.0", "", "org.lib.Foo");
+        DependencyUsage.ModuleResult m = solo("</dependencies><profiles><profile><id>extra</id><activation>"
+                + "<activeByDefault>true</activeByDefault></activation><dependencies>" + dep("org.lib", "lib", "1.0", "")
+                + "</dependencies></profile></profiles><dependencies>", "package com.acme;\nclass Main { }\n", null);
+        Finding unused = find(m, "org.lib:lib");
+        assertNotNull(unused, m.getFindings().toString());
+        assertEquals(DependencyUsage.Kind.UNUSED, unused.getKind());
+        assertEquals(FixAction.OPEN_FILE, unused.fixes().get(0).getType());
+        assertTrue(unused.fixes().get(0).getLabel().contains("extra"), unused.fixes().get(0).getLabel());
+    }
 }

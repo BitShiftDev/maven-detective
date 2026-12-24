@@ -231,7 +231,7 @@ final class ResolutionChecks {
                 if (rel.isEmpty()) {
                     rel = ".";
                 }
-                String packaging = module.effectivePackaging();
+                String packaging = module.model().getPackaging();
                 String produced = extensionOf(packaging);
                 if (c.classifier == null && !produced.equals(c.extension)) {
                     return typeMismatch(ctx, c, module, rel, packaging);

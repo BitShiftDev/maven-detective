@@ -3,78 +3,74 @@ package io.github.bitshiftdev.mavendetective.core.pom;
 import io.github.bitshiftdev.mavendetective.core.Cancellation;
 import io.github.bitshiftdev.mavendetective.core.base.Text;
 
-import org.w3c.dom.Document;
-import org.w3c.dom.Element;
-import org.w3c.dom.Node;
-import org.w3c.dom.NodeList;
-
-import javax.xml.XMLConstants;
-import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryIteratorException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Die POMs eines Projekts, einmal pro Diagnose eingelesen. Fehlerhafte POMs werden roh (nur Text) geführt. */
+/**
+ * Die POMs eines Projekts, je Instanz einmal eingelesen, und die einzige Suche nach den Modulen des Reactors.
+ *
+ * <p>Gefunden werden Module wie bei Maven über {@code <modules>} bzw. {@code <subprojects>}, gleich wie ihr Ordner
+ * heißt. {@link #reactor(ProfileContext)} liefert genau die Module eines Laufs, {@link #all()} die des Projekts: auch
+ * aus Profilen, die gerade nicht aktiv sind. Nur wo es keine lesbare POM zum Verfolgen gibt, durchsucht {@link #all()}
+ * stattdessen die Ordner.
+ */
 public final class ProjectPoms {
 
+    /** Schützt vor Endlos-Projekten; weit über den größten bekannten Reactors (gut 1.500 Module). */
+    static final int MAX_POMS = 10000;
+    /** Nur für die Ordner-Suche ohne {@code <modules>}. */
     private static final int MAX_DEPTH = 6;
-    private static final int MAX_POMS = 500;
     private static final Set<String> SKIP_DIRS = new HashSet<String>(Arrays.asList(
-            "target", "node_modules", ".git", ".idea", ".mvn", "build", "out", ".gradle", "src"));
+            "target", "node_modules", "build", "out", "src"));
 
-    /** Eine POM mit Koordinaten (sofern lesbar) und ihren Textzeilen. */
+    /** Eine POM-Datei: ihr Text und, sofern lesbar, das Modell. */
     public static final class Pom {
         public final Path file;
-        public final List<String> lines;
-        public String groupId;
-        public String artifactId;
-        public String version;
-        /** Wie in der POM notiert; {@code null} heißt jar. */
-        public String packaging;
-        public String parentGroupId;
-        public String parentArtifactId;
-        public String parentVersion;
-        /** {@code null}, wenn kein relativePath angegeben ist (Maven nimmt dann ../pom.xml). */
-        public String parentRelativePath;
-        public boolean hasParent;
-        public boolean parseable;
+        private final PomFile model;
+        private List<String> lines;
 
-        Pom(Path file, List<String> lines) {
+        Pom(Path file, PomFile model) {
             this.file = file;
-            this.lines = lines;
+            this.model = model;
         }
 
-        public String effectiveGroupId() {
-            return groupId != null ? groupId : parentGroupId;
-        }
+        /** Gelesene POM; {@code null}, wenn die Datei kein gültiges XML ist. */
+        public PomFile model() { return model; }
 
-        public String effectiveVersion() {
-            return version != null ? version : parentVersion;
-        }
+        public boolean isParseable() { return model != null; }
 
-        public String effectivePackaging() {
-            return packaging == null || packaging.isEmpty() ? "jar" : packaging;
-        }
-
-        public String gav() {
-            return effectiveGroupId() + ":" + artifactId + ":" + effectiveVersion();
+        /** Textzeilen, beim ersten Zugriff gelesen; leer, wenn die Datei inzwischen fehlt. */
+        public List<String> lines() {
+            if (lines == null) {
+                try {
+                    lines = Arrays.asList(new String(Files.readAllBytes(file), StandardCharsets.UTF_8).split("\\r?\\n", -1));
+                } catch (IOException e) {
+                    lines = Collections.emptyList();
+                }
+            }
+            return lines;
         }
 
         /** Erste Zeile (ab 1), die den Text enthält, oder -1. */
         public int lineOf(String needle) {
-            for (int i = 0; i < lines.size(); i++) {
-                if (lines.get(i).contains(needle)) {
+            List<String> all = lines();
+            for (int i = 0; i < all.size(); i++) {
+                if (all.get(i).contains(needle)) {
                     return i + 1;
                 }
             }
@@ -96,6 +92,8 @@ public final class ProjectPoms {
     private final Path root;
     private final Cancellation cancellation;
     private List<Pom> poms;
+    private int limit = MAX_POMS;
+    private boolean truncated;
     private final Map<Path, Pom> cache = new HashMap<Path, Pom>();
     /** Gelesene POMs über mehrere Instanzen hinweg (IDE: jeder Highlighting-Lauf baut eine neue). */
     private final PomCache shared;
@@ -104,7 +102,7 @@ public final class ProjectPoms {
         this(root, Cancellation.NONE);
     }
 
-    /** Wie oben; {@code cancellation} wird je durchsuchtem Verzeichnis geprüft (IDE). */
+    /** Wie oben; {@code cancellation} wird je POM und je durchsuchtem Verzeichnis geprüft (IDE). */
     public ProjectPoms(Path root, Cancellation cancellation) {
         this(root, cancellation, null);
     }
@@ -117,58 +115,166 @@ public final class ProjectPoms {
         this.shared = shared;
     }
 
-    public Path root() { return root; }
-
-    public List<Pom> all() {
-        if (poms == null) {
-            poms = new ArrayList<Pom>();
-            if (root != null && Files.isDirectory(root)) {
-                scan(root, 0);
-            }
-        }
-        return Collections.unmodifiableList(poms);
+    /** Für Tests: andere Obergrenze als {@value #MAX_POMS}. */
+    ProjectPoms limit(int poms) {
+        this.limit = poms;
+        return this;
     }
 
-    private void scan(Path dir, int depth) {
+    public Path root() { return root; }
+
+    /**
+     * Alle Module des Projekts, Wurzel zuerst, auch aus nicht aktiven Profilen. Fehlt die Wurzel-POM oder ist eine
+     * Sammel-POM kaputt, kommen die POMs aus den Ordnern darunter dazu.
+     */
+    public List<Pom> all() {
+        if (poms == null) {
+            Map<Path, Pom> found = follow(null);
+            if (root != null && !found.containsKey(root.resolve("pom.xml"))) {
+                scan(root, 0, found);
+            }
+            for (Pom p : new ArrayList<Pom>(found.values())) {
+                if (!p.isParseable()) {
+                    scan(p.file.getParent(), 0, found);
+                }
+            }
+            poms = Collections.unmodifiableList(new ArrayList<Pom>(found.values()));
+        }
+        return poms;
+    }
+
+    /**
+     * Die Module, die Maven mit {@code profiles} baut, Wurzel zuerst; leer ohne Wurzel-POM. Kaputte POMs stehen drin,
+     * ihre Module nicht. Andere {@code pom.xml} unterhalb des Projekts (Beispiele, Testdaten) zählen nicht.
+     */
+    public List<Pom> reactor(ProfileContext profiles) {
+        if (profiles == null) {
+            throw new IllegalArgumentException("profiles darf nicht null sein");
+        }
+        return Collections.unmodifiableList(new ArrayList<Pom>(follow(profiles).values()));
+    }
+
+    /** Wurden bei einer Suche mehr als {@value #MAX_POMS} POMs gefunden und der Rest weggelassen? */
+    public boolean isTruncated() { return truncated; }
+
+    /** Folgt den Modulen in der Reihenfolge, in der sie notiert sind; {@code profiles == null}: aus allen Profilen. */
+    private Map<Path, Pom> follow(ProfileContext profiles) {
+        Map<Path, Pom> found = new LinkedHashMap<Path, Pom>();
+        if (root == null) {
+            return found;
+        }
+        Deque<Path> open = new ArrayDeque<Path>();
+        open.push(root.resolve("pom.xml"));
+        while (!open.isEmpty()) {
+            cancellation.check();
+            Path file = open.pop();
+            Pom pom = found.containsKey(file) ? null : read(file);
+            if (pom == null || isFull(found)) {
+                continue;
+            }
+            found.put(file, pom);
+            if (pom.isParseable()) {
+                List<PomFile.ModuleEntry> modules = modules(pom.model(), profiles);
+                for (int i = modules.size() - 1; i >= 0; i--) {
+                    Path module = moduleFile(pom.model(), modules.get(i));
+                    if (module != null) {
+                        open.push(module);
+                    }
+                }
+            }
+        }
+        return found;
+    }
+
+    private boolean isFull(Map<Path, Pom> found) {
+        if (found.size() < limit) {
+            return false;
+        }
+        truncated = true;
+        return true;
+    }
+
+    /**
+     * Module einer POM unter {@code profiles} ({@code null}: aus allen Profilen). Ab Modell 4.1.0 sucht Maven 4 bei
+     * {@code packaging pom} ohne eigene Liste die direkten Unterordner mit {@code pom.xml} ab.
+     */
+    public List<PomFile.ModuleEntry> modules(PomFile pom, ProfileContext profiles) {
+        List<PomFile.ModuleEntry> all = new ArrayList<PomFile.ModuleEntry>();
+        if (profiles != null) {
+            all.addAll(pom.withProfiles(profiles.select(pom, pom)).getModules());
+        } else {
+            all.addAll(pom.getModules());
+            for (PomFile.Profile p : pom.getProfiles()) {
+                all.addAll(p.getModules());
+            }
+        }
+        if (pom.getModules().isEmpty() && !pom.isModel400() && "pom".equals(pom.getPackaging())) {
+            all.addAll(discovered(pom));
+        }
+        return all;
+    }
+
+    private static List<PomFile.ModuleEntry> discovered(PomFile pom) {
+        List<PomFile.ModuleEntry> out = new ArrayList<PomFile.ModuleEntry>();
+        for (Path child : directories(pom.getFile().getParent())) {
+            if (Files.isRegularFile(child.resolve("pom.xml"))) {
+                out.add(new PomFile.ModuleEntry(String.valueOf(child.getFileName()), 1));
+            }
+        }
+        return out;
+    }
+
+    /**
+     * POM-Datei zu einem Moduleintrag, ob es sie gibt oder nicht; {@code null}, wenn der Pfad hier nicht bestimmbar ist
+     * (offener Ausdruck, Netzwerkpfad, ungültige Zeichen).
+     */
+    public static Path moduleFile(PomFile pom, PomFile.ModuleEntry module) {
+        String path = module.getPath();
+        for (PomFile.Property p : pom.getProperties().values()) {
+            if (path.contains("${")) {
+                path = path.replace("${" + p.getName() + "}", p.getValue());
+            }
+        }
+        Path relative = path.contains("${") ? null : Text.localPath(path);
+        if (relative == null) {
+            return null;
+        }
+        Path target = pom.getFile().getParent().resolve(relative).normalize();
+        return Files.isDirectory(target) ? target.resolve("pom.xml") : target;
+    }
+
+    /** Ordner-Suche ohne {@code <modules>}: überspringt Ordner, in denen meist Erzeugtes oder Testdaten liegen. */
+    private void scan(Path dir, int depth, Map<Path, Pom> found) {
         cancellation.check();
-        if (poms.size() >= MAX_POMS) {
+        Path file = dir.resolve("pom.xml");
+        Pom pom = found.containsKey(file) ? null : read(file);
+        if (pom != null && !isFull(found)) {
+            found.put(file, pom);
+        }
+        if (depth >= MAX_DEPTH || truncated) {
             return;
         }
-        Path pom = dir.resolve("pom.xml");
-        if (Files.isRegularFile(pom)) {
-            Pom p = read(pom);
-            if (p != null) {
-                poms.add(p);
+        for (Path child : directories(dir)) {
+            if (!SKIP_DIRS.contains(String.valueOf(child.getFileName()))) {
+                scan(child, depth + 1, found);
             }
         }
-        if (depth >= MAX_DEPTH) {
-            return;
-        }
-        DirectoryStream<Path> ds = null;
-        try {
-            ds = Files.newDirectoryStream(dir);
-            List<Path> children = new ArrayList<Path>();
-            for (Path child : ds) {
-                if (Files.isDirectory(child) && !SKIP_DIRS.contains(String.valueOf(child.getFileName()))
-                        && !String.valueOf(child.getFileName()).startsWith(".")) {
-                    children.add(child);
-                }
-            }
-            Collections.sort(children);
+    }
+
+    /** Sichtbare Unterordner nach Namen; leer, wenn {@code dir} nicht lesbar ist. */
+    private static List<Path> directories(Path dir) {
+        List<Path> out = new ArrayList<Path>();
+        try (DirectoryStream<Path> children = Files.newDirectoryStream(dir)) {
             for (Path child : children) {
-                scan(child, depth + 1);
-            }
-        } catch (IOException ignored) {
-            // unlesbares Verzeichnis überspringen
-        } finally {
-            if (ds != null) {
-                try {
-                    ds.close();
-                } catch (IOException ignored) {
-                    // egal
+                if (Files.isDirectory(child) && !String.valueOf(child.getFileName()).startsWith(".")) {
+                    out.add(child);
                 }
             }
+        } catch (IOException | DirectoryIteratorException ignored) {
+            // unlesbares Verzeichnis: ohne seine Unterordner weiter
         }
+        Collections.sort(out);
+        return out;
     }
 
     public Pom rootPom() {
@@ -181,35 +287,54 @@ public final class ProjectPoms {
         if (cache.containsKey(key)) {
             return cache.get(key);
         }
-        Pom pom = null;
-        if (shared != null) {
-            pom = shared.view(key, new PomCache.Reader<Pom>() {
-                @Override
-                public Pom read(Path file) throws Exception {
-                    return parse(file);
-                }
-            });
-        } else if (Files.isRegularFile(key)) {
-            try {
-                pom = parse(key);
-            } catch (IOException e) {
-                pom = null;
-            }
-        }
+        cancellation.check();
+        PomFile model = parse(key);
+        Pom pom = model != null || Files.isRegularFile(key) ? new Pom(key, model) : null;
         cache.put(key, pom);
+        if (model != null && model.needsParentCoordinates()) {
+            // schon im Cache: ein Ring aus relativePath endet so bei der noch unvollständigen POM
+            pom = new Pom(key, withParent(model));
+            cache.put(key, pom);
+        }
         return pom;
     }
 
-    private static Pom parse(Path key) throws IOException {
-        List<String> lines = Arrays.asList(new String(Files.readAllBytes(key), StandardCharsets.UTF_8).split("\\r?\\n", -1));
-        Pom pom = new Pom(key, lines);
-        parseCoordinates(pom);
-        return pom;
+    /** Hat {@link #read} diese (absolute, normalisierte) Datei schon angesehen? */
+    boolean isRead(Path key) {
+        return cache.containsKey(key);
     }
 
+    private PomFile withParent(PomFile child) {
+        Pom parent = read(parentFile(child));
+        return parent == null ? child : child.withParent(parent.model());
+    }
+
+    /** Datei, auf die {@code relativePath} zeigt (Vorgabe {@code ../pom.xml}), ob es sie gibt oder nicht. */
+    static Path parentFile(PomFile child) {
+        String rel = child.getParentRelativePath();
+        Path target = child.getFile().getParent().resolve(rel == null ? "../pom.xml" : rel).normalize();
+        return Files.isDirectory(target) ? target.resolve("pom.xml") : target;
+    }
+
+    private PomFile parse(Path key) {
+        if (shared != null) {
+            return shared.load(key);
+        }
+        if (!Files.isRegularFile(key)) {
+            return null;
+        }
+        try {
+            return PomFile.read(key);
+        } catch (Exception e) {
+            return null; // kaputte POM: bleibt als Text erhalten
+        }
+    }
+
+    /** Lesbares Modul mit diesen Koordinaten; {@code groupId} darf {@code null} sein (beliebig). */
     public Pom find(String groupId, String artifactId) {
         for (Pom p : all()) {
-            if (artifactId.equals(p.artifactId) && (groupId == null || groupId.equals(p.effectiveGroupId()))) {
+            if (p.isParseable() && artifactId.equals(p.model().getArtifactId())
+                    && (groupId == null || groupId.equals(p.model().getGroupId()))) {
                 return p;
             }
         }
@@ -220,8 +345,9 @@ public final class ProjectPoms {
     public List<Location> findText(String needle) {
         List<Location> out = new ArrayList<Location>();
         for (Pom p : all()) {
-            for (int i = 0; i < p.lines.size(); i++) {
-                if (p.lines.get(i).contains(needle)) {
+            List<String> lines = p.lines();
+            for (int i = 0; i < lines.size(); i++) {
+                if (lines.get(i).contains(needle)) {
                     out.add(new Location(p, i + 1));
                 }
             }
@@ -295,51 +421,5 @@ public final class ProjectPoms {
         for (int k = 0; k < n; k++) {
             sb.append(' ');
         }
-    }
-
-    private static void parseCoordinates(Pom pom) {
-        try {
-            DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
-            f.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-            f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-            DocumentBuilder b = f.newDocumentBuilder();
-            b.setErrorHandler(null);
-            Document doc = b.parse(pom.file.toFile());
-            Element project = doc.getDocumentElement();
-            pom.groupId = text(child(project, "groupId"));
-            pom.artifactId = text(child(project, "artifactId"));
-            pom.version = text(child(project, "version"));
-            pom.packaging = text(child(project, "packaging"));
-            Element parent = child(project, "parent");
-            if (parent != null) {
-                pom.hasParent = true;
-                pom.parentGroupId = text(child(parent, "groupId"));
-                pom.parentArtifactId = text(child(parent, "artifactId"));
-                pom.parentVersion = text(child(parent, "version"));
-                Element rel = child(parent, "relativePath");
-                pom.parentRelativePath = rel == null ? null : rel.getTextContent().trim();
-            }
-            pom.parseable = true;
-        } catch (Exception e) {
-            pom.parseable = false;
-        }
-    }
-
-    private static Element child(Element parent, String name) {
-        if (parent == null) {
-            return null;
-        }
-        NodeList nl = parent.getChildNodes();
-        for (int i = 0; i < nl.getLength(); i++) {
-            Node n = nl.item(i);
-            if (n instanceof Element && name.equals(((Element) n).getTagName())) {
-                return (Element) n;
-            }
-        }
-        return null;
-    }
-
-    private static String text(Element e) {
-        return e == null ? null : e.getTextContent().trim();
     }
 }

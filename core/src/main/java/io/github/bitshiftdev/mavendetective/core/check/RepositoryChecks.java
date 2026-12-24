@@ -117,7 +117,7 @@ final class RepositoryChecks {
             Pattern value = urlValue(trimmed);
             List<ProjectPoms.Location> hits = new ArrayList<ProjectPoms.Location>();
             for (ProjectPoms.Pom pom : ctx.projectPoms().all()) {
-                int line = lineOf(pom.lines, value);
+                int line = lineOf(pom.lines(), value);
                 if (line > 0) {
                     hits.add(new ProjectPoms.Location(pom, line));
                 }

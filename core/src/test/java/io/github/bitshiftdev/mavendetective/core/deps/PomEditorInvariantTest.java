@@ -320,10 +320,11 @@ class PomEditorInvariantTest {
         deps(print, "managed:", pom.getManagedDependencies());
         for (PomFile.Profile profile : pom.getProfiles()) {
             String prefix = "profile:" + profile.getId() + ":";
-            for (Map.Entry<String, String> p : profile.getProperties().entrySet()) {
-                put(print, prefix + "prop:" + p.getKey(), p.getValue());
+            for (PomFile.Property p : profile.getProperties().values()) {
+                put(print, prefix + "prop:" + p.getName(), p.getValue());
             }
             deps(print, prefix + "dep:", profile.getDependencies());
+            deps(print, prefix + "managed:", profile.getManagedDependencies());
         }
         return print;
     }

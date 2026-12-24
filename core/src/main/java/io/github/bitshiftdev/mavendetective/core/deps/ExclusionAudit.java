@@ -386,15 +386,17 @@ public final class ExclusionAudit {
                 if (last.hasParent() && locator.parentOf(last) == null) {
                     c.missing.add(last.parentGav() + " (" + Texts.t("excl.missing.parent", n.groupId + ":" + n.artifactId) + ")");
                 }
-                // Relocation und Profile bildet der Nachbau nicht ab: was dort käme, fehlt sonst
+                // Relocation und Profile mit offener Bedingung bildet der Nachbau nicht ab: was dort käme, fehlt sonst
                 // stillschweigend – dann lieber „nicht prüfbar“ als „veraltet“.
                 if (pom.isRelocated()) {
                     c.limits.add(Texts.t("excl.missing.relocation", n.groupId + ":" + n.artifactId + ":" + n.version,
                             pom.relocationTarget()));
                 }
                 for (PomFile p : chain) {
-                    for (String profile : p.getProfilesWithDependencies()) {
-                        c.limits.add(Texts.t("excl.missing.profile", profile, p.gav()));
+                    for (PomFile.Profile profile : p.getUndecidedProfiles()) {
+                        if (profile.bringsDependencies()) {
+                            c.limits.add(Texts.t("excl.missing.profile", profile.getId(), p.gav()));
+                        }
                     }
                 }
                 for (Declared d : model.getDependencies().values()) {

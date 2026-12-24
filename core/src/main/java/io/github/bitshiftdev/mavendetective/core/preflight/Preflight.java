@@ -234,6 +234,7 @@ public final class Preflight {
         Path userHome = Paths.get(System.getProperty("user.home"));
         Map<String, String> env = new HashMap<String, String>(System.getenv());
         PathMapper paths = PathMapper.NONE;
+        boolean windows = Host.local().isWindows();
         Cancellation cancellation = Cancellation.NONE;
         RepositoryProbe probe;
         String nexus;
@@ -262,6 +263,7 @@ public final class Preflight {
         /** Benutzerverzeichnis, Umgebung und Pfad-Übersetzung von {@code host} (Maven in WSL, IDE unter Windows). */
         public Options host(Host host) {
             this.paths = host.getPaths();
+            this.windows = host.isWindows();
             return userHome(host.getUserHome()).env(host.getEnv());
         }
         public Options cancellation(Cancellation c) { this.cancellation = c == null ? Cancellation.NONE : c; return this; }

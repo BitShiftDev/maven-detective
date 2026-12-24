@@ -41,19 +41,23 @@ class PomLocatorTest {
         Files.write(file, content.getBytes(StandardCharsets.UTF_8));
     }
 
+    private PomLocator locator(PomCache shared, Cancellation cancellation) {
+        return new PomLocator(new ProjectPoms(tmp, cancellation, shared), tmp.resolve("repo"), ProfileContext.UNKNOWN);
+    }
+
     @Test
     void ohneAbbruchWirdGelesen() throws IOException {
         Path pom = tmp.resolve("pom.xml");
         write(pom, "<project><groupId>g</groupId><artifactId>a</artifactId><version>1</version></project>");
-        assertNotNull(new PomLocator(tmp, tmp.resolve("repo"), new PomCache(), Cancellation.NONE).load(pom));
+        assertNotNull(locator(new PomCache(), Cancellation.NONE).load(pom));
     }
 
     @Test
     void abbruchGehtDurchLoadMitUndOhneGemeinsamenCache() throws IOException {
         Path pom = tmp.resolve("pom.xml");
         write(pom, "<project><kaputt");   // Lesefehler würden intern gefangen – der Abbruch nicht
-        assertThrows(Cancelled.class, () -> new PomLocator(tmp, tmp.resolve("repo"), new PomCache(), ALWAYS).load(pom));
-        assertThrows(Cancelled.class, () -> new PomLocator(tmp, tmp.resolve("repo"), null, ALWAYS).load(pom));
+        assertThrows(Cancelled.class, () -> locator(new PomCache(), ALWAYS).load(pom));
+        assertThrows(Cancelled.class, () -> locator(null, ALWAYS).load(pom));
     }
 
     @Test
@@ -67,7 +71,7 @@ class PomLocatorTest {
                 }
             }
         };
-        PomLocator locator = new PomLocator(tmp, tmp.resolve("repo"), null, nurScan);
+        PomLocator locator = locator(null, nurScan);
         assertThrows(Cancelled.class, () -> locator.byCoordinates("g", "m", "1"));
     }
 
@@ -76,7 +80,7 @@ class PomLocatorTest {
         Path pom = tmp.resolve("pom.xml");
         write(pom, "<project><groupId>g</groupId><artifactId>a</artifactId><version>1</version></project>");
         boolean[] cancel = {false};
-        PomLocator locator = new PomLocator(tmp, tmp.resolve("repo"), null, () -> {
+        PomLocator locator = locator(null, () -> {
             if (cancel[0]) {
                 throw new Cancelled();
             }

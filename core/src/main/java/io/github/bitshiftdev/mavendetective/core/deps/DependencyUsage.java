@@ -262,6 +262,11 @@ public final class DependencyUsage {
                         "file", file, "line", String.valueOf(declared.dep.getLine())));
                 return out;
             }
+            if (declared.dep.getProfile() != null) {
+                out.add(FixAction.of(FixAction.OPEN_FILE, Texts.t("fix.open.in.profile", entry.ga(), declared.dep.getProfile()),
+                        "file", file, "line", String.valueOf(declared.dep.getLine())));
+                return out;
+            }
             if (kind == Kind.TEST_ONLY) {
                 out.add(FixAction.of(FixAction.SET_SCOPE, Texts.t("usage.fix.scope.test", entry.ga()),
                         "file", file, "artifact", entry.ga(), "scope", "test", "classifier", declared.dep.getClassifier(),

@@ -15,11 +15,12 @@ import io.github.bitshiftdev.mavendetective.core.deps.ModuleClasspath;
 import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.Evidence;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
+import io.github.bitshiftdev.mavendetective.core.env.RunArguments;
 import io.github.bitshiftdev.mavendetective.core.model.ErrorRecord;
 import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel;
 import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
 import io.github.bitshiftdev.mavendetective.core.pom.PomLocator;
-import io.github.bitshiftdev.mavendetective.core.pom.ProjectPoms;
+import io.github.bitshiftdev.mavendetective.core.pom.ProfileContext;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -199,13 +200,17 @@ final class ClasspathChecks {
             Hit h = excluded.get(0);
             ExclusionAudit.Finding f = h.getExclusion();
             String dep = f.getDependency().ga();
+            FixAction remove = f.getDependency().getProfile() != null
+                    ? FixAction.of(FixAction.OPEN_FILE, Texts.t("fix.open.in.profile", dep, f.getDependency().getProfile()),
+                            "file", f.getFile(), "line", String.valueOf(f.getLine()))
+                    : FixAction.of(FixAction.REMOVE_EXCLUSION, Texts.t("check.origin.excluded.fix", f.getExclusion().ga(), dep),
+                            "file", f.getFile(), "artifact", dep, "exclusion", f.getExclusion().ga(),
+                            "section", f.isManaged() ? "dependencyManagement" : "dependencies");
             return CheckResult.confirmed()
                     .cause(Texts.t("check.origin.excluded.cause", className, h.label(), f.getExclusion().ga(), dep, moduleName))
                     .evidence(Evidence.file(Texts.t("check.origin.excluded.evidence", f.getExclusion().ga(), dep), f.getFile(), f.getLine()))
                     .evidence(Evidence.file(Texts.t("check.origin.jar.has", h.label()), h.getFile().toString(), -1))
-                    .fix(FixAction.of(FixAction.REMOVE_EXCLUSION, Texts.t("check.origin.excluded.fix", f.getExclusion().ga(), dep),
-                            "file", f.getFile(), "artifact", dep, "exclusion", f.getExclusion().ga(),
-                            "section", f.isManaged() ? "dependencyManagement" : "dependencies"));
+                    .fix(remove);
         }
         Hit d = best(o.hits(Where.DISPLACED), false);
         if (d != null) {
@@ -463,17 +468,14 @@ final class ClasspathChecks {
             if (root == null || repo == null) {
                 return null;
             }
-            Project p = new Project(new PomLocator(root, repo, null, ctx.cancellation()), root, ctx.cancellation());
-            for (ProjectPoms.Pom pom : ctx.projectPoms().all()) {
-                if (!pom.parseable) {
-                    continue;
-                }
-                PomFile f = p.locator.load(pom.file);
-                if (f != null) {
-                    p.poms.add(f);
-                    p.reactor.put(f.getGroupId() + ":" + f.getArtifactId(), f);
-                    p.files.add(f.getFile());
-                }
+            RunArguments run = RunArguments.ofProfileList(ctx.failure().getSession().getActiveProfiles());
+            ProfileContext profiles = ProfileContext.builder().explicit(run.getActiveProfiles(), run.getInactiveProfiles())
+                    .javaVersion(ctx.env().getRunnerJavaVersion()).build();
+            Project p = new Project(new PomLocator(ctx.projectPoms(), repo, profiles), root, ctx.cancellation());
+            for (PomFile f : p.locator.reactorPoms()) {
+                p.poms.add(f);
+                p.reactor.put(f.getGroupId() + ":" + f.getArtifactId(), f);
+                p.files.add(f.getFile());
             }
             return p.poms.isEmpty() ? null : p;
         }
@@ -600,6 +602,10 @@ final class ClasspathChecks {
             String file = own.declaredIn.getFile().toString();
             if (!own.declaredIn.getFile().equals(module.getFile())) {
                 return FixAction.of(FixAction.OPEN_FILE, Texts.t("check.location.inherited", h.ga(), own.declaredIn.getArtifactId()),
+                        "file", file, "line", String.valueOf(own.dep.getLine()));
+            }
+            if (own.dep.getProfile() != null) {
+                return FixAction.of(FixAction.OPEN_FILE, Texts.t("fix.open.in.profile", h.ga(), own.dep.getProfile()),
                         "file", file, "line", String.valueOf(own.dep.getLine()));
             }
             return FixAction.of(FixAction.SET_SCOPE, Texts.t("check.location.scope.fix", h.ga()),

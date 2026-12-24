@@ -1,6 +1,8 @@
 package io.github.bitshiftdev.mavendetective.core.snapshot;
 
+import io.github.bitshiftdev.mavendetective.core.env.RunArguments;
 import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
+import io.github.bitshiftdev.mavendetective.core.pom.ProfileContext;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -22,7 +24,7 @@ import java.util.regex.Pattern;
  * <p>Die IDE liest die aufgelösten Dependencies aus ihrem Maven-Import; der kennt die {@code -P}/{@code -D} einer
  * Run-Konfiguration nicht. Was ein Profil an direkten Dependencies mitbringt, lässt sich aber sicher aus der POM
  * ablesen, solange das Profil nicht von der Umgebung abhängt. Unsichere Einträge fehlen lieber, als dass sie raten:
- * Profile mit {@code <activation>} (außer {@code activeByDefault}), Versionen ohne Angabe (Management) oder mit
+ * Profile, deren {@code <activation>} von JDK, System oder Umgebung abhängt, Versionen ohne Angabe (Management) oder mit
  * nicht auflösbarem {@code ${…}}.
  *
  * <p>Profile werden wie bei Maven je POM injiziert (Profil gewinnt), dann wird vererbt (Kind gewinnt);
@@ -76,6 +78,10 @@ public final class DeclaredVersions {
         Map<String, String> props = new HashMap<String, String>();
         Set<String> unsure = new HashSet<String>();
         boolean unsureProps = false;
+        PomFile module = chain.get(chain.size() - 1);
+        // nur die Argumente: Was von JDK, System oder Umgebung abhängt, bleibt offen
+        ProfileContext context = ProfileContext.builder().explicit(run.getActiveProfiles(), run.getInactiveProfiles())
+                .userProperties(run.getProperties()).build();
         for (PomFile pom : chain) {
             Map<String, String> own = new LinkedHashMap<String, String>();
             for (PomFile.Dep d : pom.getDependencies()) {
@@ -84,29 +90,26 @@ public final class DeclaredVersions {
             for (PomFile.Property p : pom.getProperties().values()) {
                 props.put(p.getName(), p.getValue());
             }
-            for (PomFile.Profile profile : pom.getProfiles()) {
-                Boolean active = active(pom, profile, run);
-                if (active == null) {
-                    for (PomFile.Dep d : profile.getDependencies()) {
-                        unsure.add(key(d));
-                    }
-                    unsureProps |= !profile.getProperties().isEmpty();
-                    continue;
+            ProfileContext.Selection profiles = context.select(pom, module);
+            for (PomFile.Profile profile : profiles.getUndecided()) {
+                for (PomFile.Dep d : profile.getDependencies()) {
+                    unsure.add(key(d));
                 }
-                if (!active) {
-                    continue;
-                }
+                unsureProps |= !profile.getProperties().isEmpty();
+            }
+            for (PomFile.Profile profile : profiles.getActive()) {
                 for (PomFile.Dep d : profile.getDependencies()) {
                     String k = key(d);
                     if (d.getVersion() != null || !own.containsKey(k)) {
                         own.put(k, d.getVersion());
                     }
                 }
-                props.putAll(profile.getProperties());
+                for (PomFile.Property p : profile.getProperties().values()) {
+                    props.put(p.getName(), p.getValue());
+                }
             }
             versions.putAll(own);   // Kind gewinnt
         }
-        PomFile module = chain.get(chain.size() - 1);
         props.put("project.version", module.getVersion());
         props.put("project.groupId", module.getGroupId());
         props.put("project.artifactId", module.getArtifactId());
@@ -126,36 +129,6 @@ public final class DeclaredVersions {
             }
         }
         return out;
-    }
-
-    /**
-     * Ist das Profil in diesem Lauf aktiv? {@code null}: hängt von der Umgebung ab. {@code -P} entscheidet immer;
-     * {@code activeByDefault} gilt nur, solange kein anderes Profil derselben POM sicher aktiv ist.
-     */
-    static Boolean active(PomFile pom, PomFile.Profile profile, RunArguments run) {
-        Boolean explicit = profile.getId() == null ? null : run.explicit(profile.getId());
-        if (explicit != null) {
-            return explicit;
-        }
-        switch (profile.getActivation()) {
-            case NONE:
-                return Boolean.FALSE;
-            case CONDITION:
-                return null;
-            default:
-                boolean unsure = false;
-                for (PomFile.Profile other : pom.getProfiles()) {
-                    if (other == profile) {
-                        continue;
-                    }
-                    Boolean ex = other.getId() == null ? null : run.explicit(other.getId());
-                    if (Boolean.TRUE.equals(ex)) {
-                        return Boolean.FALSE;
-                    }
-                    unsure |= ex == null && other.getActivation() == PomFile.Profile.Activation.CONDITION;
-                }
-                return unsure ? null : Boolean.TRUE;
-        }
     }
 
     private static String key(PomFile.Dep d) {

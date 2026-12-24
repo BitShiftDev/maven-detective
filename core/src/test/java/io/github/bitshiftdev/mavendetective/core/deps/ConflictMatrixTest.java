@@ -227,6 +227,7 @@ class ConflictMatrixTest {
         write(project.resolve("pom.xml"), """
                 <project>
                   <groupId>com.acme</groupId><artifactId>parent</artifactId><version>1.0</version><packaging>pom</packaging>
+                  <modules><module>a</module><module>b</module><module>c</module></modules>
                 </project>
                 """);
         write(project.resolve("b/pom.xml"), """
@@ -258,5 +259,39 @@ class ConflictMatrixTest {
         String md = m.markdown(false);
         assertTrue(md.contains("| Artifact | a | b | c | Vorschlag |"), md);
         assertTrue(md.contains("| `org.lib:lib` | **1.0** | 2.0 | **1.5** | 2.0 in `parent` (2 Stellen überstimmen ihn) |"), md);
+    }
+
+    @Test
+    void managementInAnActiveProfileBlocksThePin() throws IOException {
+        write(project.resolve("c/pom.xml"), module("c", """
+                  <dependencies>
+                    <dependency>
+                      <groupId>org.lib</groupId>
+                      <artifactId>lib</artifactId>
+                    </dependency>
+                  </dependencies>
+                  <profiles>
+                    <profile>
+                      <id>old</id>
+                      <activation><activeByDefault>true</activeByDefault></activation>
+                      <dependencyManagement>
+                        <dependencies>
+                          <dependency>
+                            <groupId>org.lib</groupId>
+                            <artifactId>lib</artifactId>
+                            <version>1.5</version>
+                          </dependency>
+                        </dependencies>
+                      </dependencyManagement>
+                    </profile>
+                  </profiles>
+                """));
+        ConflictMatrix m = build(true);
+        Row lib = row(m, "org.lib:lib");
+        assertEquals("1.5", lib.cell(module(m, "c")).getVersion());
+        ConflictMatrix.Pin pin = lib.getPin();
+        assertNotNull(pin, lib.getPinProblem());
+        assertEquals(2, pin.getBlockers().size());
+        assertTrue(pin.getBlockers().get(1).getText().startsWith("Profil old in c verwaltet Version 1.5"), pin.getBlockers().get(1).getText());
     }
 }

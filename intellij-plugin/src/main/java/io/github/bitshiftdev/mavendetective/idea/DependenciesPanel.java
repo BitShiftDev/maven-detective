@@ -19,9 +19,12 @@ import io.github.bitshiftdev.mavendetective.core.deps.DepNode;
 import io.github.bitshiftdev.mavendetective.core.deps.VersionExplainer;
 import io.github.bitshiftdev.mavendetective.core.deps.VersionExplanation;
 import io.github.bitshiftdev.mavendetective.core.env.Environment;
+import io.github.bitshiftdev.mavendetective.core.env.RunArguments;
 import io.github.bitshiftdev.mavendetective.core.pom.PomCache;
 import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
 import io.github.bitshiftdev.mavendetective.core.pom.PomLocator;
+import io.github.bitshiftdev.mavendetective.core.pom.ProfileContext;
+import io.github.bitshiftdev.mavendetective.core.pom.ProjectPoms;
 import io.github.bitshiftdev.mavendetective.idea.ui.DetectivePanel;
 import io.github.bitshiftdev.mavendetective.idea.ui.Mascot;
 import io.github.bitshiftdev.mavendetective.idea.ui.Responsive;
@@ -349,7 +352,10 @@ public final class DependenciesPanel extends DetectivePanel {
         return new VersionExplainer(locator, root).explain(module, groupId, artifactId, tree);
     }
 
-    /** POM-Zugriff für den Reactor; lokales Repository aus dem IDE-Modell, sonst wie Maven es fände. */
+    /**
+     * POM-Zugriff für den Reactor; lokales Repository aus dem IDE-Modell, sonst wie Maven es fände. Profile gelten wie im
+     * Maven-Tool-Window angehakt; solche mit Bedingung bleiben offen, wenn sie dort weder an- noch abgeschaltet sind.
+     */
     static PomLocator locator(Project project, @Nullable Path root) {
         return locator(project, root, null, Cancellation.NONE);
     }
@@ -363,6 +369,9 @@ public final class DependenciesPanel extends DetectivePanel {
         if (repo == null) {
             repo = Environment.builder().projectDirectory(root).host(IdeWsl.host(project)).build().getLocalRepository();
         }
-        return new PomLocator(root, repo, cache, cancellation);
+        RunArguments imported = IdeMaven.runArguments(project, null);
+        ProfileContext profiles = ProfileContext.builder()
+                .explicit(imported.getActiveProfiles(), imported.getInactiveProfiles()).build();
+        return new PomLocator(new ProjectPoms(root, cancellation, cache), repo, profiles);
     }
 }

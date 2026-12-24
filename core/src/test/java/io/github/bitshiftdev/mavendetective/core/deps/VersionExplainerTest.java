@@ -1,5 +1,7 @@
 package io.github.bitshiftdev.mavendetective.core.deps;
 
+import io.github.bitshiftdev.mavendetective.core.testkit.TestPom;
+import io.github.bitshiftdev.mavendetective.core.testkit.ProjectFiles;
 import io.github.bitshiftdev.mavendetective.core.deps.VersionExplanation.Source;
 import io.github.bitshiftdev.mavendetective.core.deps.VersionExplanation.Station;
 import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel;
@@ -17,6 +19,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -201,7 +204,9 @@ class VersionExplainerTest {
         assertEquals(10, app.getProperties().get("direct.version").getLine());
         assertEquals(3, app.getParentLine());
         PomFile root = locator.load(project);
-        assertEquals(List.of("legacy"), root.getProfilesTouchingVersions());
+        assertEquals(1, root.getProfiles().size());
+        assertEquals("legacy", root.getProfiles().get(0).getId());
+        assertTrue(root.getProfiles().get(0).touchesVersions());
         assertTrue(root.getManagedDependencies().get(1).isImport());
     }
 
@@ -399,5 +404,21 @@ class VersionExplainerTest {
         PomFile pom = PomFile.parse(tmp.resolve("bom/pom.xml"), "\uFEFF<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
                 + "<project><groupId>g</groupId><artifactId>a</artifactId><version>1</version></project>");
         assertEquals("a", pom.getArtifactId());
+    }
+
+    @Test
+    void stationNenntDasAktiveProfilUndDerHinweisNurDieAnderen() throws IOException {
+        Path dir = tmp.resolve("profil");
+        String managed = "<dependencyManagement><dependencies><dependency><groupId>org.lib</groupId><artifactId>lib</artifactId>"
+                + "<version>%s</version></dependency></dependencies></dependencyManagement>";
+        ProjectFiles.write(dir.resolve("pom.xml"), TestPom.of("g", "a", "1").dependency("org.lib", "lib", null)
+                .profile("neu", "<activeByDefault>true</activeByDefault>", managed.formatted("2.0"))
+                .profile("alt", "", managed.formatted("1.0")).xml());
+        PomLocator locator = new PomLocator(dir, tmp.resolve("leer"));
+        VersionExplanation x = new VersionExplainer(locator, dir).explain(locator.load(dir.resolve("pom.xml")), "org.lib", "lib", null);
+        assertEquals("2.0", x.getVersion());
+        assertTrue(first(x, Station.Kind.MANAGED).getText().contains("Profil neu"), x.lines().toString());
+        assertTrue(hintContains(x, "nicht aktiv sind: [alt (a)]"), x.lines().toString());
+        assertFalse(hintContains(x, "neu"), x.lines().toString());
     }
 }

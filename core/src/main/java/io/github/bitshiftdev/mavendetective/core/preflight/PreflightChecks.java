@@ -342,7 +342,7 @@ final class PreflightChecks {
         }
         List<ProjectPoms.Pom> all = ctx.modulePoms();
         for (ProjectPoms.Pom p : all) {
-            if (p.parseable) {
+            if (p.isParseable()) {
                 continue;
             }
             String message = Texts.t("unknown");
@@ -359,16 +359,19 @@ final class PreflightChecks {
                     .evidence(Evidence.file(message, p.file.toString(), line))
                     .fix(open(p.file, line, Texts.t("check.open.pom"))));
         }
+        if (ctx.projectPoms().isTruncated()) {
+            items.add(Item.warning(Topic.PROJECT, Texts.t("pom.truncated", all.size())));
+        }
+        modelVersion(ctx, items);
         for (PomFile pom : ctx.poms()) {
             Path dir = pom.getFile().getParent();
-            for (String module : pom.getModules()) {
-                Path target = dir.resolve(module).normalize();
-                Path file = Files.isDirectory(target) ? target.resolve("pom.xml") : target;
-                if (Files.isRegularFile(file)) {
+            for (PomFile.ModuleEntry module : ctx.projectPoms().modules(pom, ctx.profiles())) {
+                Path file = ProjectPoms.moduleFile(pom, module);
+                if (file == null || Files.isRegularFile(file)) {
                     continue;
                 }
-                int line = lineOf(ctx, pom.getFile(), "<module>" + module + "</module>");
-                items.add(Item.error(Topic.PROJECT, Texts.t("preflight.project.module", module, ctx.project.relativize(pom.getFile())))
+                int line = module.getLine();
+                items.add(Item.error(Topic.PROJECT, Texts.t("preflight.project.module", module.getPath(), ctx.project.relativize(pom.getFile())))
                         .evidence(Evidence.file(Texts.t("preflight.project.module.expected", file), pom.getFile().toString(), line))
                         .fix(open(pom.getFile(), line, Texts.t("check.open.pom"))));
             }
@@ -414,31 +417,62 @@ final class PreflightChecks {
     }
 
     /**
+     * POMs, die nur Maven 4 liest: Modell 4.1.0 oder {@code <subprojects>}. Maven 3 bricht damit beim Einlesen ab
+     * ("'modelVersion' of '4.1.0' is newer than the versions supported", "Unrecognised tag: 'subprojects'").
+     */
+    private static void modelVersion(PreflightContext ctx, List<Item> items) {
+        MavenBehavior behavior = ctx.behavior();
+        if (behavior.isMaven4()) {
+            return;
+        }
+        List<PomFile> newer = new ArrayList<PomFile>();
+        for (PomFile pom : ctx.poms()) {
+            if (pom.needsMaven4()) {
+                newer.add(pom);
+            }
+        }
+        if (newer.isEmpty()) {
+            return;
+        }
+        Item item = behavior.isAssumed() ? Item.warning(Topic.PROJECT, Texts.t("preflight.project.model.unknown", newer.size()))
+                : Item.error(Topic.PROJECT, Texts.t("preflight.project.model", newer.size(), behavior.getVersion()));
+        for (int i = 0; i < newer.size() && i < MAX_EVIDENCE; i++) {
+            PomFile pom = newer.get(i);
+            item.evidence(Evidence.file(pom.isModel400() ? "<subprojects>" : "modelVersion " + pom.getModelVersion(),
+                    pom.getFile().toString(), pom.getMaven4Line()));
+        }
+        PomFile first = newer.get(0);
+        items.add(item.fix(FixAction.of(FixAction.MANUAL, Texts.t("preflight.project.model.fix")))
+                .fix(open(first.getFile(), first.getMaven4Line(), Texts.t("check.open.pom"))));
+    }
+
+    /**
      * Dependencies ohne Version, die auch kein dependencyManagement verwaltet – Maven bricht beim
-     * Einlesen ab ("dependencies.dependency.version is missing"). Nur wenn Parents und BOMs vollständig
-     * vorliegen, sonst könnte die Version von dort kommen.
+     * Einlesen ab ("dependencies.dependency.version is missing"). Aktive Profile zählen mit. Nur wenn Parents und BOMs
+     * vollständig vorliegen und kein unentschiedenes Profil verwaltet, sonst könnte die Version von dort kommen.
      */
     private static void versionless(PreflightContext ctx, PomFile pom, List<Item> items) {
         EffectiveModel model = ctx.model(pom);
         List<PomFile> chain = model.getChain();
-        if (!model.getMissingImports().isEmpty() || chain.isEmpty() || chain.get(chain.size() - 1).hasParent()) {
+        if (!model.getMissingImports().isEmpty() || chain.get(chain.size() - 1).hasParent()) {
             return;
         }
-        for (PomFile.Dep d : pom.getDependencies()) {
-            if (d.getVersion() != null || d.getGroupId() == null || d.getArtifactId() == null
-                    || model.managed(d.getGroupId(), d.getArtifactId()) != null) {
+        for (PomFile p : chain) {
+            for (PomFile.Profile undecided : p.getUndecidedProfiles()) {
+                if (!undecided.getManagedDependencies().isEmpty()) {
+                    return;
+                }
+            }
+        }
+        for (EffectiveModel.Declared declared : model.getDependencies().values()) {
+            PomFile.Dep d = declared.dep;
+            if (declared.declaredIn != model.getPom() || d.getVersion() != null || d.ga().contains("${") || model.managed(d) != null) {
                 continue;
             }
             items.add(Item.error(Topic.PROJECT, Texts.t("preflight.project.no.version", d.ga(), ctx.project.relativize(pom.getFile())))
                     .evidence(Evidence.file(Texts.t("preflight.project.no.version.evidence"), pom.getFile().toString(), Math.max(1, d.getLine())))
                     .fix(open(pom.getFile(), d.getLine(), Texts.t("check.open.pom"))));
         }
-    }
-
-    private static int lineOf(PreflightContext ctx, Path file, String needle) {
-        ProjectPoms.Pom p = ctx.projectPoms().read(file);
-        int line = p == null ? -1 : p.lineOf(needle);
-        return Math.max(1, line);
     }
 
     // ------------------------------------------------------------------ lokales Repository

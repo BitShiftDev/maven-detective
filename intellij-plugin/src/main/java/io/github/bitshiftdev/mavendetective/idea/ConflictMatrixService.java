@@ -14,7 +14,6 @@ import io.github.bitshiftdev.mavendetective.core.deps.ConflictMatrix;
 import io.github.bitshiftdev.mavendetective.core.deps.DepNode;
 import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
 import io.github.bitshiftdev.mavendetective.core.pom.PomLocator;
-import io.github.bitshiftdev.mavendetective.core.pom.ProjectPoms;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -217,12 +216,7 @@ public final class ConflictMatrixService implements Disposable {
         }
         if (poms.isEmpty() && root != null) {
             // Kein Maven-Import: wenigstens die POMs auf der Platte auswerten
-            for (ProjectPoms.Pom p : new ProjectPoms(root).all()) {
-                PomFile f = locator.load(p.file);
-                if (f != null) {
-                    poms.add(f);
-                }
-            }
+            poms.addAll(locator.reactorPoms());
         }
         if (poms.isEmpty()) {
             return null;

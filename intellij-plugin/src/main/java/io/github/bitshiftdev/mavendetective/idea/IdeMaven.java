@@ -18,10 +18,10 @@ import com.intellij.openapi.util.Disposer;
 import com.intellij.openapi.vfs.VirtualFile;
 import io.github.bitshiftdev.mavendetective.core.deps.DepNode;
 import io.github.bitshiftdev.mavendetective.core.env.BuildSetup;
+import io.github.bitshiftdev.mavendetective.core.env.RunArguments;
 import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
 import io.github.bitshiftdev.mavendetective.core.snapshot.BuildSnapshot;
 import io.github.bitshiftdev.mavendetective.core.snapshot.DeclaredVersions;
-import io.github.bitshiftdev.mavendetective.core.snapshot.RunArguments;
 import io.github.bitshiftdev.mavendetective.core.snapshot.SnapshotStore;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -325,7 +325,9 @@ final class IdeMaven {
         if (repo != null) {
             s.setLocalRepository(repo.toString());
         }
-        s.getProfiles().addAll(cfg == null ? importArguments(manager).profileList() : runArguments(project, cfg).profileList());
+        RunArguments arguments = cfg == null ? importArguments(manager) : runArguments(project, cfg);
+        s.getProfiles().addAll(arguments.profileList());
+        s.getProperties().putAll(arguments.getProperties());
         // .mvn/maven.config und .mvn/jvm.config liest Maven selbst – in IDE und Terminal gleich
         BuildSetup files = cliSetup(project);
         s.setMavenConfig(files.getMavenConfig());

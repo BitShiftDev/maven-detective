@@ -13,7 +13,9 @@ import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator;
 import io.github.bitshiftdev.mavendetective.core.deps.VersionExplainer;
 import io.github.bitshiftdev.mavendetective.core.deps.VersionExplanation;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
+import io.github.bitshiftdev.mavendetective.core.env.BuildProfiles;
 import io.github.bitshiftdev.mavendetective.core.env.Environment;
+import io.github.bitshiftdev.mavendetective.core.env.Host;
 import io.github.bitshiftdev.mavendetective.core.fix.FixExecutor;
 import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
 import io.github.bitshiftdev.mavendetective.core.pom.PomLocator;
@@ -56,7 +58,7 @@ final class DependencyCommands {
         }
         Path root = projectRoot(o);
         Map<String, DepNode> trees = trees(o, err, stdin);
-        PomLocator locator = new PomLocator(root, localRepository(o, root));
+        PomLocator locator = locator(root, localRepository(o, root));
         VersionExplainer explainer = new VersionExplainer(locator, root);
         List<PomFile> modules = new ArrayList<PomFile>();
         if (o.module != null) {
@@ -67,11 +69,7 @@ final class DependencyCommands {
             }
             modules.add(m);
         } else {
-            for (ProjectPoms.Pom p : new ProjectPoms(root).all()) {
-                PomFile m = locator.load(p.file);
-                if (m == null) {
-                    continue;
-                }
+            for (PomFile m : projectPoms(locator, err)) {
                 DepNode tree = trees.get(m.getGroupId() + ":" + m.getArtifactId());
                 if (tree != null && !tree.findAll(ga[0], ga[1]).isEmpty()
                         || locator.model(m).declared(ga[0], ga[1]) != null) {
@@ -160,14 +158,8 @@ final class DependencyCommands {
     static int matrix(CliOptions o, PrintStream out, PrintStream err, InputStream stdin) throws IOException {
         Path root = projectRoot(o);
         Map<String, DepNode> trees = trees(o, err, stdin);
-        PomLocator locator = new PomLocator(root, localRepository(o, root));
-        List<PomFile> poms = new ArrayList<PomFile>();
-        for (ProjectPoms.Pom p : new ProjectPoms(root).all()) {
-            PomFile m = locator.load(p.file);
-            if (m != null) {
-                poms.add(m);
-            }
-        }
+        PomLocator locator = locator(root, localRepository(o, root));
+        List<PomFile> poms = projectPoms(locator, err);
         if (poms.isEmpty()) {
             return noPom(root, err);
         }
@@ -185,14 +177,16 @@ final class DependencyCommands {
         return 0;
     }
 
-    /** POMs des Projekts unter {@code root}, frisch gelesen über {@code locator}. */
-    private static List<PomFile> projectPoms(PomLocator locator, Path root) {
-        List<PomFile> poms = new ArrayList<PomFile>();
-        for (ProjectPoms.Pom p : new ProjectPoms(root).all()) {
-            PomFile m = locator.load(p.file);
-            if (m != null) {
-                poms.add(m);
-            }
+    /** Liest die POMs frisch; Profile gelten wie bei einem {@code mvn} ohne weitere Argumente. */
+    private static PomLocator locator(Path root, Path repository) {
+        return new PomLocator(new ProjectPoms(root), repository, BuildProfiles.commandLine(root, Host.local()));
+    }
+
+    /** Lesbare POMs des Projekts; sagt auf {@code err}, wenn es mehr Module gibt, als gelesen werden. */
+    private static List<PomFile> projectPoms(PomLocator locator, PrintStream err) {
+        List<PomFile> poms = locator.reactorPoms();
+        if (locator.isTruncated()) {
+            err.println(Texts.t("pom.truncated", poms.size()));
         }
         return poms;
     }
@@ -207,8 +201,8 @@ final class DependencyCommands {
         Path root = projectRoot(o);
         Map<String, DepNode> trees = trees(o, err, stdin);
         Path repo = localRepository(o, root);
-        PomLocator locator = new PomLocator(root, repo);
-        List<PomFile> poms = projectPoms(locator, root);
+        PomLocator locator = locator(root, repo);
+        List<PomFile> poms = projectPoms(locator, err);
         if (poms.isEmpty()) {
             return noPom(root, err);
         }
@@ -222,8 +216,8 @@ final class DependencyCommands {
                     out.println(a + " (" + Texts.t(f.getStatus() == ExclusionAudit.Status.STALE ? "excl.status.stale" : "excl.status.redundant") + ")");
                 }
                 removed++;
-                locator = new PomLocator(root, repo);
-                audit = ExclusionAudit.build(locator, projectPoms(locator, root), trees);
+                locator = locator(root, repo);
+                audit = ExclusionAudit.build(locator, projectPoms(locator, err), trees);
             }
             out.println(removed == 0 ? Texts.t("cli.nothing.to.remove") : Texts.t("cli.exclusions.removed", removed));
             if (audit.count(ExclusionAudit.Status.UNKNOWN) > 0) {
@@ -250,8 +244,8 @@ final class DependencyCommands {
     static int duplicates(CliOptions o, PrintStream out, PrintStream err, InputStream stdin) throws IOException {
         Path root = projectRoot(o);
         Map<String, DepNode> trees = trees(o, err, stdin);
-        PomLocator locator = new PomLocator(root, localRepository(o, root));
-        List<PomFile> poms = projectPoms(locator, root);
+        PomLocator locator = locator(root, localRepository(o, root));
+        List<PomFile> poms = projectPoms(locator, err);
         if (poms.isEmpty()) {
             return noPom(root, err);
         }
@@ -307,8 +301,8 @@ final class DependencyCommands {
     static int analyze(CliOptions o, PrintStream out, PrintStream err, InputStream stdin) throws IOException {
         Path root = projectRoot(o);
         Map<String, DepNode> trees = trees(o, err, stdin);
-        PomLocator locator = new PomLocator(root, localRepository(o, root));
-        List<PomFile> poms = projectPoms(locator, root);
+        PomLocator locator = locator(root, localRepository(o, root));
+        List<PomFile> poms = projectPoms(locator, err);
         if (poms.isEmpty()) {
             return noPom(root, err);
         }
@@ -377,8 +371,8 @@ final class DependencyCommands {
         Path root = projectRoot(o);
         Map<String, DepNode> trees = trees(o, err, stdin);
         Path repo = localRepository(o, root);
-        PomLocator locator = new PomLocator(root, repo);
-        List<PomFile> poms = projectPoms(locator, root);
+        PomLocator locator = locator(root, repo);
+        List<PomFile> poms = projectPoms(locator, err);
         if (poms.isEmpty()) {
             return noPom(root, err);
         }
@@ -409,8 +403,8 @@ final class DependencyCommands {
                     }
                     break;
                 }
-                locator = new PomLocator(root, repo);
-                poms = projectPoms(locator, root);
+                locator = locator(root, repo);
+                poms = projectPoms(locator, err);
                 UpgradeSimulator.Result next = UpgradeSimulator.simulate(locator, poms, request, trees, null);
                 boolean progress = !next.getMissing().equals(result.getMissing());
                 result = next;

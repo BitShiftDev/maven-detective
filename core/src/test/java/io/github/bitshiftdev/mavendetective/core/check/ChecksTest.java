@@ -157,7 +157,7 @@ class ChecksTest {
     @Test
     void reactorSiblingSuggestsAlsoMake() throws Exception {
         Environment env = env(new HashMap<>(), null);
-        write(project.resolve("pom.xml"), "<project><groupId>com.acme</groupId><artifactId>root</artifactId><version>1.0-SNAPSHOT</version></project>");
+        write(project.resolve("pom.xml"), "<project><groupId>com.acme</groupId><artifactId>root</artifactId><version>1.0-SNAPSHOT</version><packaging>pom</packaging><modules><module>core</module></modules></project>");
         write(project.resolve("core/pom.xml"), "<project><parent><groupId>com.acme</groupId><artifactId>root</artifactId><version>1.0-SNAPSHOT</version></parent><artifactId>core</artifactId></project>");
         Diagnosis d = diagnose(env, "[ERROR] Failed to execute goal on project web: Could not resolve dependencies for project com.acme:web:jar:1.0-SNAPSHOT: "
                 + "The following artifacts could not be resolved: com.acme:core:jar:1.0-SNAPSHOT (absent): Could not find artifact com.acme:core:jar:1.0-SNAPSHOT");
@@ -168,7 +168,8 @@ class ChecksTest {
     @Test
     void reactorSiblingWithOtherPackagingNamesMissingType() throws Exception {
         Environment env = env(new HashMap<>(), null);
-        write(project.resolve("pom.xml"), "<project><groupId>com.acme</groupId><artifactId>root</artifactId><version>1.0</version><packaging>pom</packaging></project>");
+        write(project.resolve("pom.xml"), "<project><groupId>com.acme</groupId><artifactId>root</artifactId><version>1.0</version><packaging>pom</packaging>"
+                + "<modules><module>web</module><module>app</module></modules></project>");
         write(project.resolve("web/pom.xml"), "<project><parent><groupId>com.acme</groupId><artifactId>root</artifactId><version>1.0</version></parent>\n"
                 + "<artifactId>web</artifactId>\n<packaging>war</packaging>\n</project>");
         write(project.resolve("app/pom.xml"), "<project><parent><groupId>com.acme</groupId><artifactId>root</artifactId><version>1.0</version></parent>\n"
@@ -187,7 +188,8 @@ class ChecksTest {
     @Test
     void earModuleMissingFromDependenciesPointsToEarPom() throws Exception {
         Environment env = env(new HashMap<>(), null);
-        write(project.resolve("pom.xml"), "<project><groupId>com.acme</groupId><artifactId>root</artifactId><version>1.0</version><packaging>pom</packaging></project>");
+        write(project.resolve("pom.xml"), "<project><groupId>com.acme</groupId><artifactId>root</artifactId><version>1.0</version><packaging>pom</packaging>"
+                + "<modules><module>web</module><module>app</module></modules></project>");
         write(project.resolve("web/pom.xml"), "<project><parent><groupId>com.acme</groupId><artifactId>root</artifactId><version>1.0</version></parent>"
                 + "<artifactId>web</artifactId><packaging>war</packaging></project>");
         write(project.resolve("app/pom.xml"), "<project><parent><groupId>com.acme</groupId><artifactId>root</artifactId><version>1.0</version></parent>\n"

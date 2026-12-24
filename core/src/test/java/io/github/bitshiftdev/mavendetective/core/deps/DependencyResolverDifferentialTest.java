@@ -199,6 +199,23 @@ class DependencyResolverDifferentialTest {
             repo.pom("org.x", "x", "1");
             return module(dir, TestPom.of("org.app", "app", "1").dependency("org.g", "group", "1", "<type>pom</type>"));
         }));
+        out.add(Arguments.of("Dependencies und Management aus aktiven Profilen", (Scenario) (dir, repo) -> {
+            String always = "<activeByDefault>true</activeByDefault>";
+            repo.pom(TestPom.of("org.a", "a", "1").dependency("org.b", "b", "1")
+                    .profile("d", always, "<dependencies><dependency><groupId>org.x</groupId><artifactId>x</artifactId>"
+                            + "<version>1</version></dependency></dependencies>")
+                    .profile("aus", "", "<dependencies><dependency><groupId>org.y</groupId><artifactId>y</artifactId>"
+                            + "<version>1</version></dependency></dependencies>"));
+            repo.pom("org.b", "b", "1");
+            repo.pom("org.b", "b", "2");
+            repo.pom("org.c", "c", "1");
+            repo.pom("org.x", "x", "1");
+            return module(dir, TestPom.of("org.app", "app", "1").dependency("org.a", "a", "1")
+                    .profile("d", always, "<dependencyManagement><dependencies><dependency><groupId>org.b</groupId>"
+                            + "<artifactId>b</artifactId><version>2</version></dependency></dependencies></dependencyManagement>"
+                            + "<dependencies><dependency><groupId>org.c</groupId><artifactId>c</artifactId>"
+                            + "<version>1</version></dependency></dependencies>"));
+        }));
         return out.stream();
     }
 

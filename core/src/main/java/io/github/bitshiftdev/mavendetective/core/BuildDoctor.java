@@ -111,6 +111,9 @@ public final class BuildDoctor {
         if (out.isEmpty()) {
             out.add(unknown(lines));
         }
+        if (poms.isTruncated()) {
+            out.set(0, out.get(0).withEvidence(Evidence.hint(Texts.t("pom.truncated", poms.all().size()))));
+        }
         return out;
     }
 

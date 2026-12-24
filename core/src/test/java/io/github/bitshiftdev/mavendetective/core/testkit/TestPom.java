@@ -98,6 +98,19 @@ public final class TestPom {
         return managed(g, a, v, "<type>pom</type>", "<scope>import</scope>");
     }
 
+    /** Profil mit beliebigem Inhalt; {@code activation} ohne das Element selbst, leer = keine Bedingung. */
+    public TestPom profile(String id, String activation, String... content) {
+        StringBuilder sb = new StringBuilder("<profile><id>" + id + "</id>");
+        if (!activation.isEmpty()) {
+            sb.append("<activation>").append(activation).append("</activation>");
+        }
+        for (String c : content) {
+            sb.append(c);
+        }
+        profiles.add(UNIT + UNIT + sb.append("</profile>\n"));
+        return this;
+    }
+
     /** Profil mit eigener Dependency – Editor und Scanner sollen es nie anfassen. */
     public TestPom profileDependency(String id, String g, String a, String v) {
         String inner = UNIT + UNIT;

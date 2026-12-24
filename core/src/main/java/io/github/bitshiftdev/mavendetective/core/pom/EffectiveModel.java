@@ -15,11 +15,11 @@ import java.util.regex.Pattern;
 
 /**
  * Das, was Maven aus einer POM macht – beschränkt auf das, was eine Version bestimmt:
- * Parent-Kette, Properties, geerbte Dependencies und {@code dependencyManagement} inklusive
+ * Parent-Kette, aktive Profile, Properties, geerbte Dependencies und {@code dependencyManagement} inklusive
  * importierter BOMs. Jede Angabe behält ihre Herkunft (Datei und Zeile).
  *
- * <p>Die Regeln folgen Mavens Model-Builder: Erst wird vererbt (das Kind gewinnt), dann
- * interpoliert, und zwar im Kontext des <em>Kindes</em> – auch Einträge aus dem Parent. Danach
+ * <p>Die Regeln folgen Mavens Model-Builder: Erst mischt jede POM ihre aktiven Profile ein, dann wird vererbt (das Kind
+ * gewinnt), dann interpoliert, und zwar im Kontext des <em>Kindes</em> – auch Einträge aus dem Parent. Danach
  * werden BOMs importiert; ihre Einträge sind im Kontext des BOMs interpoliert und kommen nur
  * dazu, wenn der Schlüssel noch frei ist (der erste Import gewinnt).
  */
@@ -39,13 +39,25 @@ public final class EffectiveModel {
         /** {@code null} bei eingebauten Ausdrücken wie {@code project.version}. */
         public final PomFile pom;
         public final int line;
+        /** Id des Profils, das den Wert setzt; {@code null}: steht direkt unter {@code project} oder ist eingebaut. */
+        public final String profile;
         public final List<PropertyOrigin> shadowed = new ArrayList<PropertyOrigin>();
 
-        PropertyOrigin(String name, String value, PomFile pom, int line) {
+        /** Eingebauter Ausdruck. */
+        PropertyOrigin(String name, String value) {
             this.name = name;
             this.value = value;
+            this.pom = null;
+            this.line = -1;
+            this.profile = null;
+        }
+
+        PropertyOrigin(PomFile.Property property, PomFile pom) {
+            this.name = property.getName();
+            this.value = property.getValue();
             this.pom = pom;
-            this.line = line;
+            this.line = property.getLine();
+            this.profile = property.getProfile();
         }
     }
 
@@ -84,12 +96,15 @@ public final class EffectiveModel {
         public final Interpolated version;
         /** Das importierte BOM; {@code null}, wenn es lokal fehlt. */
         public final PomFile bom;
+        /** Modell von {@link #bom}; {@code null}, wenn es fehlt. */
+        final EffectiveModel model;
 
-        ImportStep(PomFile.Dep declaration, PomFile declaredIn, Interpolated version, PomFile bom) {
+        ImportStep(PomFile.Dep declaration, PomFile declaredIn, Interpolated version, EffectiveModel model) {
             this.declaration = declaration;
             this.declaredIn = declaredIn;
             this.version = version;
-            this.bom = bom;
+            this.bom = model == null ? null : model.getPom();
+            this.model = model;
         }
     }
 
@@ -127,6 +142,7 @@ public final class EffectiveModel {
 
     private final PomFile pom;
     private final PomLocator locator;
+    private final ProfileContext profiles;
     private final List<PomFile> chain = new ArrayList<PomFile>();
     private final Map<String, Managed> managed = new LinkedHashMap<String, Managed>();
     private final Map<String, Declared> dependencies = new LinkedHashMap<String, Declared>();
@@ -140,9 +156,11 @@ public final class EffectiveModel {
     private Map<String, List<Managed>> managedByGa;
     private Map<String, List<Declared>> declaredByGa;
 
-    EffectiveModel(PomFile pom, PomLocator locator) {
+    /** @param profiles entscheidet, welche Profile der POM und ihrer Parents gelten */
+    EffectiveModel(PomFile pom, PomLocator locator, ProfileContext profiles) {
         this.pom = pom;
         this.locator = locator;
+        this.profiles = profiles;
     }
 
     void build() {
@@ -160,7 +178,7 @@ public final class EffectiveModel {
         Set<String> seen = new HashSet<String>();
         PomFile current = pom;
         while (current != null && chain.size() < MAX_CHAIN && seen.add(current.getFile().toString())) {
-            chain.add(current);
+            chain.add(prepare(current));
             if (!current.hasParent()) {
                 break;
             }
@@ -170,6 +188,12 @@ public final class EffectiveModel {
             }
             current = parent;
         }
+    }
+
+    /** Was Maven vor der Vererbung tut: weggelassene Koordinaten ergänzen, dann aktive Profile einmischen. */
+    private PomFile prepare(PomFile raw) {
+        PomFile complete = locator.withInferredDependencies(raw);
+        return complete.withProfiles(profiles.select(complete, pom));
     }
 
     /**
@@ -263,14 +287,14 @@ public final class EffectiveModel {
                 }
                 Interpolated v = interpolate(d.getVersion());
                 PomFile bom = v.isResolved() ? locator.byCoordinates(d.getGroupId(), d.getArtifactId(), v.value) : null;
-                ImportStep step = new ImportStep(d, p, v, bom);
+                EffectiveModel bomModel = bom == null ? null : locator.importedModel(bom);
+                ImportStep step = new ImportStep(d, p, v, bomModel);
                 imports.add(step);
-                if (bom == null) {
+                if (bomModel == null) {
                     missingImports.add(step);
                     continue;
                 }
                 imported = true;
-                EffectiveModel bomModel = locator.model(bom);
                 if (bomModel.building) {
                     notes.add(Texts.t("model.import.cycle", bom.gav()));
                     continue;
@@ -299,7 +323,7 @@ public final class EffectiveModel {
         }
     }
 
-    public PomFile getPom() { return pom; }
+    public PomFile getPom() { return chain.isEmpty() ? pom : chain.get(0); }
 
     /** Das Modul selbst, sein Parent, dessen Parent … */
     public List<PomFile> getChain() { return Collections.unmodifiableList(chain); }
@@ -427,7 +451,7 @@ public final class EffectiveModel {
             if (prop == null) {
                 continue;
             }
-            PropertyOrigin o = new PropertyOrigin(name, prop.getValue(), p, prop.getLine());
+            PropertyOrigin o = new PropertyOrigin(prop, p);
             if (found == null) {
                 found = o;
             } else {
@@ -456,7 +480,7 @@ public final class EffectiveModel {
         } else if ("project.parent.artifactId".equals(n) || "parent.artifactId".equals(n)) {
             value = pom.getParentArtifactId();
         }
-        return value == null ? null : new PropertyOrigin(name, value, null, -1);
+        return value == null ? null : new PropertyOrigin(name, value);
     }
 
     /**

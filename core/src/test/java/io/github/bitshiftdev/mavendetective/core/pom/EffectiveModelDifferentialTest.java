@@ -1,6 +1,5 @@
 package io.github.bitshiftdev.mavendetective.core.pom;
 
-import io.github.bitshiftdev.mavendetective.core.deps.VersionExplainer;
 import io.github.bitshiftdev.mavendetective.core.testkit.MavenReference;
 import io.github.bitshiftdev.mavendetective.core.testkit.TestPom;
 import io.github.bitshiftdev.mavendetective.core.testkit.TestRepository;
@@ -31,8 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 /**
  * Differenztest (Testplan Welle 3): {@link EffectiveModel} muss für jedes Projekt dieselben verwalteten
  * Versionen und Scopes, dieselben (geerbten) Dependencies und dieselben interpolierten Properties liefern
- * wie Mavens Model-Builder. Bewusste Abweichung: Profile wertet {@link EffectiveModel} nicht aus – Projekte
- * mit aktiven Profilen kommen hier deshalb nicht vor (siehe {@code VersionExplainer}, der sie nur meldet).
+ * wie Mavens Model-Builder. Profile vergleicht {@link ProfileDifferentialTest}.
  */
 class EffectiveModelDifferentialTest {
 
@@ -256,14 +254,10 @@ class EffectiveModelDifferentialTest {
         try (Stream<Path> files = Files.list(Path.of("src/test/resources/poms"))) {
             List<String> names = new ArrayList<>();
             files.map(p -> p.getFileName().toString()).filter(n -> n.endsWith(".xml"))
-                    // profiles.xml: Profil per activeByDefault – EffectiveModel wertet Profile bewusst nicht aus
-                    .filter(n -> !PROFILE_SHAPES.contains(n)).sorted().forEach(names::add);
+                    .sorted().forEach(names::add);
             return names.stream();
         }
     }
-
-    /** Formen mit aktiven Profilen: bewusste Abweichung, siehe Klassenkommentar. */
-    static final Set<String> PROFILE_SHAPES = Set.of("profiles.xml");
 
     // ---- Beschreibung beider Modelle in derselben Form ----
 
