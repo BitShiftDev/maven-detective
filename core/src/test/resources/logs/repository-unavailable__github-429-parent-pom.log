@@ -1,0 +1,17 @@
+2026-12-24T09:43:10.0104729Z Apache Maven 3.9.11 (3e54c93a704957b63ee3494413a2b544fd3d825b)
+2026-12-24T09:43:10.0209458Z Java version: 21.0.10, vendor: Eclipse Adoptium, runtime: /usr/lib/jvm/temurin-21
+2026-12-24T09:43:10.0314187Z [INFO] Scanning for projects...
+2026-12-24T09:43:10.0418916Z [ERROR] [ERROR] Some problems were encountered while processing the POMs:
+2026-12-24T09:43:10.0523645Z [FATAL] Non-resolvable parent POM for com.acme:x:1.0: The following artifacts could not be resolved: com.acme:acme-parent:pom:1.0 (absent): Could not transfer artifact com.acme:acme-parent:pom:1.0 from/to acme (https://repo.example.com/maven/): status code: 429, reason phrase: Too Many Requests (429) and 'parent.relativePath' points at no local POM @ line 1, column 52
+2026-12-24T09:43:10.0628374Z  @ 
+2026-12-24T09:43:10.0733103Z [ERROR] The build could not read 1 project -> [Help 1]
+2026-12-24T09:43:10.0837832Z [ERROR]   
+2026-12-24T09:43:10.0942561Z [ERROR]   The project com.acme:x:1.0 (/home/runner/work/shop/shop/pom.xml) has 1 error
+2026-12-24T09:43:11.1047290Z [ERROR]     Non-resolvable parent POM for com.acme:x:1.0: The following artifacts could not be resolved: com.acme:acme-parent:pom:1.0 (absent): Could not transfer artifact com.acme:acme-parent:pom:1.0 from/to acme (https://repo.example.com/maven/): status code: 429, reason phrase: Too Many Requests (429) and 'parent.relativePath' points at no local POM @ line 1, column 52 -> [Help 2]
+2026-12-24T09:43:11.1152019Z [ERROR] 
+2026-12-24T09:43:11.1256748Z [ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+2026-12-24T09:43:11.1361477Z [ERROR] Re-run Maven using the -X switch to enable full debug logging.
+2026-12-24T09:43:11.1466206Z [ERROR] 
+2026-12-24T09:43:11.1570935Z [ERROR] For more information about the errors and possible solutions, please read the following articles:
+2026-12-24T09:43:11.1675664Z [ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/ProjectBuildingException
+2026-12-24T09:43:11.1780393Z [ERROR] [Help 2] http://cwiki.apache.org/confluence/display/MAVEN/UnresolvableModelException

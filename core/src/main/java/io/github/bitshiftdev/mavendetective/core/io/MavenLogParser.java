@@ -161,7 +161,13 @@ public final class MavenLogParser {
                 || line.contains("java.lang.NoSuchMethodError")
                 || line.contains("java.lang.NoClassDefFoundError")
                 || line.contains("java.lang.UnsupportedClassVersionError")
-                || line.contains("There is insufficient memory for the Java Runtime");
+                || line.contains("There is insufficient memory for the Java Runtime")
+                || isMissingPom(line);
+    }
+
+    /** {@code -f} zeigt auf eine fehlende Datei: Maven 3 bricht damit ab, bevor es überhaupt eine [ERROR]-Zeile schreibt. */
+    static boolean isMissingPom(String line) {
+        return line.startsWith("POM file ") && line.endsWith(" does not exist");
     }
 
     private static ErrorRecord addError(BuildFailure failure, String text, boolean testOutput) {

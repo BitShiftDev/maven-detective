@@ -1,0 +1,36 @@
+Apache Maven 3.9.11 (3e54c93a704957b63ee3494413a2b544fd3d825b)
+Java version: 21.0.10, vendor: Eclipse Adoptium, runtime: /usr/lib/jvm/temurin-21
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] ----------------------< com.example.shop:shop-core >-----------------------
+[INFO] Building shop-core 1.0.0
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- compiler:3.13.0:compile (default-compile) @ shop-core ---
+[INFO] No sources to compile
+[INFO] 
+[INFO] --- compiler:3.13.0:testCompile (default-testCompile) @ shop-core ---
+[INFO] No sources to compile
+[INFO] 
+[INFO] --- surefire:3.2.5:test (default-test) @ shop-core ---
+[INFO] No tests to run.
+[INFO] 
+[INFO] --- jar:3.4.1:jar (default-jar) @ shop-core ---
+[WARNING] JAR will be empty - no content was marked for inclusion!
+[INFO] Building jar: /home/dev/projects/shop/target/shop-core-1.0.0.jar
+[INFO] 
+[INFO] --- docker:0.45.1:build (default) @ shop-core ---
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  10.550 s
+[INFO] Finished at: 2026-12-24T09:44:25Z
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal io.fabric8:docker-maven-plugin:0.45.1:build (default) on project shop-core: Execution default of goal io.fabric8:docker-maven-plugin:0.45.1:build failed: No <dockerHost> given, no DOCKER_HOST environment variable, no read/writable '/var/run/docker.sock' or '//./pipe/docker_engine' and no external provider like Docker machine configured -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/PluginExecutionException

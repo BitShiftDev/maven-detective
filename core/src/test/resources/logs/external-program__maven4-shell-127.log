@@ -1,0 +1,31 @@
+Apache Maven 4.0.0-rc-7 (6d8f301b38af7399b36b862969d520974944f0b9)
+Java version: 21.0.10, vendor: Eclipse Adoptium, runtime: /usr/lib/jvm/temurin-21
+[WARNING] Unable to find the root directory. Create a .mvn directory in the root directory or add the root="true" attribute on the root project's model to identify it.
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] ----------------------< com.example.shop:shop-core >----------------------
+[INFO] Building shop-core 1.0.0
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- exec:3.5.0:exec (default) @ shop-core ---
+[WARNING] Could not transfer metadata /.meta/prefixes.txt from/to ow2-snapshot (https://repository.ow2.org/nexus/content/repositories/snapshots): repository.ow2.org: Name or service not known
+[WARNING] [stderr] sh: 1: yarn: not found
+[ERROR] Command execution failed.
+org.apache.commons.exec.ExecuteException: Process exited with an error: 127 (Exit value: 127)
+    at org.apache.commons.exec.DefaultExecutor.executeInternal(DefaultExecutor.java:355)
+    at org.apache.commons.exec.DefaultExecutor.execute(DefaultExecutor.java:253)
+    at org.codehaus.mojo.exec.ExecMojo.executeCommandLine(ExecMojo.java:903)
+[INFO] ------------------------------------------------------------------------
+[ERROR] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  0.783 s
+[INFO] Finished at: 2026-12-24T09:47:37Z
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.codehaus.mojo:exec-maven-plugin:3.5.0:exec (default) on project shop-core: Command execution failed. Process exited with an error: 127 (Exit value: 127) -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the '-e' switch
+[ERROR] Re-run Maven using the '-X' switch to enable verbose output
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoExecutionException

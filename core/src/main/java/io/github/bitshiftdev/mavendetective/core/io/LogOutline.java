@@ -173,6 +173,11 @@ public final class LogOutline {
 
     // ------------------------------------------------------------------ öffentliche Helfer
 
+    /** Führt die Fehlerzeile nur zum eigentlichen Fehler hin ({@code COMPILATION ERROR :}, {@code Tests run: …})? */
+    public static boolean isLeadIn(String line) {
+        return NOT_A_CAUSE.matcher(line.trim()).matches();
+    }
+
     /** Download-/Upload-Zeile oder Fortschrittsanzeige? (auch für das Einklappen in der Konsole) */
     public static boolean isDownloadNoise(String rawLine) {
         if (rawLine == null || rawLine.isEmpty()) {
@@ -292,7 +297,7 @@ public final class LogOutline {
                 current.steps.add(new Step(m.group(1), m.group(2), i));
                 continue;
             }
-            boolean error = "ERROR".equals(level) || "FATAL".equals(level);
+            boolean error = "ERROR".equals(level) || "FATAL".equals(level) || MavenLogParser.isMissingPom(text);
             if (error && !NOT_A_CAUSE.matcher(text).matches()) {
                 errorLines.add(i);
                 if (firstError < 0) {

@@ -9,6 +9,9 @@
 
 ### Added
 
+- *Build Doctor* recognises 13 more kinds of failure: overloaded or broken repositories (429, 5xx), rejected deploys, ordinary compiler errors, Lombok versions that do not fit the JDK, Javadoc errors, failed quality checks (Checkstyle, Spotless, JaCoCo, PMD, SpotBugs, Apache RAT, license headers, dependency lock), a full disk, failed GPG signing, `-Dtest` patterns without a match, failed external programs (npm, protoc, Docker), Maven plugins that do not fit the environment, a missing `pom.xml` and a missing `.git` folder.
+- Diagnosis as JSON or SARIF 2.1.0: `diagnose --format json|sarif` on the command line, `-DmavenDetective.jsonFile=…` and `-DmavenDetective.sarifFile=…` in the Maven extension. With SARIF, GitHub code scanning shows the diagnosis at the affected line of a pull request.
+- More precise causes for known problems: mixed JUnit versions, `<release>1.8</release>`, a module missing from the module path, `Artifact has not been packaged yet`, and missing methods or variables, where the class exists but its version does not fit.
 - POM model 4.1.0 (Maven 4): `<subprojects>`, an empty `<parent/>`, versions Maven takes from the reactor, and subprojects found by folder are understood by the preflight, the dependency views and the checks.
 - Preflight: a POM that needs Maven 4 (model 4.1.0 or `<subprojects>`) is an error when the build runs with Maven 3 – Maven stops while reading it. If the Maven version is unknown, it is a warning.
 
@@ -25,6 +28,9 @@
 
 ### Fixed
 
+- A repository that answers with 429 or 503 is no longer answered with "rebuild with `-U`", which only adds load; a rejected deploy no longer looks like a failed download.
+- Compiler errors without a missing dependency no longer end as "unknown" with nothing but `COMPILATION ERROR :` on the card. The card names file, line and the first message.
+- When Maven cannot download an imported BOM, the card names the BOM instead of the versions that are missing because of it.
 - Projects with more than 500 modules were silently cut off, so a broken POM beyond that limit did not show up. The limit is now 10,000 POMs, and reaching it is always reported.
 - Modules in folders named `build`, `out`, `src` or `target` were missing.
 - Maven extension with the Maven Daemon (`mvnd`): errors, repository events and settings of an earlier build no longer appear on the card of the next one. Every build now starts from an empty state.

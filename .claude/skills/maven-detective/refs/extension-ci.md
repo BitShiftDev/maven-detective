@@ -1,6 +1,6 @@
 [extension]
 activation: .mvn/extensions.xml (Maven Central io.github.bitshiftdev.mavendetective:maven-detective-extension), -Dmaven.ext.class.path=<jar>, or $MAVEN_HOME/lib/ext/
-properties: mavenDetective.eventsFile, mavenDetective.report=false (no card), mavenDetective.snapshots=false, mavenDetective.home
+properties: mavenDetective.eventsFile, mavenDetective.report=false (no card), mavenDetective.snapshots=false, mavenDetective.home, mavenDetective.jsonFile, mavenDetective.sarifFile (also written on green builds, then without results)
 supported: Maven 3.8+ on Java 8+ (Maven 4 needs Java 17); Maven 4 RCs tested, not officially supported
 putLongMessage: compiler plugin's getMessage = only "Compilation failure"; javac lines only in AbstractMojoExecutionException.getLongMessage ⇒ event field text (first mojo exception in chain; ≤ MAX_LONG_MESSAGE 32 KiB; omitted if equal to message); without it every compiler error was "unknown" via events (IDE unaffected: reads text log)
 
@@ -13,6 +13,7 @@ IDE vs extension snapshots: compare only what both measure same way
 fixtures/NN-name/ + line in fixtures/fixtures.txt: `<dir> | <rule-id> | <mvn-args> [| <min Maven version>]`; 4th column ⇒ skipped on older Maven (http blocker exists only since 3.8.1)
 optional setup.sh gets local repo as $1; each fixture own local repo; online ones (no -o) seeded with downloads of earlier fixtures (run-fixtures.sh seed_repo/keep_downloads)
 FIXTURE_CACHE=<dir> keeps downloads + Maven distributions between runs; CI: ~/.m2/repository via setup-java `cache: maven`, key .fixture-cache-key (one per Maven version) ⇒ avoids HTTP 429 of Maven Central
+missing artifact on purpose ⇒ `-s ../empty-repository.xml` in fixtures.txt (empty file:// mirror): a lookup of a missing artifact is never cached, Central may answer 429 ⇒ rule repository-unavailable instead of the expected one
 optional expect-card.txt: one ERE per line, must match card in Maven log besides rule id (Windows transliterates ä → ae, → → ->); use when rule id alone would pass with a broken check
 12-no-such-method: setup.sh compiles text-util 1.0/2.0 + greeter (needs 2.0) with javac -source 8 into local repo; Surefire 3.5.4 + JUnit 4 from Central (network); text log via CLI lacks -Dmaven.repo.local ⇒ class-origin finds no JARs there (rule id still matches)
 run-fixtures.sh: per fixture events path AND log fallback AND card in log; plus 09-changed-since-green (green → change version → red, snapshot diff) and extensions.xml from Central

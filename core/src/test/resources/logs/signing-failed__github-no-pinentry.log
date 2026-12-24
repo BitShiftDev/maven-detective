@@ -1,0 +1,39 @@
+2026-12-24T09:43:10.0104729Z Apache Maven 3.9.11 (3e54c93a704957b63ee3494413a2b544fd3d825b)
+2026-12-24T09:43:10.0209458Z Java version: 21.0.10, vendor: Eclipse Adoptium, runtime: /usr/lib/jvm/temurin-21
+2026-12-24T09:43:10.0314187Z [INFO] Scanning for projects...
+2026-12-24T09:43:10.0418916Z [INFO] 
+2026-12-24T09:43:10.0523645Z [INFO] ------------------------< com.example.shop:gpg >------------------------
+2026-12-24T09:43:10.0628374Z [INFO] Building gpg 1.0.0
+2026-12-24T09:43:10.0733103Z [INFO]   from pom.xml
+2026-12-24T09:43:10.0837832Z [INFO] --------------------------------[ jar ]---------------------------------
+2026-12-24T09:43:10.0942561Z [INFO] 
+2026-12-24T09:43:11.1047290Z [INFO] --- compiler:3.13.0:compile (default-compile) @ gpg ---
+2026-12-24T09:43:11.1152019Z [INFO] Recompiling the module because of changed source code.
+2026-12-24T09:43:11.1256748Z [INFO] Compiling 1 source file with javac [debug release 17] to target/classes
+2026-12-24T09:43:11.1361477Z [INFO] 
+2026-12-24T09:43:11.1466206Z [INFO] --- compiler:3.13.0:testCompile (default-testCompile) @ gpg ---
+2026-12-24T09:43:11.1570935Z [INFO] No sources to compile
+2026-12-24T09:43:11.1675664Z [INFO] 
+2026-12-24T09:43:11.1780393Z [INFO] --- surefire:3.2.5:test (default-test) @ gpg ---
+2026-12-24T09:43:11.1885122Z [INFO] No tests to run.
+2026-12-24T09:43:11.1989851Z [INFO] 
+2026-12-24T09:43:12.2094580Z [INFO] --- jar:3.4.1:jar (default-jar) @ gpg ---
+2026-12-24T09:43:12.2199309Z [INFO] Building jar: /home/runner/work/shop/shop/target/gpg-1.0.0.jar
+2026-12-24T09:43:12.2304038Z [INFO] 
+2026-12-24T09:43:12.2408767Z [INFO] --- gpg:3.2.7:sign (default) @ gpg ---
+2026-12-24T09:43:12.2513496Z [INFO] Signer 'gpg' is signing 2 files with key default
+2026-12-24T09:43:12.2618225Z gpg: signing failed: No pinentry
+2026-12-24T09:43:12.2722954Z gpg: signing failed: No pinentry
+2026-12-24T09:43:12.2827683Z [INFO] ------------------------------------------------------------------------
+2026-12-24T09:43:12.2932412Z [INFO] BUILD FAILURE
+2026-12-24T09:43:12.3037141Z [INFO] ------------------------------------------------------------------------
+2026-12-24T09:43:13.3141870Z [INFO] Total time:  1.524 s
+2026-12-24T09:43:13.3246599Z [INFO] Finished at: 2026-12-24T09:52:25Z
+2026-12-24T09:43:13.3351328Z [INFO] ------------------------------------------------------------------------
+2026-12-24T09:43:13.3456057Z [ERROR] Failed to execute goal org.apache.maven.plugins:maven-gpg-plugin:3.2.7:sign (default) on project gpg: Exit code: 2 -> [Help 1]
+2026-12-24T09:43:13.3560786Z [ERROR] 
+2026-12-24T09:43:13.3665515Z [ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+2026-12-24T09:43:13.3770244Z [ERROR] Re-run Maven using the -X switch to enable full debug logging.
+2026-12-24T09:43:13.3874973Z [ERROR] 
+2026-12-24T09:43:13.3979702Z [ERROR] For more information about the errors and possible solutions, please read the following articles:
+2026-12-24T09:43:13.4084431Z [ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoExecutionException

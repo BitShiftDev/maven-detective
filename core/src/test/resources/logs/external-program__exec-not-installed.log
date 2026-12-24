@@ -1,0 +1,32 @@
+Apache Maven 3.9.11 (3e54c93a704957b63ee3494413a2b544fd3d825b)
+Java version: 21.0.10, vendor: Eclipse Adoptium, runtime: /usr/lib/jvm/temurin-21
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] -----------------------< com.example.shop:shop-core >------------------------
+[INFO] Building shop-core 1.0.0
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- exec:3.5.0:exec (default) @ shop-core ---
+[ERROR] Command execution failed.
+java.io.IOException: Cannot run program "npm" (in directory "/home/dev/projects/shop"): Exec failed, error: 2 (No such file or directory) 
+    at java.lang.ProcessBuilder.start (ProcessBuilder.java:1170)
+    at java.lang.ProcessBuilder.start (ProcessBuilder.java:1089)
+    at org.codehaus.mojo.exec.ExtendedExecutor.launch (ExtendedExecutor.java:62)
+Caused by: java.io.IOException: Exec failed, error: 2 (No such file or directory) 
+    at java.lang.ProcessImpl.forkAndExec (Native Method)
+    at java.lang.ProcessImpl.<init> (ProcessImpl.java:295)
+    at java.lang.ProcessImpl.start (ProcessImpl.java:225)
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  1.093 s
+[INFO] Finished at: 2026-12-24T09:44:10Z
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.codehaus.mojo:exec-maven-plugin:3.5.0:exec (default) on project shop-core: Command execution failed. Cannot run program "npm" (in directory "/home/dev/projects/shop"): Exec failed, error: 2 (No such file or directory) -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoExecutionException

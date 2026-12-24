@@ -117,6 +117,75 @@ final class RuntimeChecks {
         }
     }
 
+    // ------------------------------------------------------------------ compiler-message
+
+    /** Datei und Zeile zur Meldung aus {@code message}: javac, Kotlin und Javadoc schreiben die Stelle verschieden. */
+    static final class CompilerMessage implements Check {
+        private static final int MAX_DETAILS = 3;
+        /** {@code A.java:[3,8]}, {@code A.kt: (3, 8)}, {@code file:///w/A.kt:3:8} und {@code A.java:3:}. */
+        private static final Pattern PLACE = Pattern.compile("(?<![^\\s:\\[(])(?:file://)?(?:/(?=[A-Za-z]:))?("
+                + Text.absolutePath("java|kt|groovy")
+                + "|[^\\s:\\[\\\\/][^\\s:\\[]*\\.(?:java|kt|groovy)):(?:\\[| ?\\()?(\\d{1,9})(?!\\d)");
+        /** Erläuterung unter der Meldung in jeder Sprache: {@code required: int}, {@code Ursache: …}. */
+        private static final Pattern DETAIL = Pattern.compile("^\\p{L}{1,20}: +\\S");
+
+        @Override
+        public String id() { return "compiler-message"; }
+
+        @Override
+        public CheckResult run(CheckContext ctx) {
+            String message = ctx.var("message");
+            if (message == null) {
+                return CheckResult.notApplicable();
+            }
+            List<String> lines = ctx.lines();
+            for (int i = 0; i < lines.size(); i++) {
+                Matcher m = lines.get(i).contains(message) ? PLACE.matcher(lines.get(i)) : null;
+                if (m != null && m.find()) {
+                    return at(ctx, i, m.group(1), m.group(2));
+                }
+            }
+            return CheckResult.notApplicable();
+        }
+
+        private static CheckResult at(CheckContext ctx, int index, String file, String line) {
+            String name = file.substring(Math.max(file.lastIndexOf('/'), file.lastIndexOf('\\')) + 1);
+            CheckResult r = CheckResult.info().var("sourcePlace", name + ":" + line);
+            List<String> lines = ctx.lines();
+            for (int i = index + 1; i < lines.size() && i <= index + MAX_DETAILS && DETAIL.matcher(lines.get(i)).find(); i++) {
+                r.evidence(Evidence.log(Text.truncate(lines.get(i), 200)));
+            }
+            if (ctx.env().localPath(file) != null) {
+                r.evidence(Evidence.file(Texts.t("check.compile.location"), file, Integer.parseInt(line)))
+                        .fix(FixAction.of(FixAction.OPEN_FILE, Texts.t("check.compile.goto"), "file", file, "line", line));
+            }
+            return r;
+        }
+    }
+
+    // ------------------------------------------------------------------ lombok-version
+
+    /** JDK des Laufs und die Stellen, an denen das Projekt Lombok einbindet. */
+    static final class LombokVersion implements Check {
+        @Override
+        public String id() { return "lombok-version"; }
+
+        @Override
+        public CheckResult run(CheckContext ctx) {
+            CheckResult r = CheckResult.info();
+            int runner = Text.javaFeatureVersion(ctx.env().getRunnerJavaVersion());
+            if (runner > 0) {
+                r.var("runner", String.valueOf(runner));
+            }
+            for (ProjectPoms.Location l : ctx.projectPoms().findText("<artifactId>lombok</artifactId>")) {
+                String file = l.pom.file.toString();
+                r.evidence(Evidence.file(Texts.t("check.lombok.declared"), file, l.line))
+                        .fix(FixAction.of(FixAction.OPEN_FILE, Texts.t("check.lombok.open"), "file", file, "line", String.valueOf(l.line)));
+            }
+            return r;
+        }
+    }
+
     // ------------------------------------------------------------------ enforcer-rule
 
     static final class EnforcerRule implements Check {
@@ -260,6 +329,8 @@ final class RuntimeChecks {
         List<Check> l = new ArrayList<Check>();
         l.add(new JdkVersion());
         l.add(new SourceLocation());
+        l.add(new CompilerMessage());
+        l.add(new LombokVersion());
         l.add(new EnforcerRule());
         l.add(new MemorySettings());
         return l;

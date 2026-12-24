@@ -14,6 +14,7 @@ import io.github.bitshiftdev.mavendetective.core.preflight.Preflight;
 import io.github.bitshiftdev.mavendetective.core.io.MavenLogParser;
 import io.github.bitshiftdev.mavendetective.core.io.TextFile;
 import io.github.bitshiftdev.mavendetective.core.model.BuildFailure;
+import io.github.bitshiftdev.mavendetective.core.report.MachineReports;
 import io.github.bitshiftdev.mavendetective.core.report.Reports;
 import io.github.bitshiftdev.mavendetective.core.snapshot.BuildSnapshot;
 import io.github.bitshiftdev.mavendetective.core.snapshot.SnapshotDiff;
@@ -58,6 +59,12 @@ final class BuildCommands {
         Path snapshotProject = project != null ? project
                 : failure.getSession().getProjectDirectory() == null ? null : Paths.get(failure.getSession().getProjectDirectory());
         SnapshotDiff changes = snapshotProject == null || o.idOnly ? null : SnapshotStore.defaultStore().changesSinceGreen(snapshotProject);
+        if (o.machineFormat != null) {
+            // Die Ausgabe bleibt auch ohne Fehler gültig, damit ein CI-Schritt sie immer weiterverarbeiten kann
+            out.print("json".equals(o.machineFormat) ? MachineReports.json(result, failure, changes)
+                    : MachineReports.sarif(result, snapshotProject));
+            return result.isEmpty() ? failure.reportsFailure() ? 4 : 0 : result.get(0).isUnknown() ? 4 : 0;
+        }
         if (result.isEmpty()) {
             if (failure.reportsFailure()) {
                 // Log endet mit BUILD FAILURE, aber keine Fehlerzeile war lesbar (unbekanntes Zeilenformat)

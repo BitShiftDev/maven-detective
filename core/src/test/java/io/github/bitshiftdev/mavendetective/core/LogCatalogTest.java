@@ -3,11 +3,13 @@ package io.github.bitshiftdev.mavendetective.core;
 import io.github.bitshiftdev.mavendetective.core.catalog.Rule;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.Diagnosis;
 import io.github.bitshiftdev.mavendetective.core.env.Environment;
+import io.github.bitshiftdev.mavendetective.core.io.EventLog;
 import io.github.bitshiftdev.mavendetective.core.io.MavenLogParser;
 import io.github.bitshiftdev.mavendetective.core.model.BuildFailure;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.io.StringReader;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -171,6 +173,33 @@ class LogCatalogTest {
         Diagnosis d = doctor.diagnose(failure, isolatedEnvironment()).get(0);
         assertTrue(d.isUnknown());
         assertTrue(d.getCause().contains("Something nobody has ever seen before"));
+    }
+
+    /** Fehler 10 des Prüfberichts: Die Karte zeigte nur „COMPILATION ERROR :“ statt der ersten echten Meldung. */
+    @Test
+    void unknownErrorSkipsHeadings() {
+        BuildFailure failure = MavenLogParser.parse("[ERROR] COMPILATION ERROR : \n[ERROR] flux capacitor is out of plutonium\n");
+        Diagnosis d = doctor.diagnose(failure, isolatedEnvironment()).get(0);
+        assertTrue(d.isUnknown());
+        assertTrue(d.getCause().contains("flux capacitor"), d.getCause());
+        assertEquals("flux capacitor is out of plutonium", d.getEvidence().get(0).getText());
+    }
+
+    @Test
+    void onlyAHeadingIsStillShown() {
+        Diagnosis d = doctor.diagnose(MavenLogParser.parse("[ERROR] COMPILATION ERROR : \n"), isolatedEnvironment()).get(0);
+        assertTrue(d.getCause().contains("COMPILATION ERROR"), d.getCause());
+    }
+
+    /** Die Extension sieht statt der Logzeilen die Kette der Exceptions; die Klasse steht dort allein in einer Zeile. */
+    @Test
+    void missingPlexusUtilsIsFoundInTheExceptionChain() throws IOException {
+        String event = "{\"type\":\"buildError\",\"chain\":[{\"class\":\"org.apache.maven.plugin.PluginContainerException\",\"message\":"
+                + "\"A required class was missing while executing org.acme:old-plugin:1.0:run: null\\nrealm = plugin>org.acme:old-plugin:1.0\"},"
+                + "{\"class\":\"java.lang.ClassNotFoundException\",\"message\":\"org.codehaus.plexus.util.DirectoryScanner\"}]}";
+        Diagnosis d = doctor.diagnose(EventLog.read(new StringReader(event)), isolatedEnvironment()).get(0);
+        assertEquals("plugin-incompatible", d.getRuleId());
+        assertTrue(d.getCause().contains("org.acme:old-plugin:1.0 fehlt plexus-utils"), d.getCause());
     }
 
     /** Leeres Home und Projekt, damit die Ergebnisse nicht vom Rechner des Entwicklers abhängen. */

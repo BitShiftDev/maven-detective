@@ -143,6 +143,13 @@ rules:
         cause: 'Zwei Module haben dieselben Koordinaten {project}.'
         cause_en: 'Two modules have the same coordinates {project}.'
       - regex: 'Duplicate project ID'
+      - regex: 'Artifact (?:''(?<project>[^'':]+:[^'':]+)[^'']*'' )?has not been packaged yet'
+        cause: 'Das maven-dependency-plugin soll {project|ein Modul desselben Builds} kopieren, das noch nicht gepackt ist: Bis zur Phase compile oder test gibt es nur target/classes, aber kein JAR.'
+        cause_en: 'The maven-dependency-plugin is to copy {project|a module of the same build}, which is not packaged yet: up to the compile or test phase there is only target/classes, but no JAR.'
+        fix:
+          type: manual
+          label: 'Mindestens mvn package aufrufen, oder das Goal des maven-dependency-plugin an die Phase package oder später binden'
+          label_en: 'Call at least mvn package, or bind the goal of the maven-dependency-plugin to the package phase or later'
     checks: [child-module, pom-location]
 
   # ---------------------------------------------------------------- 7
@@ -181,6 +188,9 @@ rules:
     extract:
       - 'from/to (?<repoId>[\w.\-]+) \((?<repoUrl>[^)\s]+)\)'
       - 'Cannot access (?<repoId>[\w.\-]+) \((?<repoUrl>[^)\s]+)\) in offline mode'
+    unless:
+      # Lädt Maven ein BOM nicht, meldet es alle Versionen daraus als fehlend; die Ursache steht dann in Regel 1
+      - 'Non-resolvable import POM'
     checks: [offline-mode, network-failure, last-updated-files, parent-relative-path, pom-location]
     fix:
       type: manual
@@ -195,6 +205,14 @@ rules:
     priority: 80
     patterns:
       - 'invalid target release: (?<required>[\d.]+)'
+      - regex: 'release version (?<release>1\.(?<required>\d+)) not supported'
+        cause: '<release> versteht nur die kurze Schreibweise: {release} ist dort ungültig, richtig ist {required}. Die alte Form 1.x gilt nur für <source> und <target>.'
+        cause_en: '<release> only understands the short form: {release} is invalid there, {required} is right. The old form 1.x only works for <source> and <target>.'
+        confidence: certain
+        fix:
+          type: manual
+          label: '<release>{required}</release> bzw. maven.compiler.release={required} setzen'
+          label_en: 'Set <release>{required}</release> or maven.compiler.release={required}'
       - 'release version (?<required>\d+) not supported'
       - 'invalid source release: (?<required>[\d.]+)'
       - 'class file version (?<classVersion>\d+)\.\d+\), this version of the Java Runtime only recognizes class file versions up to (?<runtimeClassVersion>\d+)'
@@ -204,7 +222,7 @@ rules:
         cause: 'Das JDK des Maven-Laufs (Java {runner|neu}) kann Java {required} nicht mehr als Ziel erzeugen; das Projekt muss ein höheres Release setzen.'
         cause_en: 'The JDK of the Maven run (Java {runner|new}) can no longer produce Java {required} as a target; the project has to set a higher release.'
         confidence: certain
-      - regex: 'Cannot find matching toolchain definitions'
+      - regex: 'Cannot find matching toolchain definitions|Requested toolchain specification did not match any configured toolchain'
         cause: 'Das Projekt verlangt per Toolchains ein bestimmtes JDK, in ~/.m2/toolchains.xml ist aber keins passend eingetragen.'
         cause_en: 'The project requires a specific JDK via toolchains, but ~/.m2/toolchains.xml has no matching entry.'
         confidence: certain
@@ -324,7 +342,7 @@ rules:
         cause: 'Das Betriebssystem kann der JVM nicht genug Speicher geben – Rechner oder Container hat zu wenig RAM.'
         cause_en: 'The operating system cannot give the JVM enough memory – the machine or container has too little RAM.'
         confidence: certain
-      - regex: 'The forked VM terminated without properly saying goodbye'
+      - regex: 'The forked VM terminated without (?:properly saying|saying properly) goodbye'
         cause: 'Die Test-JVM wurde abrupt beendet – meist Speichermangel (OOM-Killer) oder System.exit() im Test.'
         cause_en: 'The test JVM was terminated abruptly – usually lack of memory (OOM killer) or System.exit() in a test.'
     cause: 'Der {memoryTarget|JVM} geht der Speicher aus.'
@@ -338,6 +356,21 @@ rules:
     category_en: 'Runtime conflict in tests'
     priority: 60
     patterns:
+      # Gemischte JUnit-Versionen: jupiter 5.10 mit platform 1.9 usw.; häufig nach dem Anheben nur einer der Dependencies
+      - regex: '(?:NoSuchMethodError|NoSuchFieldError|NoClassDefFoundError|ClassNotFoundException|AbstractMethodError): .{0,200}?org[./]junit[./]platform[./]|unaligned versions of the junit-platform'
+        cause: 'Die JUnit-Bausteine im Test-Classpath passen nicht zusammen: junit-jupiter und junit-platform kommen aus verschiedenen JUnit-Versionen.'
+        cause_en: 'The JUnit parts on the test classpath do not fit together: junit-jupiter and junit-platform come from different JUnit versions.'
+        fix:
+          type: manual
+          label: 'junit-bom in <dependencyManagement> importieren und die einzelnen JUnit-Versionen in der POM entfernen'
+          label_en: 'Import junit-bom in <dependencyManagement> and remove the individual JUnit versions from the POM'
+      - regex: 'TestEngine with ID ''(?<engine>[^'']+)'' failed to discover tests'
+        cause: 'Die Test-Engine {engine} scheitert schon beim Suchen der Tests. Meist passen die JUnit-Versionen nicht zusammen (junit-vintage braucht mindestens JUnit 4.12), oder eine Testklasse lässt sich nicht laden.'
+        cause_en: 'The test engine {engine} already fails while looking for the tests. Usually the JUnit versions do not fit together (junit-vintage needs at least JUnit 4.12), or a test class cannot be loaded.'
+        fix:
+          type: manual
+          label: 'junit-bom in <dependencyManagement> importieren; den genauen Grund nennt target/surefire-reports/*.dumpstream'
+          label_en: 'Import junit-bom in <dependencyManagement>; target/surefire-reports/*.dumpstream names the exact reason'
       - 'NoSuchMethodError: (?<member>.+?)\s*$'
       - 'NoSuchFieldError: (?<member>\S+)'
       - 'NoClassDefFoundError: (?<class>[\w/.$]+)'
@@ -368,6 +401,9 @@ rules:
       - regex: '(?:package |Package |パッケージ|程序包)(?<package>[\w.]+)(?: does not exist| ist nicht vorhanden|は存在しません|不存在)'
         cause: 'Das Paket {package} ist beim Kompilieren nicht im Classpath: Dependency fehlt, hat den falschen Scope oder wurde per Exclusion entfernt.'
         cause_en: 'The package {package} is not on the classpath when compiling: the dependency is missing, has the wrong scope or was removed by an exclusion.'
+      - regex: '(?:module not found: |Modul nicht gefunden: |モジュールが見つかりません: |找不到模块: )(?<module>[\w.]+)'
+        cause: 'Die module-info.java verlangt das Modul {module}, das nicht auf dem Modulpfad liegt: Die Dependency fehlt, hat den falschen Scope, oder ihr JAR trägt einen anderen Modulnamen.'
+        cause_en: 'module-info.java requires the module {module}, which is not on the module path: the dependency is missing, has the wrong scope, or its JAR has a different module name.'
       - regex: '(?:class file for |Klassendatei für |找不到)(?<class>[\w.$]+)(?: not found| nicht gefunden|的类文件)'
         cause: 'Der Compiler braucht {class}, die Klasse liegt aber in keiner Dependency im Classpath – oft fehlt eine transitive Dependency.'
         cause_en: 'The compiler needs {class}, but the class is in no dependency on the classpath – often a transitive dependency is missing.'
@@ -381,6 +417,13 @@ rules:
       - regex: '(?<class>[\w.$]+)にアクセスできません'
         cause: 'Der Compiler kann {class} nicht laden – fehlende oder unpassende Dependency.'
         cause_en: 'The compiler cannot load {class} – a missing or mismatching dependency.'
+      - regex: '(?:symbol|Symbol|シンボル|符号):\s+(?:class|interface|Klasse|Schnittstelle|クラス|インタフェース|类|接口) (?<symbol>[\w$]+)'
+        cause: 'Der Compiler findet die Klasse {symbol} nicht. Stammt sie aus einer Bibliothek, fehlt die Dependency oder hat den falschen Scope; sonst ist es ein Fehler im Code.'
+        cause_en: 'The compiler cannot find the class {symbol}. If it comes from a library, the dependency is missing or has the wrong scope; otherwise it is a bug in the code.'
+      # Fehlt nur eine Methode, Variable oder ein Konstruktor, ist die Klasse da: Die Version passt nicht oder der Code ist falsch
+      - regex: '(?:symbol|Symbol|シンボル|符号):\s+(?:method|variable|constructor|Methode|Variable|Konstruktor|メソッド|変数|コンストラクタ|方法|变量|构造器) (?<symbol>[\w$]+)'
+        cause: 'Der Compiler findet {symbol} nicht. Gehört es zu einer Bibliothek, gibt es das in der verwendeten Version nicht (mehr); sonst ist es ein Fehler im Code.'
+        cause_en: 'The compiler cannot find {symbol}. If it belongs to a library, the version in use does not have it (any more); otherwise it is a bug in the code.'
       - regex: '(?:cannot find symbol|Symbol nicht gefunden|シンボルを見つけられません|找不到符号)'
         cause: 'Der Compiler findet {symbol|ein Symbol}. Stammt es aus einer Bibliothek, fehlt die Dependency oder hat den falschen Scope; sonst ist es ein Fehler im Code.'
         cause_en: 'The compiler cannot find {symbol|a symbol}. If it comes from a library, the dependency is missing or has the wrong scope; otherwise it is a bug in the code.'
@@ -405,6 +448,10 @@ rules:
       - 'was cached in the local repository'
       - 'Failed to collect dependencies at'
       - 'Non-resolvable import POM'
+    unless:
+      # Regel 16 und 17: Mit -U neu zu bauen wäre hier der falsche Rat
+      - 'Failed to deploy artifacts'
+      - 'Could not transfer artifact .*[Ss]tatus(?: code)?: (?:429|50[0-4])\b'
     extract:
       - 'from/to (?<repoId>[\w.\-]+) \((?<repoUrl>[^)\s]+)\)'
       - 'was not found in (?<repoUrl>\S+) during a previous attempt'
@@ -504,6 +551,470 @@ rules:
       type: rebuild
       label: 'Programm schließen, das die Datei offen hält, und neu bauen'
       label_en: 'Close the program that keeps the file open, then rebuild'
+
+  # ---------------------------------------------------------------- 16 (Erweiterung)
+  - id: repository-unavailable
+    number: 16
+    category: Repository überlastet oder gestört
+    category_en: 'Repository overloaded or down'
+    priority: 91
+    confidence: certain
+    description: Der Server antwortet mit 429 oder 5xx. Sofort mit -U neu zu bauen hilft nicht und erhöht bei 429 die Last.
+    outsideTests: true
+    patterns:
+      # Aus dem Cache: Hier fragt Maven ohne -U gar nicht mehr nach, auch wenn der Server wieder antwortet
+      - regex: 'failed to transfer from (?<repoUrl>\S+) during a previous attempt.*[Ss]tatus(?: code)?: (?<status>429|50[0-4])'
+        cause: 'Das Repository {repoId|} hat bei einem früheren Lauf mit {status} geantwortet, und Maven hat diesen Fehler im lokalen Repository gespeichert; es fragt deshalb nicht erneut nach.'
+        cause_en: 'The repository {repoId|} answered with {status} in an earlier run, and Maven cached that failure in the local repository; it does not ask again.'
+        fix:
+          type: rebuild
+          label: 'Wenn das Repository wieder antwortet: einmal mit -U neu bauen'
+          label_en: 'Once the repository answers again: rebuild once with -U'
+          params:
+            args: '-U'
+      - regex: '[Ss]tatus(?: code)?: (?<status>429)\b'
+        cause: 'Das Repository {repoId|} lehnt weitere Anfragen vorübergehend ab (429 Too Many Requests): Von dieser IP-Adresse kamen zu viele Downloads, in CI oft über gemeinsam genutzte Runner.'
+        cause_en: 'The repository {repoId|} temporarily rejects further requests (429 Too Many Requests): too many downloads came from this IP address, in CI often because runners are shared.'
+        fix:
+          type: manual
+          label: 'Warten statt sofort neu bauen; in CI ~/.m2/repository cachen oder über einen eigenen Repository-Manager (Mirror) laden'
+          label_en: 'Wait instead of rebuilding right away; in CI cache ~/.m2/repository or download through your own repository manager (mirror)'
+      - regex: '[Ss]tatus(?: code)?: (?<status>50[0-4])\b'
+        cause: 'Das Repository {repoId|} ist gestört oder wird gewartet: Der Server antwortet mit {status}. Am Projekt liegt es nicht.'
+        cause_en: 'The repository {repoId|} is down or under maintenance: the server answers with {status}. The project is not the cause.'
+        fix:
+          type: manual
+          label: 'Status des Repositorys prüfen und später neu bauen; bis dahin hilft ein Mirror oder ein Build mit -o, wenn alles schon lokal liegt'
+          label_en: 'Check the status of the repository and rebuild later; until then a mirror helps, or a build with -o if everything is already local'
+    extract:
+      - 'from/to (?<repoId>[\w.\-]+) \((?<repoUrl>[^)\s]+)\)'
+      - '(?:artifact|Could not transfer artifact) (?<artifact>[^\s:,]+:[^\s:,]+:[^\s:,]+(?::[^\s:,]+)?:[^\s:,()]+)'
+
+  # ---------------------------------------------------------------- 17 (Erweiterung)
+  - id: deploy-rejected
+    number: 17
+    category: Deploy abgelehnt
+    category_en: 'Deploy rejected'
+    priority: 89
+    confidence: certain
+    outsideTests: true
+    patterns:
+      - regex: 'repository element was not specified in the POM inside distributionManagement'
+        cause: 'Das Projekt sagt nicht, wohin es veröffentlicht wird: In der POM fehlt <distributionManagement>.'
+        cause_en: 'The project does not say where to publish: <distributionManagement> is missing from the POM.'
+        fix:
+          type: manual
+          label: '<distributionManagement> in die (Parent-)POM eintragen oder -DaltDeploymentRepository=id::url übergeben; wer nur lokal installieren will, ruft mvn install auf'
+          label_en: 'Add <distributionManagement> to the (parent) POM or pass -DaltDeploymentRepository=id::url; to install locally only, call mvn install'
+      - regex: 'version policy: (?<policy>\w+) does not allow (?:version|metadata)|cannot upload \w+ content to (?<target>\w+) repositories'
+        cause: 'Das Repository {repoId|} nimmt nur {policy,target}-Versionen an, {artifact|das Artifact} passt nicht dazu: Snapshots und Releases brauchen getrennte Repositories.'
+        cause_en: 'The repository {repoId|} only accepts {policy,target} versions, {artifact|the artifact} does not match: snapshots and releases need separate repositories.'
+        fix:
+          type: manual
+          label: 'In <distributionManagement> <repository> für Releases und <snapshotRepository> für Snapshots getrennt eintragen'
+          label_en: 'Set <repository> for releases and <snapshotRepository> for snapshots separately in <distributionManagement>'
+      - regex: 'Failed to deploy artifacts.*[Ss]tatus(?: code)?: (?:409|400, reason phrase: [^()]*does not allow updating)'
+        cause: '{artifact|Diese Version} liegt schon im Repository {repoId|}, und es erlaubt kein Überschreiben veröffentlichter Versionen.'
+        cause_en: '{artifact|This version} already exists in the repository {repoId|}, which does not allow overwriting released versions.'
+        fix:
+          type: manual
+          label: 'Version erhöhen (mvn versions:set -DnewVersion=…) und neu veröffentlichen'
+          label_en: 'Raise the version (mvn versions:set -DnewVersion=…) and publish again'
+      - regex: 'Failed to deploy artifacts.*[Ss]tatus(?: code)?: 400'
+        cause: 'Das Repository {repoId|} lehnt {artifact|das Artifact} ab (400): Meist gibt es diese Release-Version dort schon, oder ein Snapshot geht an ein Release-Repository.'
+        cause_en: 'The repository {repoId|} rejects {artifact|the artifact} (400): usually this release version already exists there, or a snapshot goes to a release repository.'
+        confidence: likely
+        fix:
+          type: manual
+          label: 'Version erhöhen (mvn versions:set -DnewVersion=…); bei einem Snapshot <snapshotRepository> prüfen'
+          label_en: 'Raise the version (mvn versions:set -DnewVersion=…); for a snapshot check <snapshotRepository>'
+      - regex: 'Failed to deploy artifacts.*[Ss]tatus(?: code)?: (?:404|405)'
+        cause: 'Unter {repoUrl|der Adresse aus <distributionManagement>} kann man nichts veröffentlichen: Die Adresse ist falsch, oder sie gehört zu einem Gruppen- oder Proxy-Repository.'
+        cause_en: 'Nothing can be published to {repoUrl|the address in <distributionManagement>}: the address is wrong, or it belongs to a group or proxy repository.'
+        fix:
+          type: manual
+          label: 'In <distributionManagement> die Adresse eines hosted Repositorys eintragen, nicht die der Gruppe (z. B. maven-public)'
+          label_en: 'Use the address of a hosted repository in <distributionManagement>, not the one of the group (e.g. maven-public)'
+      - regex: 'Failed to deploy artifacts.*[Ss]tatus(?: code)?: 413'
+        cause: '{artifact|Das Artifact} ist größer, als {repoId|das Repository} oder ein Proxy davor erlaubt (413).'
+        cause_en: '{artifact|The artifact} is larger than {repoId|the repository} or a proxy in front of it allows (413).'
+        fix:
+          type: manual
+          label: 'Größenlimit am Repository oder Proxy anheben (z. B. client_max_body_size in nginx) oder das Artifact verkleinern'
+          label_en: 'Raise the size limit of the repository or proxy (e.g. client_max_body_size in nginx) or shrink the artifact'
+    extract:
+      - 'Could not transfer artifact (?<artifact>[^\s:,]+:[^\s:,]+:[^\s:,]+(?::[^\s:,]+)?:[^\s:,()]+) from/to (?<repoId>[\w.\-]+) \((?<repoUrl>[^)\s]+)\)'
+
+  # ---------------------------------------------------------------- 18 (Erweiterung)
+  - id: compile-error
+    number: 18
+    category: Compiler-Fehler im Code
+    category_en: 'Compiler error in the code'
+    priority: 20
+    confidence: certain
+    description: Alles, was der Compiler meldet und nicht nach einer fehlenden Dependency aussieht (Regel 9). Niedrige Priorität, damit Ursachen wie ein falsches JDK vorgehen.
+    patterns:
+      - regex: '(?:Module|Class ''[^'']+'') was compiled with an incompatible version of Kotlin\. The binary version of its metadata is (?<found>[\d.]+), expected version is (?<expected>[\d.]+?)\.?(?=\s|$)'
+        cause: 'Eine Dependency wurde mit einer neueren Kotlin-Version gebaut ({found}), als der Kotlin-Compiler des Projekts lesen kann ({expected}).'
+        cause_en: 'A dependency was built with a newer Kotlin version ({found}) than the Kotlin compiler of the project can read ({expected}).'
+        fix:
+          type: manual
+          label: 'kotlin-maven-plugin und kotlin-stdlib auf mindestens Kotlin {found} anheben'
+          label_en: 'Raise kotlin-maven-plugin and kotlin-stdlib to at least Kotlin {found}'
+      # Die Verneinung nimmt die Meldungen von Regel 9 aus (en, de, ja, zh), Funde von Checkstyle
+      # („(blocks) LeftCurly: …“) und „unmappable character“, das auch als bloße Warnung mit [ERROR] im Log steht
+      - regex: '\.(?:java|kt|groovy):(?:\[\d{1,9},\d{1,9}\]| ?\(\d{1,9}, ?\d{1,9}\)|\d{1,9}:\d{1,9}:?)\s+(?:error: |Fehler: |エラー: |错误: )?(?!cannot find symbol|Symbol nicht gefunden|シンボルを見つけられません|找不到符号|cannot access |Kein Zugriff auf |无法访问|\S+にアクセスできません|package \S+ does not exist|Package \S+ ist nicht vorhanden|パッケージ\S+は存在しません|程序包\S+不存在|\(\w+\) \w+:|unmappable character|Nicht zuordenbares Zeichen|この文字\(|编码 |module not found: |Modul nicht gefunden: |モジュールが見つかりません: |找不到模块: )(?<message>\S.*?);?\s*$'
+        cause: 'Der Code kompiliert nicht. Erste Meldung in {sourcePlace|der gemeldeten Datei}: {message}'
+        cause_en: 'The code does not compile. First message in {sourcePlace|the reported file}: {message}'
+      - regex: 'warnings found and -Werror specified|Warnungen gefunden und -Werror angegeben|警告が見つかり-Werrorが指定されました|发现警告, 但指定了 -Werror'
+        cause: 'Der Code kompiliert, aber das Projekt verbietet Warnungen (-Werror), und der Compiler hat welche gemeldet. Sie stehen als [WARNING] weiter oben im Log.'
+        cause_en: 'The code compiles, but the project forbids warnings (-Werror) and the compiler reported some. They are further up in the log as [WARNING].'
+        fix:
+          type: manual
+          label: 'Die gemeldeten Warnungen beheben oder gezielt mit @SuppressWarnings bzw. -Xlint:-<name> ausnehmen'
+          label_en: 'Fix the reported warnings, or exempt them with @SuppressWarnings or -Xlint:-<name>'
+    checks: [compiler-message]
+
+  # ---------------------------------------------------------------- 19 (Erweiterung)
+  - id: lombok-jdk
+    number: 19
+    category: Lombok passt nicht zum JDK
+    category_en: 'Lombok does not fit the JDK'
+    priority: 83
+    confidence: certain
+    patterns:
+      - 'com\.sun\.tools\.javac\.code\.TypeTags?(?: :: UNKNOWN|\b.*lombok)'
+      - 'NoClassDefFoundError: com/sun/tools/javac/code/TypeTags'
+      - 'NoSuchFieldError: .*com\.sun\.tools\.javac\.tree\.JCTree'
+      - 'class lombok\.javac\.\S+ \(in unnamed module \S+\) cannot access class com\.sun\.tools\.javac'
+      - 'NoClassDefFoundError: Could not initialize class lombok\.javac'
+      - 'NoSuchMethodError: .*com\.sun\.tools\.javac\..*'
+    cause: 'Die Lombok-Version des Projekts ist zu alt für das JDK des Maven-Laufs (Java {runner|unbekannt}): Lombok greift auf Interna von javac zu, die sich mit jeder Java-Version ändern.'
+    cause_en: 'The Lombok version of the project is too old for the JDK of the Maven run (Java {runner|unknown}): Lombok uses javac internals that change with every Java version.'
+    checks: [lombok-version]
+    fix:
+      type: manual
+      label: 'Lombok auf die aktuelle Version anheben (auch unter annotationProcessorPaths) oder Maven mit einem älteren JDK starten'
+      label_en: 'Raise Lombok to the current version (also under annotationProcessorPaths) or run Maven with an older JDK'
+
+  # ---------------------------------------------------------------- 20 (Erweiterung)
+  - id: javadoc-error
+    number: 20
+    category: Javadoc-Fehler
+    category_en: 'Javadoc error'
+    priority: 18
+    confidence: certain
+    patterns:
+      - regex: 'Unable to find javadoc command'
+        cause: 'Das Javadoc-Plugin findet das Programm javadoc nicht: JAVA_HOME ist nicht gesetzt oder zeigt auf eine JRE statt auf ein JDK.'
+        cause_en: 'The Javadoc plugin does not find the javadoc program: JAVA_HOME is not set or points to a JRE instead of a JDK.'
+        fix:
+          type: manual
+          label: 'JAVA_HOME auf ein JDK setzen'
+          label_en: 'Point JAVA_HOME to a JDK'
+      - regex: '\.java:\d{1,9}: (?:error|Fehler|エラー|错误): (?<message>\S.*?)\s*$'
+        cause: 'Javadoc bricht an einem fehlerhaften Kommentar ab ({sourcePlace|Datei unbekannt}): {message}'
+        cause_en: 'Javadoc stops at a faulty comment ({sourcePlace|file unknown}): {message}'
+      - 'MavenReportException: Error while (?:generating|creating) (?:Javadoc|archive)'
+      - 'An error has occurred in Java[Dd]ocs? report generation'
+    cause: 'Das Javadoc-Plugin konnte die Dokumentation nicht erzeugen.'
+    cause_en: 'The Javadoc plugin could not generate the documentation.'
+    checks: [compiler-message]
+    fix:
+      type: manual
+      label: 'Kommentar korrigieren oder die strenge Prüfung mit <doclint>none</doclint> im maven-javadoc-plugin abschalten'
+      label_en: 'Correct the comment, or turn off the strict check with <doclint>none</doclint> in the maven-javadoc-plugin'
+
+  # ---------------------------------------------------------------- 21 (Erweiterung)
+  - id: quality-gate
+    number: 21
+    category: Qualitätsprüfung nicht bestanden
+    category_en: 'Quality check not passed'
+    priority: 16
+    confidence: certain
+    description: Der Code baut, aber ein Prüf-Plugin bricht den Build absichtlich ab.
+    patterns:
+      - regex: 'You have (?<count>\d+) Checkstyle violations?|There (?:is|are) (?<errors>\d+) errors? reported by Checkstyle'
+        cause: 'Checkstyle meldet Verstöße gegen die Regeln des Projekts ({count,errors|Anzahl im Log}). Die Stellen stehen weiter oben im Log.'
+        cause_en: 'Checkstyle reports violations of the project''s rules ({count,errors|count in the log}). The places are further up in the log.'
+        fix:
+          type: manual
+          label: 'Die gemeldeten Stellen korrigieren; Übersicht: target/checkstyle-result.xml'
+          label_en: 'Correct the reported places; overview: target/checkstyle-result.xml'
+      - regex: 'The following files had format violations|spotless:apply'' to fix these violations'
+        cause: 'Spotless findet Dateien, die nicht nach den Regeln des Projekts formatiert sind.'
+        cause_en: 'Spotless finds files that are not formatted according to the project''s rules.'
+        fix:
+          type: manual
+          label: 'mvn spotless:apply ausführen und die Änderungen committen'
+          label_en: 'Run mvn spotless:apply and commit the changes'
+      - regex: 'Coverage checks have not been met'
+        cause: 'Die Testabdeckung liegt unter der Schwelle, die das Projekt in JaCoCo verlangt. Die verletzte Regel steht als [WARNING] weiter oben im Log.'
+        cause_en: 'Test coverage is below the threshold the project requires in JaCoCo. The violated rule is further up in the log as [WARNING].'
+        fix:
+          type: manual
+          label: 'Fehlende Tests ergänzen; welche Zeilen fehlen, zeigt target/site/jacoco/index.html (jacoco:report)'
+          label_en: 'Add the missing tests; target/site/jacoco/index.html (jacoco:report) shows which lines are missing'
+      - regex: 'Too many files with unapproved license: (?<count>\d+)'
+        cause: 'Apache RAT findet Dateien ohne zugelassenen Lizenzkopf ({count}). Oft sind es erzeugte oder neue Dateien, die in den Ausnahmen fehlen.'
+        cause_en: 'Apache RAT finds files without an approved license header ({count}). Often these are generated or new files missing from the exclusions.'
+        fix:
+          type: manual
+          label: 'Dateien in target/rat.txt nachsehen, Lizenzkopf ergänzen oder unter <excludes> ausnehmen'
+          label_en: 'Look up the files in target/rat.txt, add the license header or exempt them under <excludes>'
+      - regex: 'Some files do not have the expected license header'
+        cause: 'Dateien haben nicht den Lizenzkopf, den das license-maven-plugin verlangt.'
+        cause_en: 'Files lack the license header that the license-maven-plugin requires.'
+        fix:
+          type: manual
+          label: 'mvn license:format ausführen und die Änderungen committen'
+          label_en: 'Run mvn license:format and commit the changes'
+      - regex: 'PMD \S+ has found (?<count>\d+) violations?|You have (?<errors>\d+) (?:PMD|CPD) (?:violation|duplicat)'
+        cause: 'PMD meldet Verstöße gegen die Regeln des Projekts ({count,errors|Anzahl im Log}).'
+        cause_en: 'PMD reports violations of the project''s rules ({count,errors|count in the log}).'
+        fix:
+          type: manual
+          label: 'Die Stellen in target/pmd.xml bzw. target/cpd.xml korrigieren'
+          label_en: 'Correct the places listed in target/pmd.xml or target/cpd.xml'
+      - regex: 'failed with (?<count>\d+) bugs? and \d+ errors?'
+        cause: 'SpotBugs meldet mögliche Fehler im Code ({count}).'
+        cause_en: 'SpotBugs reports possible bugs in the code ({count}).'
+        fix:
+          type: manual
+          label: 'mvn spotbugs:gui zeigt die Fundstellen'
+          label_en: 'mvn spotbugs:gui shows the places'
+      - regex: 'dependency-lock-maven-plugin:\S+ .*Dependencies differ'
+        cause: 'Die aufgelösten Dependencies weichen von der Lock-Datei des dependency-lock-maven-plugin ab.'
+        cause_en: 'The resolved dependencies differ from the lock file of the dependency-lock-maven-plugin.'
+        fix:
+          type: manual
+          label: 'War die Änderung gewollt: mvn se.vandmo:dependency-lock-maven-plugin:lock ausführen und die Lock-Datei committen'
+          label_en: 'If the change was intended: run mvn se.vandmo:dependency-lock-maven-plugin:lock and commit the lock file'
+
+  # ---------------------------------------------------------------- 22 (Erweiterung)
+  - id: disk-full
+    number: 22
+    category: Kein Speicherplatz
+    category_en: 'No disk space'
+    priority: 94
+    confidence: certain
+    outsideTests: true
+    patterns:
+      - '[Nn]o space left on device'
+      - 'There is not enough space on the disk'
+      - 'Es steht nicht genug Speicherplatz auf dem Datenträger zur Verfügung'
+      - 'Auf dem Gerät ist kein Speicherplatz mehr verfügbar'
+      - 'Disk quota exceeded'
+    extract:
+      - ' -> (?<file>\S[^()\r\n]{0,400}?): (?:No space|There is not|Es steht|Auf dem Gerät|Disk quota)'
+      - '(?<!\S)(?<file>(?:[A-Za-z]:)?[\\/][^()\r\n]+?) \((?:No space left|There is not enough space|Es steht nicht genug|Auf dem Gerät|Disk quota)'
+    cause: 'Der Datenträger ist voll; Maven konnte {file|eine Datei} nicht schreiben. Dabei entstandene Dateien sind oft unvollständig.'
+    cause_en: 'The disk is full; Maven could not write {file|a file}. Files created meanwhile are often incomplete.'
+    fix:
+      type: manual
+      label: 'Platz schaffen (alte target-Ordner, ~/.m2/repository, docker system df), dann mit clean neu bauen'
+      label_en: 'Free some space (old target folders, ~/.m2/repository, docker system df), then rebuild with clean'
+
+  # ---------------------------------------------------------------- 23 (Erweiterung)
+  - id: signing-failed
+    number: 23
+    category: Signatur fehlgeschlagen
+    category_en: 'Signing failed'
+    priority: 70
+    confidence: certain
+    patterns:
+      - regex: 'Cannot run program "(?<program>gpg[^"]*)"|Unable to execute gpg'
+        cause: 'Das maven-gpg-plugin findet das Programm {program|gpg} nicht.'
+        cause_en: 'The maven-gpg-plugin does not find the program {program|gpg}.'
+        fix:
+          type: manual
+          label: 'GnuPG installieren oder den Pfad mit -Dgpg.executable=… angeben; ohne Veröffentlichung: -Dgpg.skip'
+          label_en: 'Install GnuPG or give its path with -Dgpg.executable=…; when not publishing: -Dgpg.skip'
+      - regex: 'no default secret key|No secret key|secret key not available|skipped "[^"]*": No secret key'
+        cause: 'GnuPG hat keinen passenden privaten Schlüssel zum Signieren.'
+        cause_en: 'GnuPG has no matching private key for signing.'
+        fix:
+          type: manual
+          label: 'Schlüssel importieren (gpg --import) und bei mehreren mit -Dgpg.keyname wählen; ohne Veröffentlichung: -Dgpg.skip'
+          label_en: 'Import the key (gpg --import) and pick one with -Dgpg.keyname if there are several; when not publishing: -Dgpg.skip'
+      - regex: 'Inappropriate ioctl for device|Cannot obtain passphrase in batch mode|[Bb]ad passphrase|No pinentry'
+        cause: 'GnuPG konnte die Passphrase des Schlüssels nicht abfragen: Hier gibt es kein Terminal, oder sie ist falsch.'
+        cause_en: 'GnuPG could not ask for the passphrase of the key: there is no terminal here, or it is wrong.'
+        fix:
+          type: manual
+          label: 'Passphrase über die Umgebungsvariable MAVEN_GPG_PASSPHRASE übergeben (maven-gpg-plugin ab 3.2.0)'
+          label_en: 'Pass the passphrase in the environment variable MAVEN_GPG_PASSPHRASE (maven-gpg-plugin 3.2.0 or newer)'
+      - 'maven-gpg-plugin:[^\s:]+:\S+ .*Exit code: \d+'
+    cause: 'GnuPG konnte die Artifacts nicht signieren. Meist fehlt der private Schlüssel, oder die Passphrase lässt sich ohne Terminal nicht abfragen; die Meldung von gpg steht weiter oben im Log.'
+    cause_en: 'GnuPG could not sign the artifacts. Usually the private key is missing, or the passphrase cannot be asked for without a terminal; the message of gpg is further up in the log.'
+    fix:
+      type: manual
+      label: 'gpg --list-secret-keys prüfen und die Passphrase über MAVEN_GPG_PASSPHRASE übergeben; ohne Veröffentlichung: -Dgpg.skip'
+      label_en: 'Check gpg --list-secret-keys and pass the passphrase in MAVEN_GPG_PASSPHRASE; when not publishing: -Dgpg.skip'
+
+  # ---------------------------------------------------------------- 24 (Erweiterung)
+  - id: no-tests-matched
+    number: 24
+    category: Kein Test passt zum Muster
+    category_en: 'No test matches the pattern'
+    priority: 14
+    confidence: certain
+    patterns:
+      - regex: 'No tests matching pattern "?(?<pattern>[^"]+?)"? were executed'
+        cause: 'Kein Test passt zum Muster {pattern} aus -Dtest bzw. -Dit.test. Bei mehreren Modulen reicht dafür eines, das diesen Test nicht hat.'
+        cause_en: 'No test matches the pattern {pattern} of -Dtest or -Dit.test. With several modules, one that does not have this test is enough.'
+      - 'No tests were executed!'
+    extract:
+      - 'Set -D(?<property>[\w.]{1,80})=false to ignore'
+    cause: 'Es lief kein einziger Test, obwohl mit -Dtest oder -Dit.test einer gewählt war. Bei mehreren Modulen reicht dafür eines, das diesen Test nicht hat.'
+    cause_en: 'Not a single test ran although one was selected with -Dtest or -Dit.test. With several modules, one that does not have this test is enough.'
+    fix:
+      type: rebuild
+      label: 'Module ohne passenden Test übergehen (oder den Namen prüfen und mit -pl nur das richtige Modul bauen)'
+      label_en: 'Skip modules without a matching test (or check the name and build only the right module with -pl)'
+      params:
+        args: '-D{property|surefire.failIfNoSpecifiedTests}=false'
+
+  # ---------------------------------------------------------------- 25 (Erweiterung)
+  - id: external-program
+    number: 25
+    category: Externes Programm gescheitert
+    category_en: 'External program failed'
+    priority: 58
+    confidence: certain
+    description: Plugins, die npm, protoc, docker, bash usw. starten.
+    outsideTests: true
+    patterns:
+      # Das Programm liegt da, aber der Lader (glibc) fehlt – der Kern meldet dafür dasselbe wie für eine fehlende Datei
+      - regex: 'Cannot run program "(?<program>/[^"]*(?:protoc[^"]*\.exe|/node/node))".*error[=:] ?2\b'
+        cause: 'Das von einem Plugin heruntergeladene Programm {program} startet nicht, obwohl es da ist: Es braucht glibc, und die fehlt z. B. in Docker-Images auf Alpine-Basis.'
+        cause_en: 'The program {program} downloaded by a plugin does not start although it is there: it needs glibc, which is missing in Alpine-based Docker images, for example.'
+        confidence: likely
+        fix:
+          type: manual
+          label: 'Ein Image mit glibc verwenden (z. B. maven:3-eclipse-temurin-21 statt …-alpine)'
+          label_en: 'Use an image with glibc (e.g. maven:3-eclipse-temurin-21 instead of …-alpine)'
+      - regex: 'Cannot run program "(?<program>[^"]+)".*error[=:] ?(?:2|3)\b'
+        cause: 'Der Build startet das Programm {program}, das auf diesem Rechner nicht installiert ist oder nicht im PATH steht.'
+        cause_en: 'The build starts the program {program}, which is not installed on this machine or not on the PATH.'
+        fix:
+          type: manual
+          label: '{program} installieren und den PATH des Maven-Laufs prüfen (IDE und CI haben oft einen anderen als das Terminal)'
+          label_en: 'Install {program} and check the PATH of the Maven run (IDE and CI often have a different one than the terminal)'
+      - regex: 'Cannot run program "(?<program>[^"]+)".*error[=:] ?(?:13|5)\b'
+        cause: 'Der Build darf das Programm {program} nicht ausführen: Das Ausführungsrecht fehlt, oder das Laufwerk ist mit noexec eingehängt.'
+        cause_en: 'The build may not run the program {program}: the execute permission is missing, or the drive is mounted with noexec.'
+        fix:
+          type: manual
+          label: 'chmod +x {program} (in Git: git update-index --chmod=+x)'
+          label_en: 'chmod +x {program} (in Git: git update-index --chmod=+x)'
+      - regex: 'No <dockerHost> given, no DOCKER_HOST|Cannot connect to the Docker daemon|Could not find a valid Docker environment'
+        cause: 'Der Build braucht Docker, erreicht aber keinen Docker-Daemon.'
+        cause_en: 'The build needs Docker but does not reach a Docker daemon.'
+        fix:
+          type: manual
+          label: 'Docker starten oder DOCKER_HOST setzen; in CI einen Runner mit Docker verwenden'
+          label_en: 'Start Docker or set DOCKER_HOST; in CI use a runner with Docker'
+      - regex: '(?:exited with an error|[Ee]xit status|Exit Code): 127\b'
+        cause: 'Der Aufruf {task|eines externen Programms} endet mit Code 127: Die Shell findet einen Befehl nicht, der dabei gestartet wird.'
+        cause_en: 'The call {task|of an external program} ends with code 127: the shell does not find a command that is started by it.'
+        fix:
+          type: manual
+          label: 'Den Befehl aus der Ausgabe weiter oben („not found“) installieren'
+          label_en: 'Install the command named in the output further up (“not found”)'
+      - regex: '(?:exited with an error|[Ee]xit status|Exit Code): 126\b'
+        cause: 'Der Aufruf {task|eines externen Programms} endet mit Code 126: Die Datei ist da, lässt sich aber nicht ausführen (Ausführungsrecht oder falsche Architektur).'
+        cause_en: 'The call {task|of an external program} ends with code 126: the file is there but cannot be executed (execute permission or wrong architecture).'
+      - regex: 'Failed to run task: ''(?<task>[^'']+)'' failed|[Pp]rocess exited with an error: (?<exit>\d+)|exec returned: (?<exit2>\d+)|(?<program>thrift|protoc) did not exit cleanly|An error occurred while invoking (?<tool>protoc)'
+        cause: 'Ein externes Programm, das der Build startet ({task,program,tool,plugin|siehe Log}), ist gescheitert. Der Grund steht in seiner Ausgabe weiter oben im Log.'
+        cause_en: 'An external program started by the build ({task,program,tool,plugin|see log}) failed. The reason is in its output further up in the log.'
+    extract:
+      - 'Failed to run task: ''(?<task>[^'']+)'' failed'
+      - 'Failed to execute goal [^\s:]+:(?<plugin>[^\s:]+):'
+    fix:
+      type: manual
+      label: 'Den Befehl einzeln in derselben Umgebung ausführen und seine Ausgabe lesen'
+      label_en: 'Run the command on its own in the same environment and read its output'
+
+  # ---------------------------------------------------------------- 26 (Erweiterung)
+  - id: plugin-incompatible
+    number: 26
+    category: Maven-Plugin passt nicht zur Umgebung
+    category_en: 'Maven plugin does not fit the environment'
+    priority: 74
+    patterns:
+      # Release Notes 3.9.0, MNG-6965: Maven legt plexus-utils nicht mehr ungefragt in den Classpath der Plugins
+      # Maven nennt die Klasse in derselben Zeile, hinter der Liste der Plugin-JARs („-----: NoClassDefFoundError: …“) oder,
+      # in den Events der Extension, als Meldung der ClassNotFoundException allein in einer Zeile
+      - regex: '(?:A required class was missing while executing \S+: |^-{20,80}: (?:NoClassDefFoundError|ClassNotFoundException): |^(?=[\w/.$]+$))(?<class>org[/.]codehaus[/.]plexus[/.]util[/.][\w/.$]+)'
+        cause: 'Dem Plugin {plugin} fehlt plexus-utils ({class}). Bis Maven 3.8 lieferte Maven diese Bibliothek jedem Plugin mit, seit 3.9 muss das Plugin sie selbst als Dependency nennen.'
+        cause_en: 'The plugin {plugin} lacks plexus-utils ({class}). Up to version 3.8 Maven supplied this library to every plugin; since 3.9 the plugin has to declare it itself.'
+        confidence: certain
+        fix:
+          type: manual
+          label: '{plugin} auf eine aktuelle Version anheben; gibt es keine, org.codehaus.plexus:plexus-utils unter <dependencies> des Plugins eintragen'
+          label_en: 'Raise {plugin} to a current version; if there is none, add org.codehaus.plexus:plexus-utils to the <dependencies> of the plugin'
+      - regex: 'A required class was missing while executing (?<plugin>[^\s:]+:[^\s:]+:[^\s:]+)(?::[^\s:]+)?: (?:null$|(?<class>[\w/.$]+))'
+        cause: 'Dem Plugin {plugin} fehlt zur Laufzeit eine Klasse ({class|siehe Log}): Die Plugin-Version passt nicht zu dieser Maven-Version, oder eine unter dem Plugin eingetragene Dependency passt nicht dazu.'
+        cause_en: 'The plugin {plugin} lacks a class at runtime ({class|see log}): the plugin version does not fit this Maven version, or a dependency declared below the plugin does not fit it.'
+      - regex: 'An API incompatibility was encountered while executing (?<plugin>[^\s:]+:[^\s:]+:[^\s:]+)(?::[^\s:]+)?: java\.lang\.UnsatisfiedLinkError: (?<detail>.+)'
+        cause: 'Das Plugin {plugin} kann eine native Bibliothek nicht laden: {detail}'
+        cause_en: 'The plugin {plugin} cannot load a native library: {detail}'
+        fix:
+          type: manual
+          label: 'Fehlende Systembibliothek installieren; Docker-Images auf Alpine-Basis durch solche mit glibc ersetzen'
+          label_en: 'Install the missing system library; replace Alpine-based Docker images with glibc-based ones'
+      - regex: 'An API incompatibility was encountered while executing (?<plugin>[^\s:]+:[^\s:]+:[^\s:]+)(?::[^\s:]+)?: (?<detail>.+)'
+        cause: 'Das Plugin {plugin} passt nicht zu dieser Maven- oder Java-Version oder zu einer unter dem Plugin eingetragenen Dependency: {detail}'
+        cause_en: 'The plugin {plugin} does not fit this Maven or Java version or a dependency declared below the plugin: {detail}'
+    extract:
+      - 'while executing (?<plugin>[^\s:]+:[^\s:]+:[^\s:]+)'
+      - '^-{20,80}: (?:NoClassDefFoundError|ClassNotFoundException): (?<class>[\w/.$]+)'
+    unless:
+      - 'maven-war-plugin:2\.'
+    fix:
+      type: manual
+      label: '{plugin} auf eine aktuelle Version anheben und die <dependencies> unter dem Plugin prüfen'
+      label_en: 'Raise {plugin} to a current version and check the <dependencies> below the plugin'
+
+  # ---------------------------------------------------------------- 27 (Erweiterung)
+  - id: no-pom
+    number: 27
+    category: Keine POM gefunden
+    category_en: 'No POM found'
+    priority: 86
+    confidence: certain
+    patterns:
+      - regex: 'requires a project to execute but there is no POM in this directory \((?<dir>.+?)\)\.'
+        cause: 'In {dir} liegt keine pom.xml: Maven wurde im falschen Verzeichnis gestartet.'
+        cause_en: 'There is no pom.xml in {dir}: Maven was started in the wrong directory.'
+      - regex: 'POM file (?<file>.+?) specified with the -f/--file command[ -]line argument does not exist'
+        cause: 'Die mit -f angegebene POM {file} gibt es nicht.'
+        cause_en: 'The POM {file} given with -f does not exist.'
+    fix:
+      type: manual
+      label: 'Ins Projektverzeichnis wechseln oder die POM mit -f <pfad>/pom.xml angeben; in CI working-directory und Checkout prüfen'
+      label_en: 'Change to the project directory or give the POM with -f <path>/pom.xml; in CI check working-directory and checkout'
+
+  # ---------------------------------------------------------------- 28 (Erweiterung)
+  - id: git-directory-missing
+    number: 28
+    category: Git-Verzeichnis fehlt
+    category_en: 'Git directory missing'
+    priority: 57
+    confidence: certain
+    outsideTests: true
+    patterns:
+      - '\.git directory is not found'
+      - 'One of setGitDir or setWorkTree must be called'
+    cause: 'Ein Plugin ({plugin|z. B. git-commit-id}) liest Angaben aus Git, das Projekt liegt hier aber ohne .git-Ordner – etwa als entpacktes Archiv oder in einem Docker-Build, der .git nicht kopiert.'
+    cause_en: 'A plugin ({plugin|e.g. git-commit-id}) reads data from Git, but the project is here without its .git folder – for example an unpacked archive or a Docker build that does not copy .git.'
+    extract:
+      - 'Failed to execute goal [^\s:]+:(?<plugin>[^\s:]+):'
+    fix:
+      type: manual
+      label: 'Mit git clone holen bzw. .git aus .dockerignore streichen; sonst beim git-commit-id-Plugin <failOnNoGitDirectory>false</failOnNoGitDirectory> setzen'
+      label_en: 'Fetch it with git clone or remove .git from .dockerignore; otherwise set <failOnNoGitDirectory>false</failOnNoGitDirectory> for the git-commit-id plugin'
 
   # ---------------------------------------------------------------- 13 (Erweiterung)
   - id: test-failures

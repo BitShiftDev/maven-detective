@@ -1,0 +1,26 @@
+Apache Maven 4.0.0-rc-7 (6d8f301b38af7399b36b862969d520974944f0b9)
+Java version: 21.0.10, vendor: Eclipse Adoptium, runtime: /usr/lib/jvm/temurin-21
+[WARNING] Unable to find the root directory. Create a .mvn directory in the root directory or add the root="true" attribute on the root project's model to identify it.
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] ----------------------< com.example.shop:shop-core >-----------------------
+[INFO] Building shop-core 1.0.0
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[WARNING] Could not transfer metadata /.meta/prefixes.txt from/to acme (https://repo.example.com/maven/): HTTP Status: 503
+[INFO] ------------------------------------------------------------------------
+[ERROR] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  01:01 min
+[INFO] Finished at: 2026-12-24T09:53:10Z
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal on project shop-core: Could not collect dependencies for project com.example.shop:shop-core:jar:1.0.0
+[ERROR] Failed to read artifact descriptor for com.acme:acme-core:jar:1.0
+[ERROR] 	Caused by: The following artifacts could not be resolved: com.acme:acme-core:pom:1.0 (absent): Could not transfer artifact com.acme:acme-core:pom:1.0 from/to acme (https://repo.example.com/maven/): HTTP Status: 503: Failed to collect dependencies at com.acme:acme-core:jar:1.0
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the '-e' switch
+[ERROR] Re-run Maven using the '-X' switch to enable verbose output
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/DependencyResolutionException

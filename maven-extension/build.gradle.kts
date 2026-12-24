@@ -53,6 +53,10 @@ tasks.jar {
         exclude("META-INF/MANIFEST.MF")
     }
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    manifest {
+        // Der Kern liest seine Version daraus (JSON- und SARIF-Bericht)
+        attributes("Implementation-Version" to project.version)
+    }
 }
 
 java {

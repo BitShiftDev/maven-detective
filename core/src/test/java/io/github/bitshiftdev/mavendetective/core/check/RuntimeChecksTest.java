@@ -145,6 +145,68 @@ class RuntimeChecksTest {
         assertNotApplicable(bench().line("[ERROR] \\\\host\\share\\A.java:[1,1] x").run(new RuntimeChecks.SourceLocation()));
     }
 
+    // ------------------------------------------------------------------ compiler-message
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "/w/app/src/main/java/com/acme/A.java:[3,8] <identifier> expected | <identifier> expected | /w/app/src/main/java/com/acme/A.java | A.java:3 | 3",
+        "/C:/w/app/src/main/java/A.java:[12,9] <identifier> expected | <identifier> expected | C:/w/app/src/main/java/A.java | A.java:12 | 12",
+        "C:\\w\\app\\A.java:[12,9] <identifier> expected | <identifier> expected | C:\\w\\app\\A.java | A.java:12 | 12",
+        "/w/app/src/main/kotlin/A.kt: (5, 9) unresolved reference: x | unresolved reference: x | /w/app/src/main/kotlin/A.kt | A.kt:5 | 5",
+        "file:///w/app/src/main/kotlin/A.kt:5:9 unresolved reference | unresolved reference | /w/app/src/main/kotlin/A.kt | A.kt:5 | 5",
+        "/w/app/src/main/java/A.java:2: error: unexpected end tag: </i> | unexpected end tag: </i> | /w/app/src/main/java/A.java | A.java:2 | 2",
+    })
+    void compilerMessageOpensThePlaceOfTheMessage(String line, String message, String file, String place, String number) {
+        CheckResult r = bench().line("[ERROR] " + line).var("message", message).run(new RuntimeChecks.CompilerMessage());
+        assertInfo(r);
+        assertEquals(place, r.getVars().get("sourcePlace"));
+        assertFirstFix(r.getFixes(), FixAction.OPEN_FILE, "file", file, "line", number);
+    }
+
+    @Test
+    void compilerMessageCarriesTheExplanationBelowIt() {
+        CheckResult r = bench().line("/w/A.java:[4,16] method a cannot be applied to given types;", "required: no arguments", "found:    int",
+                "reason: actual and formal argument lists differ in length", "/w/B.java:[1,1] ';' expected")
+                .var("message", "method a cannot be applied to given types").run(new RuntimeChecks.CompilerMessage());
+        assertEvidenceText(r.getEvidence(), Evidence.Kind.LOG_LINE, "found:    int");
+        assertEquals(4, r.getEvidence().size(), r.getEvidence().toString());
+    }
+
+    @Test
+    void compilerMessageWithoutPlaceIsNotApplicable() {
+        assertNotApplicable(bench().line("/w/A.java:[1,1] x").run(new RuntimeChecks.CompilerMessage()));
+        assertNotApplicable(bench().line("warnings found").var("message", "warnings found").run(new RuntimeChecks.CompilerMessage()));
+        assertNotApplicable(bench().line("/w/A.java:[99999999999,1] x").var("message", "x").run(new RuntimeChecks.CompilerMessage()));
+    }
+
+    /** Ein Pfad mit fremdem Host kommt nie in einen Fix: Schon das Prüfen der Datei würde eine Verbindung aufbauen. */
+    @Test
+    void compilerMessageDoesNotTouchNetworkPaths() {
+        CheckResult r = bench().line("\\\\host\\share\\A.java:[1,1] boom").var("message", "boom").run(new RuntimeChecks.CompilerMessage());
+        assertNoFix(r.getFixes(), FixAction.OPEN_FILE);
+    }
+
+    // ------------------------------------------------------------------ lombok-version
+
+    @Test
+    void lombokVersionShowsTheJdkAndWhereLombokIsDeclared() {
+        CheckBench b = bench();
+        Path pom = b.projectFile("pom.xml", "<project>\n<dependencies>\n<dependency>\n<groupId>org.projectlombok</groupId>\n"
+                + "<artifactId>lombok</artifactId>\n<version>1.18.24</version>\n</dependency>\n</dependencies>\n</project>\n");
+        CheckResult r = b.runner("21.0.4").run(new RuntimeChecks.LombokVersion());
+        assertInfo(r);
+        assertEquals("21", r.getVars().get("runner"));
+        assertEvidence(r.getEvidence(), pom.toAbsolutePath().normalize(), 5);
+        assertFirstFix(r.getFixes(), FixAction.OPEN_FILE, "file", pom.toAbsolutePath().normalize().toString(), "line", "5");
+    }
+
+    @Test
+    void lombokVersionWithoutProjectAndJdkClaimsNothing() {
+        CheckResult r = bench().run(new RuntimeChecks.LombokVersion());
+        assertInfo(r);
+        assertTrue(r.getEvidence().isEmpty() && r.getFixes().isEmpty() && r.getVars().isEmpty());
+    }
+
     // ------------------------------------------------------------------ enforcer-rule
 
     private static final String CONVERGENCE = "org.apache.maven.enforcer.rules.dependency.DependencyConvergence";

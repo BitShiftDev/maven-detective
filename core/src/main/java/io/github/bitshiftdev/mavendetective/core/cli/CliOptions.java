@@ -25,7 +25,9 @@ final class CliOptions {
     }
 
     private static final Set<String> WITH_VALUE = new HashSet<String>(Arrays.asList(
-            "lang", "project", "catalog", "module", "tree", "local-repo", "pin", "nexus", "context"));
+            "lang", "project", "catalog", "module", "tree", "local-repo", "pin", "nexus", "context", "format"));
+    /** Werte von {@code --format}; {@code --markdown} ist die Kurzform für {@code --format markdown}. */
+    private static final Set<String> FORMATS = new HashSet<String>(Arrays.asList("text", "markdown", "json", "sarif"));
     private static final Set<String> FLAGS = new HashSet<String>(Arrays.asList(
             "markdown", "all", "remove", "exclude", "declare", "manage", "fetch", "apply", "id", "network", "strip"));
 
@@ -38,6 +40,8 @@ final class CliOptions {
     String localRepo;
     String pin;
     boolean markdown;
+    /** {@code json} oder {@code sarif}, sonst {@code null} (Karte oder Markdown). */
+    String machineFormat;
     boolean all;
     boolean remove;
     boolean exclude;
@@ -112,6 +116,12 @@ final class CliOptions {
                 throw new UsageException(Texts.t("cli.invalid.language", value));
             }
             lang = value;
+        } else if ("format".equals(name)) {
+            if (!FORMATS.contains(value)) {
+                throw new UsageException(Texts.t("cli.invalid.format", value));
+            }
+            markdown = "markdown".equals(value);
+            machineFormat = "json".equals(value) || "sarif".equals(value) ? value : null;
         } else if ("project".equals(name)) {
             project = value;
         } else if ("catalog".equals(name)) {

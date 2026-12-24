@@ -3,6 +3,7 @@ package io.github.bitshiftdev.mavendetective.core.cli;
 import io.github.bitshiftdev.mavendetective.core.Texts;
 import io.github.bitshiftdev.mavendetective.core.cli.CliProjects.Result;
 import io.github.bitshiftdev.mavendetective.core.cli.CliProjects.State;
+import io.github.bitshiftdev.mavendetective.core.io.Json;
 import io.github.bitshiftdev.mavendetective.core.snapshot.BuildSnapshot;
 import io.github.bitshiftdev.mavendetective.core.snapshot.SnapshotStore;
 import org.junit.jupiter.api.AfterEach;
@@ -22,6 +23,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -239,6 +241,22 @@ class CliMatrixTest {
         assertRun(CliProjects.run(log, "diagnose", "-", "--id", "--project", dirOf(tmp)), 0, "test-failures");
     }
 
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource(delimiter = '|', value = {
+            "json  | [INFO] BUILD SUCCESS                      | 0 | 0",
+            "sarif | [INFO] BUILD SUCCESS                      | 0 | 0",
+            "json  | [INFO] BUILD FAILURE                      | 4 | 0",
+            "json  | [ERROR] the flux capacitor is broken      | 4 | 1",
+            "sarif | [ERROR] No space left on device           | 0 | 1",
+    })
+    void machineFormatsAreAlwaysOneValidDocument(String format, String log, int code, int findings) {
+        Result r = CliProjects.run(log + "\n", "diagnose", "-", "--format", format, "--project", dirOf(tmp));
+        assertEquals(code, r.code, r.toString());
+        Map<?, ?> root = (Map<?, ?>) Json.parse(r.out);
+        List<?> found = (List<?>) ("json".equals(format) ? root.get("diagnoses") : ((Map<?, ?>) ((List<?>) root.get("runs")).get(0)).get("results"));
+        assertEquals(findings, found.size(), r.out);
+    }
+
     @Test
     void outlineReadsTheLogFromStdin() {
         assertRun(CliProjects.run("[INFO] BUILD SUCCESS\n", "outline", "-"), 0, "Log: 1 Zeile");
@@ -291,6 +309,8 @@ class CliMatrixTest {
             "outline a.log b.log             | 2 | Unerwartetes Argument: b.log",
             "outline a.log --context x       | 2 | --context erwartet eine Zahl, nicht „x“",
             "outline a.log --context 99999999999 | 2 | --context erwartet eine Zahl",
+            "diagnose build.log --format xml | 2 | --format erwartet text, markdown, json oder sarif, nicht „xml“",
+            "matrix --format json            | 2 | --format json gibt es nur bei diagnose",
             "matrix --lang fr                | 2 | --lang erwartet en oder de, nicht „fr“",
             "matrix --pin g                  | 2 | --pin erwartet groupId:artifactId[:version]",
             "matrix --pin g:                 | 2 | --pin erwartet groupId:artifactId[:version]",

@@ -79,6 +79,15 @@ class CliOptionsTest {
     }
 
     @Test
+    void formatSelectsMarkdownOrAMachineFormat() throws Exception {
+        assertTrue(parse("--format", "markdown").markdown);
+        assertNull(parse("--format", "markdown").machineFormat);
+        assertEquals("json", parse("--format=json").machineFormat);
+        assertEquals("sarif", parse("--markdown", "--format", "sarif").machineFormat);
+        assertNull(parse("--format", "json", "--format", "text").machineFormat);
+    }
+
+    @Test
     void dashIsTheTargetStdin() throws Exception {
         assertEquals("-", parse("-").target);
         assertEquals("-", parse("--tree", "-").tree);

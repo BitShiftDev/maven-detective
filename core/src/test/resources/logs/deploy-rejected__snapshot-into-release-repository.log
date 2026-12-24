@@ -1,0 +1,12 @@
+Apache Maven 3.9.11
+Java version: 21.0.10, vendor: Eclipse Adoptium, runtime: /opt/java/openjdk
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] --- deploy:3.1.2:deploy (default-deploy) @ shop-core ---
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-deploy-plugin:3.1.2:deploy (default-deploy) on project shop-core: Failed to deploy artifacts: Could not transfer artifact com.example.shop:shop-core:jar:1.1.0-20261224.094310-1 from/to releases (https://nexus.example.com/repository/releases/): status code: 400, reason phrase: Repository version policy: RELEASE does not allow version: 1.1.0-20261224.094310-1 (400) -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.

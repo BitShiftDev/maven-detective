@@ -1,0 +1,8 @@
+<!-- Leeres Repository statt Maven Central, für Fixtures, denen ein Artefakt fehlen soll (-s ../empty-repository.xml).
+     Ein fehlendes Artefakt liegt in keinem Cache; jeder Lauf fragte Central danach, und Central antwortet
+     CI-Runnern gelegentlich mit 429. Dann stimmt die Diagnose, aber nicht die erwartete Regel. -->
+<settings>
+  <mirrors>
+    <mirror><id>empty</id><mirrorOf>*</mirrorOf><url>file:///maven-detective-empty-repository</url></mirror>
+  </mirrors>
+</settings>

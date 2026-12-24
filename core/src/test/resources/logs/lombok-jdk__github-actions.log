@@ -1,0 +1,25 @@
+2026-12-24T09:43:10.0104729Z Apache Maven 3.9.11 (3e54c93a704957b63ee3494413a2b544fd3d825b)
+2026-12-24T09:43:10.0209458Z Java version: 21.0.10, vendor: Eclipse Adoptium, runtime: /usr/lib/jvm/temurin-21
+2026-12-24T09:43:10.0314187Z [INFO] Scanning for projects...
+2026-12-24T09:43:10.0418916Z [INFO] 
+2026-12-24T09:43:10.0523645Z [INFO] --------------------< com.example.shop:shop-core >--------------------
+2026-12-24T09:43:10.0628374Z [INFO] Building shop-core 1.0.0
+2026-12-24T09:43:10.0733103Z [INFO]   from pom.xml
+2026-12-24T09:43:10.0837832Z [INFO] --------------------------------[ jar ]---------------------------------
+2026-12-24T09:43:10.0942561Z [INFO] 
+2026-12-24T09:43:11.1047290Z [INFO] --- compiler:3.13.0:compile (default-compile) @ shop-core ---
+2026-12-24T09:43:11.1152019Z [INFO] Recompiling the module because of changed source code.
+2026-12-24T09:43:11.1256748Z [INFO] Compiling 1 source file with javac [debug release 17] to target/classes
+2026-12-24T09:43:11.1361477Z [INFO] ------------------------------------------------------------------------
+2026-12-24T09:43:11.1466206Z [INFO] BUILD FAILURE
+2026-12-24T09:43:11.1570935Z [INFO] ------------------------------------------------------------------------
+2026-12-24T09:43:11.1675664Z [INFO] Total time:  4.460 s
+2026-12-24T09:43:11.1780393Z [INFO] Finished at: 2026-12-24T09:42:27Z
+2026-12-24T09:43:11.1885122Z [INFO] ------------------------------------------------------------------------
+2026-12-24T09:43:11.1989851Z [ERROR] Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.13.0:compile (default-compile) on project shop-core: Fatal error compiling: java.lang.NoSuchFieldError: Class com.sun.tools.javac.tree.JCTree$JCImport does not have member field 'com.sun.tools.javac.tree.JCTree qualid' -> [Help 1]
+2026-12-24T09:43:12.2094580Z [ERROR] 
+2026-12-24T09:43:12.2199309Z [ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+2026-12-24T09:43:12.2304038Z [ERROR] Re-run Maven using the -X switch to enable full debug logging.
+2026-12-24T09:43:12.2408767Z [ERROR] 
+2026-12-24T09:43:12.2513496Z [ERROR] For more information about the errors and possible solutions, please read the following articles:
+2026-12-24T09:43:12.2618225Z [ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoExecutionException

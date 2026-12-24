@@ -1,0 +1,1 @@
+Absichtlich ohne pom.xml: Maven wird im falschen Verzeichnis gestartet.

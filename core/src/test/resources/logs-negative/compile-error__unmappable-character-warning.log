@@ -1,0 +1,5 @@
+[ERROR] /home/dev/projects/shop/src/main/java/com/example/App.java:[2,8] unmappable character (0xF8) for encoding UTF-8
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.2.5:test (default-test) on project shop-core: There are test failures.

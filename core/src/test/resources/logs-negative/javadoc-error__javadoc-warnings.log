@@ -1,0 +1,7 @@
+[INFO] --- javadoc:3.11.2:jar (attach-javadocs) @ shop-core ---
+[WARNING] Javadoc Warnings
+[WARNING] /home/dev/projects/shop/src/main/java/com/example/App.java:2: warning: no comment
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.2.5:test (default-test) on project shop-core: There are test failures.

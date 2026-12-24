@@ -82,14 +82,30 @@ Only a confirmed cause is called `certain`.
 | 5 | JDK does not fit | Required release vs. the JDK Maven actually runs on, toolchains, a JRE without `javac` |
 | 6 | Plugin missing or without version | Unknown prefixes, missing plugin versions and declarations |
 | 7 | Invalid POM | XML errors with line numbers, parent location, `relativePath` |
-| 8 | Reactor problem | Missing child modules, cycles |
+| 8 | Reactor problem | Missing child modules, cycles, modules that are not packaged yet |
 | 9 | Compiler error caused by a dependency | Which JAR has the package, scope `test`/`runtime`, `javax` → `jakarta` |
-| 10 | Runtime conflict | Which JAR the JVM loads and whether it has the method |
+| 10 | Runtime conflict | Which JAR the JVM loads and whether it has the method, mixed JUnit versions |
 | 11 | Enforcer rule violated | Which rule failed and why |
 | 12 | Memory | Maven JVM vs. forked test JVM |
 | 13 | Tests failed | Tells a genuine test failure apart from a build problem |
 | 14 | EAR/WAR/EJB packaging | Modules missing from the EAR, WAR dependency without `<type>war</type>`, missing descriptors |
 | 15 | File locked | A file in `target/` that another program keeps open (Windows) or that belongs to another user (e.g. created by a Docker run as root) |
+| 16 | Repository overloaded or down (429, 5xx) | Advises to wait, cache or use a mirror instead of rebuilding with `-U` right away |
+| 17 | Deploy rejected | Version already published, snapshot sent to a release repository, wrong address, missing `<distributionManagement>` |
+| 18 | Compiler error in the code | First compiler message with file and line, `-Werror`, incompatible Kotlin metadata |
+| 19 | Lombok does not fit the JDK | JDK of the run and where the project declares Lombok |
+| 20 | Javadoc error | File and line of the faulty comment, missing `javadoc` program |
+| 21 | Quality check not passed | Checkstyle, Spotless, JaCoCo, PMD, SpotBugs, Apache RAT, license headers, dependency lock |
+| 22 | No disk space | Which file could not be written |
+| 23 | Signing failed | GnuPG missing, no private key, passphrase without a terminal |
+| 24 | No test matches the pattern | `-Dtest`/`-Dit.test` in modules that do not have the test |
+| 25 | External program failed | npm, protoc, Docker and others: not installed, not executable, needs glibc, or failed itself |
+| 26 | Maven plugin does not fit the environment | Missing classes in the plugin, e.g. `plexus-utils` since Maven 3.9, native libraries |
+| 27 | No POM found | Maven started in the wrong directory, wrong `-f` |
+| 28 | Git directory missing | Plugins that read Git data from an unpacked archive or a Docker build |
+
+On 30 failed builds of 30 open-source projects that the catalog had not seen before, it named the right cause for 28
+([how this was measured](docs/catalog-measurement.md)).
 
 Missing a classic? The catalog is plain YAML – [add your own rule](#extend-the-error-catalog).
 
@@ -272,9 +288,30 @@ supported officially.
 | `-DmavenDetective.home=…` | Where snapshots live (also env `MAVEN_DETECTIVE_HOME`; default `~/.maven-detective`) |
 | `-DmavenDetective.eventsFile=target/md-events.jsonl` | Also write structured build events as JSON lines |
 | `-DmavenDetective.summary=false` | No card in the GitHub Actions job summary |
+| `-DmavenDetective.jsonFile=target/diagnosis.json` | Also write the diagnosis as JSON |
+| `-DmavenDetective.sarifFile=target/diagnosis.sarif` | Also write the diagnosis as SARIF 2.1.0 for code scanning |
 
 **In GitHub Actions** the extension also appends the diagnosis card as Markdown to the job summary
 (`$GITHUB_STEP_SUMMARY`), so the cause of a red build shows up on the run page without opening the log.
+
+**As an annotation on the pull request:** GitHub code scanning reads SARIF and shows the diagnosis at the affected line.
+The files are also written for a green build, then without results, so GitHub closes the alert again:
+
+```yaml
+permissions:
+  contents: read
+  security-events: write
+steps:
+  - uses: actions/checkout@v7
+  - run: mvn -B verify -DmavenDetective.sarifFile=target/diagnosis.sarif
+  - uses: github/codeql-action/upload-sarif@v4
+    if: always()
+    with:
+      sarif_file: target/diagnosis.sarif
+      category: maven-detective
+```
+
+Paths in the SARIF file are relative to the Git repository. Both files are masked like the card and contain no credentials.
 
 **No card and no snapshot at all?** Maven silently ignores a `maven.ext.class.path` that does not point to a JAR. Run
 with `-X` and check the line `Included …` under `Populating class realm maven.ext`: it must show only the JAR path.
@@ -290,11 +327,15 @@ mvn verify 2>&1 | java -jar maven-detective-cli.jar diagnose -
 
 # Paste-ready Markdown for a ticket or chat
 java -jar maven-detective-cli.jar diagnose build.log --markdown
+
+# For scripts and CI systems
+java -jar maven-detective-cli.jar diagnose build.log --format json
+java -jar maven-detective-cli.jar diagnose build.log --format sarif > diagnosis.sarif
 ```
 
 | Command | What it answers |
 | --- | --- |
-| `diagnose <log\|->` | Why did this build fail? (`--markdown`, `--catalog extra.yaml`) |
+| `diagnose <log\|->` | Why did this build fail? (`--markdown`, `--format json\|sarif`, `--catalog extra.yaml`) |
 | `changes` | What changed since the last green build? |
 | `preflight` | Can this build run at all? (`--network` also checks the repositories, `--nexus URL` routes them through your own repository manager) |
 | `outline <log\|->` | Modules, failed step, first real error (`--strip` drops download noise) |
@@ -318,7 +359,7 @@ Rules live in a YAML catalog. A new rule needs no Java code as long as it reuses
 
 ```yaml
   - id: my-new-rule
-    number: 15
+    number: 100                          # 1–28 are taken by the built-in rules
     category: Kurzer Titel der Karte     # German text …
     category_en: 'Short card title'      # … and its English counterpart
     priority: 60                         # higher wins when several rules match
@@ -341,7 +382,7 @@ The built-in catalog is [`build-doctor-v1.yaml`](core/src/main/resources/io/gith
 Available checks: `offline-mode`, `network-failure`, `last-updated-files`, `reactor-sibling`, `requested-repository`,
 `server-id`, `http-repository`, `corrupt-jar`, `pom-location`, `parent-relative-path`, `child-module`, `plugin-prefix`,
 `plugin-version`, `plugin-declaration`, `ear-module`, `ee-namespace`, `jdk-version`, `source-location`, `enforcer-rule`,
-`memory-settings`, `class-origin`, `class-location`.
+`memory-settings`, `class-origin`, `class-location`, `compiler-message`, `lombok-version`.
 
 ## How it works
 
