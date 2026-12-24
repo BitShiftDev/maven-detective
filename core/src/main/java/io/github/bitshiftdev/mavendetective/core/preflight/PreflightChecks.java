@@ -416,7 +416,7 @@ final class PreflightChecks {
     /**
      * Dependencies ohne Version, die auch kein dependencyManagement verwaltet – Maven bricht beim
      * Einlesen ab ("dependencies.dependency.version is missing"). Nur wenn Parents und BOMs vollständig
-     * vorliegen, sonst könnte die Version von dort kommen.
+     * vorliegen, sonst könnte die Version von dort kommen. Kann sie aus einem Profil kommen, ist es nur eine Warnung.
      */
     private static void versionless(PreflightContext ctx, PomFile pom, List<Item> items) {
         EffectiveModel model = ctx.model(pom);
@@ -424,15 +424,50 @@ final class PreflightChecks {
         if (!model.getMissingImports().isEmpty() || chain.isEmpty() || chain.get(chain.size() - 1).hasParent()) {
             return;
         }
-        for (PomFile.Dep d : pom.getDependencies()) {
-            if (d.getVersion() != null || d.getGroupId() == null || d.getArtifactId() == null
-                    || model.managed(d.getGroupId(), d.getArtifactId()) != null) {
+        List<String> profiles = managingProfiles(model);
+        for (EffectiveModel.Declared declared : model.getDependencies().values()) {
+            PomFile.Dep d = declared.dep;
+            if (declared.declaredIn != pom || d.getVersion() != null || d.ga().contains("${")) {
                 continue;
             }
-            items.add(Item.error(Topic.PROJECT, Texts.t("preflight.project.no.version", d.ga(), ctx.project.relativize(pom.getFile())))
-                    .evidence(Evidence.file(Texts.t("preflight.project.no.version.evidence"), pom.getFile().toString(), Math.max(1, d.getLine())))
+            EffectiveModel.Managed managed = model.managed(d);
+            if (managed != null && managed.dep.getVersion() != null) {
+                continue;
+            }
+            Path file = ctx.project.relativize(pom.getFile());
+            Item item = profiles.isEmpty() ? Item.error(Topic.PROJECT, Texts.t("preflight.project.no.version", name(d), file))
+                    : Item.warning(Topic.PROJECT, Texts.t("preflight.project.no.version.profile", name(d), file, String.join(", ", profiles)));
+            items.add(item.evidence(Evidence.file(Texts.t("preflight.project.no.version.evidence"), pom.getFile().toString(), Math.max(1, d.getLine())))
                     .fix(open(pom.getFile(), d.getLine(), Texts.t("check.open.pom"))));
         }
+    }
+
+    /** {@code groupId:artifactId}, bei anderem Typ oder Classifier mit beidem – Maven verwaltet sie getrennt. */
+    private static String name(PomFile.Dep d) {
+        return "jar".equals(d.getType()) && (d.getClassifier() == null || d.getClassifier().isEmpty()) ? d.ga() : d.managementKey();
+    }
+
+    /**
+     * Profile der Parent-Kette und der importierten BOMs, die ein {@code dependencyManagement} mitbringen können. Welche
+     * davon aktiv sind, wertet der Preflight nicht aus: Eine fehlende Version ist dann nur ein Verdacht.
+     */
+    private static List<String> managingProfiles(EffectiveModel model) {
+        List<PomFile> poms = new ArrayList<PomFile>(model.getChain());
+        for (EffectiveModel.ImportStep step : model.getImports()) {
+            if (step.bom != null) {
+                poms.add(step.bom);
+            }
+        }
+        Set<String> ids = new LinkedHashSet<String>();
+        for (PomFile p : poms) {
+            for (String id : p.getProfilesWithDependencies()) {
+                // in beiden Listen steht jedes Profil mit dependencyManagement; eines nur mit Dependencies nicht
+                if (p.getProfilesTouchingVersions().contains(id)) {
+                    ids.add(id);
+                }
+            }
+        }
+        return new ArrayList<String>(ids);
     }
 
     private static int lineOf(PreflightContext ctx, Path file, String needle) {
@@ -471,7 +506,7 @@ final class PreflightChecks {
                 for (EffectiveModel.Declared d : model.getDependencies().values()) {
                     String version = d.dep.getVersion();
                     if (version == null) {
-                        EffectiveModel.Managed managed = model.managed(d.dep.getGroupId(), d.dep.getArtifactId());
+                        EffectiveModel.Managed managed = model.managed(d.dep);
                         version = managed == null ? null : managed.version().value;
                     } else {
                         version = model.interpolate(version).value;
