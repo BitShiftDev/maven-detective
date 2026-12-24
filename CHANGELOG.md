@@ -7,11 +7,17 @@
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-24
+
 ### Added
 
 - Conflict matrix: *Open in Editor Tab* shows the matrix in an editor tab, with the details next to it – room for large reactors with many versions. The tab and the tool window share one calculation; jumps from the `pom.xml` and the overview go to the tab while it is open.
 - Conflict matrix filters for large reactors: *Only Deviating Modules* hides module columns that already use the suggested version everywhere, *Most Versions First* puts the most divergent artifacts on top. Column headers drop the name prefix all modules share (`shop-order` → `order`); the tooltip shows the full module.
 - Pom, a pixel-art fox with a hat, is the mascot: waving in *Build Doctor* before the first run, happy on the card of a green build and in dependency pages without findings, sad when a failed run has no recognizable cause, surprised when a search matches nothing. *Settings | Tools | Maven Detective | Show Pom* hides the fox.
+
+### Changed
+
+- New tool window icon: a magnifying glass wearing a detective hat, drawn separately for each size in light and dark.
 
 ### Fixed
 
@@ -170,7 +176,8 @@ First public release: IntelliJ plugin, Maven core extension and command line sha
 - Maven core extension (`-Dmaven.ext.class.path=…`) prints the diagnosis card into the Maven log and can write structured events; runs on Maven 3.9 with Java 8 and later and never changes the build.
 - Release workflow prepared for Maven Central (`io.github.bitshiftdev.mavendetective:maven-detective-core` and `io.github.bitshiftdev.mavendetective:maven-detective-extension`); the artifacts are not on Central yet, so `.mvn/extensions.xml` does not work until then – use the JAR from the GitHub release.
 
-[Unreleased]: https://github.com/BitShiftDev/maven-detective/compare/v0.1.5...HEAD
+[Unreleased]: https://github.com/BitShiftDev/maven-detective/compare/v0.1.6...HEAD
+[0.1.6]: https://github.com/BitShiftDev/maven-detective/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/BitShiftDev/maven-detective/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/BitShiftDev/maven-detective/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/BitShiftDev/maven-detective/compare/v0.1.2...v0.1.3
