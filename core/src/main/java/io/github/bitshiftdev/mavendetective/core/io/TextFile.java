@@ -5,6 +5,7 @@ import io.github.bitshiftdev.mavendetective.core.Texts;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
 import java.nio.charset.CharsetDecoder;
@@ -13,8 +14,13 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.IllegalCharsetNameException;
 import java.nio.charset.StandardCharsets;
 import java.nio.charset.UnsupportedCharsetException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFileAttributes;
 import java.util.Arrays;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -149,7 +155,8 @@ public final class TextFile {
 
     /**
      * Schreibt {@code content} in der gelesenen Kodierung (mit derselben BOM). Lässt sich ein Zeichen
-     * darin nicht ausdrücken, bleibt die Datei unverändert.
+     * darin nicht ausdrücken, bleibt die Datei unverändert; ebenso, wenn das Schreiben abbricht (Platte voll,
+     * Prozess beendet) – ersetzt wird erst, wenn der neue Inhalt vollständig auf der Platte liegt.
      */
     public void write(String content) throws IOException {
         CharsetEncoder encoder = charset.newEncoder()
@@ -166,6 +173,73 @@ public final class TextFile {
         if (path.getParent() != null) {
             Files.createDirectories(path.getParent());
         }
-        Files.write(path, out);
+        if (Files.exists(path)) {
+            replace(path.toRealPath(), out);   // ein Symlink (dotfiles, settings.xml) bleibt einer
+        } else {
+            Files.write(path, out);
+        }
+    }
+
+    /**
+     * Ersetzt {@code target} über eine temporäre Datei daneben. Geht das nicht, ohne Rechte oder Besitzer zu ändern, oder
+     * lässt sich im Ordner nichts anlegen bzw. die Datei nicht austauschen (Windows: anderswo geöffnet), wird sie wie
+     * früher direkt überschrieben.
+     */
+    private static void replace(Path target, byte[] content) throws IOException {
+        if (!Files.isWritable(target)) {
+            throw new AccessDeniedException(target.toString());   // der Austausch ginge auch bei schreibgeschützter Datei
+        }
+        Path temp;
+        try {
+            temp = Files.createTempFile(target.getParent(), "." + target.getFileName() + "-", ".tmp");
+        } catch (IOException folderNotWritable) {
+            Files.write(target, content);
+            return;
+        }
+        try {
+            try (FileChannel channel = FileChannel.open(temp, StandardOpenOption.WRITE)) {
+                ByteBuffer buffer = ByteBuffer.wrap(content);
+                while (buffer.hasRemaining()) {
+                    channel.write(buffer);
+                }
+                channel.force(true);
+            }
+            if (!adoptAttributes(target, temp) || !moveOver(temp, target)) {
+                Files.write(target, content);
+            }
+        } finally {
+            Files.deleteIfExists(temp);
+        }
+    }
+
+    /** Gibt {@code temp} Rechte und Gruppe von {@code target}; {@code false}, wenn danach etwas anders wäre. */
+    private static boolean adoptAttributes(Path target, Path temp) {
+        PosixFileAttributeView to = Files.getFileAttributeView(temp, PosixFileAttributeView.class);
+        if (to == null) {
+            return true;   // Windows: die Rechte kommen vom Ordner
+        }
+        try {
+            PosixFileAttributes wanted = Files.readAttributes(target, PosixFileAttributes.class);
+            PosixFileAttributes current = to.readAttributes();
+            if (!wanted.owner().equals(current.owner())) {
+                return false;
+            }
+            if (!wanted.group().equals(current.group())) {
+                to.setGroup(wanted.group());
+            }
+            to.setPermissions(wanted.permissions());
+            return true;
+        } catch (IOException | UnsupportedOperationException e) {
+            return false;
+        }
+    }
+
+    private static boolean moveOver(Path temp, Path target) {
+        try {
+            Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
     }
 }

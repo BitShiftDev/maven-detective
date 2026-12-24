@@ -37,4 +37,11 @@ class RunCommandTest {
         assertEquals("mvn -Dflag", new RunCommand("mvn").property("flag", null).toString());
         assertEquals("\"\\\"a\\\"\"", RunCommand.quote("\"a\""));
     }
+
+    /** Der Befehl steht im Verlauf und auf der Karte, auch in Screenshots. */
+    @Test
+    void secretPropertiesAreMasked() {
+        assertEquals("mvn deploy \"-Dgpg.passphrase=***\" -Dnexus.token=*** -Drevision=1.0", new RunCommand("mvn").args(List.of("deploy"))
+                .property("gpg.passphrase", "drei \"geheime\" Worte").raw("-Dnexus.token=abc").property("revision", "1.0").toString());
+    }
 }

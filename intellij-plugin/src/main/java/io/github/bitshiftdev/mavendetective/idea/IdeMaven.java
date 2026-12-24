@@ -57,6 +57,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -171,6 +172,27 @@ final class IdeMaven {
         }
     }
 
+    /**
+     * Woran ein neu gestarteter Lauf wiederzuerkennen ist. Die Konfiguration selbst taugt nicht: Für geänderte Argumente
+     * legt IntelliJ eine temporäre an, die erst beim Start sichtbar wird.
+     */
+    record RunKey(@NotNull List<String> goals, @NotNull String options, @NotNull String directory,
+                  @NotNull Map<String, Boolean> profiles) {
+    }
+
+    /** {@code null}: kein Maven-Lauf. */
+    static @Nullable RunKey runKey(@Nullable RunConfiguration run) {
+        MavenRunConfiguration cfg = maven(run);
+        return cfg == null ? null : runKey(cfg.getRunnerParameters());
+    }
+
+    private static @NotNull RunKey runKey(@NotNull MavenRunnerParameters params) {
+        String options = params.getCmdOptions();
+        Map<String, Boolean> profiles = params.getProfilesMap();
+        return new RunKey(new ArrayList<>(params.getGoals()), options == null ? "" : options.trim(), params.getWorkingDirPath(),
+                profiles == null ? Map.of() : new LinkedHashMap<>(profiles));
+    }
+
     /** Hat die Run-Konfiguration eigene Runner-Einstellungen (eigenes JDK)? */
     static boolean hasOwnRunnerSettings(@Nullable RunConfiguration run) {
         MavenRunConfiguration cfg = maven(run);
@@ -181,9 +203,10 @@ final class IdeMaven {
      * Startet eine temporäre Kopie der Maven-Run-Konfiguration mit zusätzlichen Kommandozeilen-Optionen (z. B.
      * {@code -U}) und ohne die aus {@code remove} (z. B. {@code -o --offline}, dann auch ohne „Work offline“ der
      * Maven-Einstellungen); die gespeicherte Konfiguration bleibt unverändert. {@code false}, wenn es kein Maven-Lauf ist.
+     * {@code beforeStart} erfährt unmittelbar vor dem Start, woran der neue Lauf zu erkennen ist.
      */
     static boolean runWithChangedArgs(@NotNull Project project, @Nullable RunConfiguration run, @NotNull String args,
-                                      @NotNull String remove) {
+                                      @NotNull String remove, @NotNull Consumer<RunKey> beforeStart) {
         MavenRunConfiguration cfg = maven(run);
         if (cfg == null) {
             return false;
@@ -203,6 +226,7 @@ final class IdeMaven {
             general = base.clone();
             general.setWorkOffline(false);
         }
+        beforeStart.accept(runKey(params));
         org.jetbrains.idea.maven.execution.MavenRunConfigurationType.runConfiguration(project, params, general,
                 cfg.getRunnerSettings(), null);
         return true;

@@ -1,6 +1,7 @@
 package io.github.bitshiftdev.mavendetective.extension;
 
 import io.github.bitshiftdev.mavendetective.core.BuildDoctor;
+import io.github.bitshiftdev.mavendetective.core.Secrets;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.Diagnosis;
 import io.github.bitshiftdev.mavendetective.core.env.Environment;
 import io.github.bitshiftdev.mavendetective.core.io.EventLog;
@@ -90,34 +91,43 @@ public class DetectiveEventSpy extends AbstractEventSpy {
     static final int MAX_LONG_MESSAGE = 32 * 1024;
 
     private final Logger log;
+    /** Umgebungsvariablen für Tests; {@code null}: die des Prozesses, bei jedem Lauf neu gelesen. */
     private final Map<String, String> env;
-    private final List<Map<String, Object>> events = Collections.synchronizedList(new ArrayList<Map<String, Object>>());
     /** Events kommen unter {@code -T} und aus Resolver-Threads parallel; Zugriff nur unter {@link #writerLock}. */
     private final Object writerLock = new Object();
     private Writer writer;
-    private boolean report = true;
-    private boolean snapshots = true;
-    private boolean summary = true;
-    private MavenExecutionRequest request;
-    private SnapshotStore store;
-    private String mavenVersion;
-    private String projectDirectory;
-    private final AtomicInteger repositoryEvents = new AtomicInteger();
-    /** Testberichte, die älter sind, stammen aus einem früheren Lauf. */
-    private final long startedAt = System.currentTimeMillis();
-    /** groupId:artifactId → Scopes, die gestartete Mojos auflösen ließen (für die Schnappschuss-Referenz). */
-    private final Map<String, java.util.Set<String>> resolvedScopes = new java.util.concurrent.ConcurrentHashMap<String, java.util.Set<String>>();
+    private volatile Run run = new Run();
+
     /**
-     * groupId:artifactId → größte aufgelöste Artifact-Menge eines Mojos. Maven ersetzt {@code getArtifacts()} je Mojo:
-     * nach {@code jar} (runtime) fehlen am Ende eines grünen {@code verify} die test-Dependencies von Surefire.
+     * Alles, was zu genau einem Maven-Lauf gehört. Der Maven Daemon (mvnd) behält diese Instanz über viele Builds und
+     * ruft nur {@link #init} neu auf: Zustand außerhalb dieser Klasse trüge Fehler des vorigen Laufs in die nächste Karte.
      */
-    private final Map<String, java.util.Set<org.apache.maven.artifact.Artifact>> resolvedArtifacts =
-            new java.util.concurrent.ConcurrentHashMap<String, java.util.Set<org.apache.maven.artifact.Artifact>>();
-    /**
-     * groupId:artifactId → Hash der Effective POM vor dem ersten Mojo. Am Ende des Builds enthält das Modell Properties,
-     * die Plugins zur Laufzeit setzen (jacoco {@code argLine}, buildnumber-Zeitstempel) – jeder Lauf sähe „geändert“ aus.
-     */
-    private final Map<String, String> pomHashes = new java.util.concurrent.ConcurrentHashMap<String, String>();
+    private static final class Run {
+        final List<Map<String, Object>> events = Collections.synchronizedList(new ArrayList<Map<String, Object>>());
+        volatile boolean report = true;
+        volatile boolean snapshots = true;
+        volatile boolean summary = true;
+        volatile MavenExecutionRequest request;
+        volatile SnapshotStore store;
+        volatile String mavenVersion;
+        volatile String projectDirectory;
+        final AtomicInteger repositoryEvents = new AtomicInteger();
+        /** Testberichte, die älter sind, stammen aus einem früheren Lauf. */
+        final long startedAt = System.currentTimeMillis();
+        /** groupId:artifactId → Scopes, die gestartete Mojos auflösen ließen (für die Schnappschuss-Referenz). */
+        final Map<String, java.util.Set<String>> resolvedScopes = new java.util.concurrent.ConcurrentHashMap<String, java.util.Set<String>>();
+        /**
+         * groupId:artifactId → größte aufgelöste Artifact-Menge eines Mojos. Maven ersetzt {@code getArtifacts()} je Mojo:
+         * nach {@code jar} (runtime) fehlen am Ende eines grünen {@code verify} die test-Dependencies von Surefire.
+         */
+        final Map<String, java.util.Set<org.apache.maven.artifact.Artifact>> resolvedArtifacts =
+                new java.util.concurrent.ConcurrentHashMap<String, java.util.Set<org.apache.maven.artifact.Artifact>>();
+        /**
+         * groupId:artifactId → Hash der Effective POM vor dem ersten Mojo. Am Ende des Builds enthält das Modell Properties,
+         * die Plugins zur Laufzeit setzen (jacoco {@code argLine}, buildnumber-Zeitstempel) – jeder Lauf sähe „geändert“ aus.
+         */
+        final Map<String, String> pomHashes = new java.util.concurrent.ConcurrentHashMap<String, String>();
+    }
 
     public DetectiveEventSpy() {
         this(LoggerFactory.getLogger("maven-detective"));
@@ -125,7 +135,7 @@ public class DetectiveEventSpy extends AbstractEventSpy {
 
     /** Für Tests: fängt die Karte ab (im Test gibt es keine slf4j-Bindung). */
     DetectiveEventSpy(Logger log) {
-        this(log, System.getenv());
+        this(log, null);
     }
 
     /** Für Tests: eigene Umgebungsvariablen (GitHub Actions). */
@@ -136,18 +146,23 @@ public class DetectiveEventSpy extends AbstractEventSpy {
 
     @Override
     public void init(Context context) {
+        Run r = new Run();
+        synchronized (writerLock) {
+            closeWriter();
+            run = r;
+        }
         try {
             Map<String, Object> data = context.getData();
             Properties user = props(data.get("userProperties"));
             Properties system = props(data.get("systemProperties"));
             Properties version = props(data.get("versionProperties"));
-            mavenVersion = version.getProperty("version");
+            r.mavenVersion = version.getProperty("version");
             String eventsFile = user.getProperty(PROP_EVENTS_FILE, system.getProperty(PROP_EVENTS_FILE));
-            report = !"false".equalsIgnoreCase(user.getProperty(PROP_REPORT, system.getProperty(PROP_REPORT, "true")));
-            snapshots = !"false".equalsIgnoreCase(user.getProperty(PROP_SNAPSHOTS, system.getProperty(PROP_SNAPSHOTS, "true")));
-            summary = !"false".equalsIgnoreCase(user.getProperty(PROP_SUMMARY, system.getProperty(PROP_SUMMARY, "true")));
+            r.report = !"false".equalsIgnoreCase(user.getProperty(PROP_REPORT, system.getProperty(PROP_REPORT, "true")));
+            r.snapshots = !"false".equalsIgnoreCase(user.getProperty(PROP_SNAPSHOTS, system.getProperty(PROP_SNAPSHOTS, "true")));
+            r.summary = !"false".equalsIgnoreCase(user.getProperty(PROP_SUMMARY, system.getProperty(PROP_SUMMARY, "true")));
             String home = user.getProperty(SnapshotStore.PROP_HOME, system.getProperty(SnapshotStore.PROP_HOME));
-            store = home != null && !home.trim().isEmpty()
+            r.store = home != null && !home.trim().isEmpty()
                     ? new SnapshotStore(Paths.get(home.trim()).resolve("snapshots")) : SnapshotStore.defaultStore();
             if (eventsFile != null && !eventsFile.trim().isEmpty()) {
                 File f = new File(eventsFile.trim());
@@ -166,31 +181,32 @@ public class DetectiveEventSpy extends AbstractEventSpy {
 
     @Override
     public void onEvent(Object event) {
+        Run r = run;
         try {
             if (event instanceof MavenExecutionRequest) {
-                request = (MavenExecutionRequest) event;
-                record(session(request));
+                r.request = (MavenExecutionRequest) event;
+                record(r, session(r, r.request));
             } else if (event instanceof RepositoryEvent) {
                 Map<String, Object> e = repository((RepositoryEvent) event);
-                if (e != null && repositoryEvents.getAndIncrement() < MAX_REPOSITORY_EVENTS) {
-                    record(e);
+                if (e != null && r.repositoryEvents.getAndIncrement() < MAX_REPOSITORY_EVENTS) {
+                    record(r, e);
                 }
             } else if (event instanceof ExecutionEvent) {
                 ExecutionEvent ee = (ExecutionEvent) event;
-                if (ee.getType() == ExecutionEvent.Type.SessionStarted && ee.getSession() != null && snapshots) {
-                    pomHashes.putAll(Snapshots.hashes(ee.getSession().getProjects()));
+                if (ee.getType() == ExecutionEvent.Type.SessionStarted && ee.getSession() != null && r.snapshots) {
+                    r.pomHashes.putAll(Snapshots.hashes(ee.getSession().getProjects()));
                 }
-                rememberScopes(ee);
+                rememberScopes(r, ee);
                 Map<String, Object> e = execution((ExecutionEvent) event);
                 if (e != null) {
-                    record(e);
-                    Map<String, Object> tests = TestFailures.event((ExecutionEvent) event, startedAt, log);
+                    record(r, e);
+                    Map<String, Object> tests = TestFailures.event((ExecutionEvent) event, r.startedAt, log);
                     if (tests != null) {
-                        record(tests);
+                        record(r, tests);
                     }
                 }
             } else if (event instanceof MavenExecutionResult) {
-                finish((MavenExecutionResult) event);
+                finish(r, (MavenExecutionResult) event);
             }
         } catch (Throwable t) {
             // Nie den Build stören – auch nicht bei unbekannten Maven-Versionen (LinkageError)
@@ -199,27 +215,27 @@ public class DetectiveEventSpy extends AbstractEventSpy {
     }
 
     /** Ende des Builds: Events, Schnappschuss und Karte je für sich – ein kaputtes Teil kostet nicht die anderen. */
-    private void finish(MavenExecutionResult result) {
+    private void finish(Run r, MavenExecutionResult result) {
         try {
             for (Map<String, Object> e : result(result)) {
-                record(e);
+                record(r, e);
             }
         } catch (Throwable t) {
             log.debug("Maven Detective: Build-Fehler übersprungen", t);
         }
         SnapshotDiff changes = null;
         try {
-            if (snapshots && store != null) {
-                changes = Snapshots.record(store, request, result, mavenVersion, projectDirectory, resolvedScopes,
-                        resolvedArtifacts, pomHashes, log);
+            if (r.snapshots && r.store != null) {
+                changes = Snapshots.record(r.store, r.request, result, r.mavenVersion, r.projectDirectory, r.resolvedScopes,
+                        r.resolvedArtifacts, r.pomHashes, log);
             }
         } catch (Throwable t) {
             log.debug("Maven Detective: Schnappschuss übersprungen", t);
         }
         try {
-            File summaryFile = summaryFile();
-            if ((report || summaryFile != null) && result.hasExceptions()) {
-                report(changes, summaryFile);
+            File summaryFile = summaryFile(r);
+            if ((r.report || summaryFile != null) && result.hasExceptions()) {
+                report(r, changes, summaryFile);
             }
         } catch (Throwable t) {
             log.debug("Maven Detective: Karte übersprungen", t);
@@ -227,11 +243,11 @@ public class DetectiveEventSpy extends AbstractEventSpy {
     }
 
     /** Zusammenfassung von GitHub Actions, wenn der Lauf dort stattfindet und sie nicht abgeschaltet ist. */
-    private File summaryFile() {
-        if (!summary || env == null) {
+    private File summaryFile(Run r) {
+        if (!r.summary) {
             return null;
         }
-        String path = env.get(ENV_STEP_SUMMARY);
+        String path = (env != null ? env : System.getenv()).get(ENV_STEP_SUMMARY);
         return path == null || path.trim().isEmpty() ? null : new File(path.trim());
     }
 
@@ -255,10 +271,10 @@ public class DetectiveEventSpy extends AbstractEventSpy {
 
     // ---------------------------------------------------------------- Events
 
-    private Map<String, Object> session(MavenExecutionRequest r) {
+    private static Map<String, Object> session(Run run, MavenExecutionRequest r) {
         Map<String, Object> e = event(EventLog.TYPE_SESSION);
         e.put("formatVersion", (long) EventLog.FORMAT_VERSION);
-        e.put("maven", mavenVersion);
+        e.put("maven", run.mavenVersion);
         e.put("java", System.getProperty("java.version"));
         e.put("javaHome", System.getProperty("java.home"));
         e.put("offline", r.isOffline());
@@ -267,8 +283,8 @@ public class DetectiveEventSpy extends AbstractEventSpy {
         e.put("localRepository", path(r.getLocalRepositoryPath()));
         File dir = r.getMultiModuleProjectDirectory() != null ? r.getMultiModuleProjectDirectory()
                 : r.getBaseDirectory() == null ? null : new File(r.getBaseDirectory());
-        projectDirectory = path(dir);
-        e.put("projectDirectory", projectDirectory);
+        run.projectDirectory = path(dir);
+        e.put("projectDirectory", run.projectDirectory);
         e.put("profiles", new ArrayList<String>(r.getActiveProfiles()));
         e.put("goals", new ArrayList<String>(r.getGoals()));
         return e;
@@ -300,7 +316,7 @@ public class DetectiveEventSpy extends AbstractEventSpy {
     }
 
     /** Merkt sich je Modul, welche Scopes Maven für die gestarteten Mojos aufgelöst hat. */
-    private void rememberScopes(ExecutionEvent ee) {
+    private static void rememberScopes(Run r, ExecutionEvent ee) {
         if (ee.getType() != ExecutionEvent.Type.MojoStarted || ee.getProject() == null || ee.getMojoExecution() == null
                 || ee.getMojoExecution().getMojoDescriptor() == null) {
             return;
@@ -311,19 +327,19 @@ public class DetectiveEventSpy extends AbstractEventSpy {
             return;
         }
         String key = ee.getProject().getGroupId() + ":" + ee.getProject().getArtifactId();
-        java.util.Set<String> set = resolvedScopes.get(key);
+        java.util.Set<String> set = r.resolvedScopes.get(key);
         if (set == null) {
-            resolvedScopes.putIfAbsent(key, java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<String, Boolean>()));
-            set = resolvedScopes.get(key);
+            r.resolvedScopes.putIfAbsent(key, java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<String, Boolean>()));
+            set = r.resolvedScopes.get(key);
         }
         set.addAll(scopes);
         // Maven löst vor MojoStarted auf: jetzt enthält getArtifacts() genau die Menge für dieses Mojo
         java.util.Set<org.apache.maven.artifact.Artifact> artifacts = ee.getProject().getArtifacts();
         if (artifacts != null && !artifacts.isEmpty()) {
-            synchronized (resolvedArtifacts) {
-                java.util.Set<org.apache.maven.artifact.Artifact> known = resolvedArtifacts.get(key);
+            synchronized (r.resolvedArtifacts) {
+                java.util.Set<org.apache.maven.artifact.Artifact> known = r.resolvedArtifacts.get(key);
                 if (known == null || artifacts.size() > known.size()) {
-                    resolvedArtifacts.put(key, new java.util.LinkedHashSet<org.apache.maven.artifact.Artifact>(artifacts));
+                    r.resolvedArtifacts.put(key, new java.util.LinkedHashSet<org.apache.maven.artifact.Artifact>(artifacts));
                 }
             }
         }
@@ -451,14 +467,15 @@ public class DetectiveEventSpy extends AbstractEventSpy {
 
     // ---------------------------------------------------------------- Ausgabe
 
-    private void record(Map<String, Object> event) {
-        events.add(event);
+    private void record(Run r, Map<String, Object> event) {
+        r.events.add(event);
         synchronized (writerLock) {
             if (writer == null) {
                 return;
             }
         }
-        String line = Json.write(event) + "\n";   // außerhalb der Sperre: andere Threads warten nur aufs Schreiben
+        // Die Datei verlässt oft den Rechner (CI-Artefakt); im Speicher bleiben die Werte roh, damit Prüfungen URLs wiederfinden
+        String line = Json.write(Secrets.maskAll(event)) + "\n";   // außerhalb der Sperre: andere Threads warten nur aufs Schreiben
         synchronized (writerLock) {
             if (writer == null) {
                 return;
@@ -473,18 +490,18 @@ public class DetectiveEventSpy extends AbstractEventSpy {
         }
     }
 
-    private void report(SnapshotDiff changes, File summaryFile) {
+    private void report(Run r, SnapshotDiff changes, File summaryFile) {
         List<Map<String, Object>> snapshot;
-        synchronized (events) {
-            snapshot = new ArrayList<Map<String, Object>>(events);
+        synchronized (r.events) {
+            snapshot = new ArrayList<Map<String, Object>>(r.events);
         }
         BuildFailure failure = EventLog.fromEvents(snapshot);
-        Environment environment = Environment.forBuild(failure, projectDirectory == null ? null : Paths.get(projectDirectory));
+        Environment environment = Environment.forBuild(failure, r.projectDirectory == null ? null : Paths.get(r.projectDirectory));
         List<Diagnosis> diagnoses = BuildDoctor.withDefaults().diagnose(failure, environment);
         if (diagnoses.isEmpty()) {
             return;
         }
-        if (report) {
+        if (r.report) {
             try {
                 boolean unicode = Reports.consoleSupportsUnicode();
                 log.error("");

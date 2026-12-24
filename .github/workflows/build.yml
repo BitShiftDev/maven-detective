@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+# Tests und Fixtures führen fremden Code aus (Maven-Plugins von Central): Das Token darf nur lesen
+permissions:
+  contents: read
+
 jobs:
   # Kern und Extension auf allen drei Betriebssystemen: Pfade (Windows) und Shells verhalten sich
   # verschieden. Maven = Referenzversion aus fixtures/maven-versions.txt, nicht das Maven des Runners
@@ -22,10 +26,21 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Schlüssel des Fixture-Vorrats (~/.m2/repository, FIXTURE_CACHE): je Maven-Version, weil jede andere Plugins lädt
+      - name: Cache-Schlüssel der Fixtures
+        shell: bash
+        run: |
+          echo "reference" > .fixture-cache-key
+          echo "FIXTURE_CACHE=$HOME/.m2/repository" >> "$GITHUB_ENV"
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 21
+          cache: maven
+          cache-dependency-path: |
+            .fixture-cache-key
+            fixtures/**/pom.xml
+            fixtures/maven-versions.txt
       # Nur den eigenen Cache-Eintrag wiederherstellen: Fehlt er (verdrängt), nähme setup-gradle sonst
       # den neuesten Eintrag irgendeines Jobs – auch einen mit mehreren GB IDEs – und füllte die Platte.
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
@@ -84,10 +99,21 @@ jobs:
       matrix: ${{ fromJSON(needs.maven-versions.outputs.matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Schlüssel des Fixture-Vorrats (~/.m2/repository, FIXTURE_CACHE): je Maven-Version, weil jede andere Plugins lädt
+      - name: Cache-Schlüssel der Fixtures
+        shell: bash
+        run: |
+          echo "${{ matrix.version }}" > .fixture-cache-key
+          echo "FIXTURE_CACHE=$HOME/.m2/repository" >> "$GITHUB_ENV"
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 21
+          cache: maven
+          cache-dependency-path: |
+            .fixture-cache-key
+            fixtures/**/pom.xml
+            fixtures/maven-versions.txt
       # Nur den eigenen Cache-Eintrag wiederherstellen: Fehlt er (verdrängt), nähme setup-gradle sonst
       # den neuesten Eintrag irgendeines Jobs – auch einen mit mehreren GB IDEs – und füllte die Platte.
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
@@ -116,10 +142,21 @@ jobs:
     continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Schlüssel des Fixture-Vorrats (~/.m2/repository, FIXTURE_CACHE): je Maven-Version, weil jede andere Plugins lädt
+      - name: Cache-Schlüssel der Fixtures
+        shell: bash
+        run: |
+          echo "latest-4" > .fixture-cache-key
+          echo "FIXTURE_CACHE=$HOME/.m2/repository" >> "$GITHUB_ENV"
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 21
+          cache: maven
+          cache-dependency-path: |
+            .fixture-cache-key
+            fixtures/**/pom.xml
+            fixtures/maven-versions.txt
       # Nur den eigenen Cache-Eintrag wiederherstellen: Fehlt er (verdrängt), nähme setup-gradle sonst
       # den neuesten Eintrag irgendeines Jobs – auch einen mit mehreren GB IDEs – und füllte die Platte.
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
@@ -140,6 +177,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Schlüssel des Fixture-Vorrats (~/.m2/repository, FIXTURE_CACHE): je Maven-Version, weil jede andere Plugins lädt
+      - name: Cache-Schlüssel der Fixtures
+        shell: bash
+        run: |
+          echo "java8" > .fixture-cache-key
+          echo "FIXTURE_CACHE=$HOME/.m2/repository" >> "$GITHUB_ENV"
       # Beide JDKs installieren, 21 bleibt Standard: Das Aufräumen von setup-gradle am Jobende
       # braucht Java 17+. Nur der Fixture-Schritt läuft mit Java 8.
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -148,6 +191,11 @@ jobs:
           java-version: |
             8
             21
+          cache: maven
+          cache-dependency-path: |
+            .fixture-cache-key
+            fixtures/**/pom.xml
+            fixtures/maven-versions.txt
       # Nur den eigenen Cache-Eintrag wiederherstellen: Fehlt er (verdrängt), nähme setup-gradle sonst
       # den neuesten Eintrag irgendeines Jobs – auch einen mit mehreren GB IDEs – und füllte die Platte.
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1

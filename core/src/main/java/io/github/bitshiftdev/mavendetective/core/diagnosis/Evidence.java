@@ -1,6 +1,8 @@
 package io.github.bitshiftdev.mavendetective.core.diagnosis;
 
-/** Ein Beleg auf der Diagnose-Karte: Logzeile, geprüfte Datei, Einstellung oder Hinweis. */
+import io.github.bitshiftdev.mavendetective.core.Secrets;
+
+/** Ein Beleg auf der Diagnose-Karte: Logzeile, geprüfte Datei, Einstellung oder Hinweis. Der Text ist maskiert ({@link Secrets}). */
 public final class Evidence {
 
     public enum Kind { LOG_LINE, FILE, SETTING, ENVIRONMENT, HINT }
@@ -12,7 +14,7 @@ public final class Evidence {
 
     public Evidence(Kind kind, String text, String file, int line) {
         this.kind = kind;
-        this.text = text;
+        this.text = Secrets.mask(text);
         this.file = file;
         this.line = line;
     }

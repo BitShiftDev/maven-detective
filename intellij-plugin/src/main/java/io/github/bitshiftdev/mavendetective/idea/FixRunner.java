@@ -19,6 +19,7 @@ import com.intellij.openapi.project.Project;
 import com.intellij.openapi.vfs.LocalFileSystem;
 import com.intellij.openapi.vfs.ReadonlyStatusHandler;
 import com.intellij.openapi.vfs.VirtualFile;
+import io.github.bitshiftdev.mavendetective.core.Secrets;
 import io.github.bitshiftdev.mavendetective.core.deps.PomEditor;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
 import io.github.bitshiftdev.mavendetective.core.fix.FixExecutor;
@@ -242,13 +243,14 @@ final class FixRunner {
         boolean hasArgs = args != null && !args.isBlank();
         boolean removes = remove != null && !remove.isBlank();
         if (!hasArgs && !removes && result.environment() != null) {
-            BuildDoctorService.getInstance(project).expectCheck(fixLabel, result);
+            BuildDoctorService.getInstance(project).expectCheck(fixLabel, result,
+                    IdeMaven.runKey(IdeMaven.mavenConfiguration(result.environment())));
             ExecutionUtil.restart(result.environment());
             return;
         }
         if (result.configuration() != null) {
-            BuildDoctorService.getInstance(project).expectCheck(fixLabel, result);
-            if (IdeMaven.runWithChangedArgs(project, result.configuration(), hasArgs ? args : "", removes ? remove : "")) {
+            if (IdeMaven.runWithChangedArgs(project, result.configuration(), hasArgs ? args : "", removes ? remove : "",
+                    run -> BuildDoctorService.getInstance(project).expectCheck(fixLabel, result, run))) {
                 return;
             }
         }
@@ -576,7 +578,8 @@ final class FixRunner {
             Path dir = Paths.get(System.getProperty("user.home"), ".maven-detective", "testfaelle");
             Files.createDirectories(dir);
             Path file = dir.resolve(testCaseName(result, correctRule, LocalDateTime.now()));
-            Files.write(file, result.rawLog().getBytes(StandardCharsets.UTF_8));
+            // der Testfall ist zum Weitergeben gedacht
+            Files.write(file, Secrets.mask(result.rawLog()).getBytes(StandardCharsets.UTF_8));
             if (note != null && !note.isBlank()) {
                 String base = file.getFileName().toString();
                 Files.write(dir.resolve(base.substring(0, base.length() - 4) + ".txt"), note.trim().concat("\n").getBytes(StandardCharsets.UTF_8));

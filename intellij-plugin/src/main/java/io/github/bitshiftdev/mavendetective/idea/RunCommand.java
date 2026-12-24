@@ -1,5 +1,6 @@
 package io.github.bitshiftdev.mavendetective.idea;
 
+import io.github.bitshiftdev.mavendetective.core.Secrets;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -10,7 +11,7 @@ import java.util.Map;
 /**
  * Baut den Befehl eines Maven-Laufs als eine Zeile, wie ihn der Nutzer im Terminal tippen würde:
  * {@code mvn clean verify -Pci,!slow -DskipTests -o}. Einzelne Argumente mit Leerzeichen kommen in Anführungszeichen;
- * schon fertige Optionen ({@link #raw}) bleiben, wie sie sind.
+ * schon fertige Optionen ({@link #raw}) bleiben, wie sie sind. Nur zur Anzeige: Geheime Werte sind maskiert ({@link Secrets}).
  */
 final class RunCommand {
 
@@ -81,6 +82,6 @@ final class RunCommand {
 
     @Override
     public String toString() {
-        return String.join(" ", parts);
+        return Secrets.mask(String.join(" ", parts));
     }
 }

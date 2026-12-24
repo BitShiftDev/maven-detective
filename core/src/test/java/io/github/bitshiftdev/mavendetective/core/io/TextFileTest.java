@@ -1,19 +1,27 @@
 package io.github.bitshiftdev.mavendetective.core.io;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class TextFileTest {
 
@@ -145,6 +153,54 @@ class TextFileTest {
         byte[] before = Files.readAllBytes(file);
         t.write(t.getText());
         assertArrayEquals(before, Files.readAllBytes(file), "Kodierung " + t.getCharset());
+    }
+
+    /** Prüfbericht: Ein Abbruch mitten im Schreiben beschädigte die POM. Wer sie gerade liest, sieht alt oder neu, nie halb. */
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void openReaderKeepsTheOldContentWhileTheFileIsReplaced() throws IOException {
+        Path file = write(POM.getBytes(StandardCharsets.UTF_8));
+        try (InputStream reader = Files.newInputStream(file)) {
+            TextFile.read(file).write("<project/>");
+            assertEquals(POM, new String(reader.readAllBytes(), StandardCharsets.UTF_8));
+        }
+        assertEquals("<project/>", TextFile.read(file).getText());
+        assertOnlyFile(file);
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void permissionsAndSymlinksSurviveWriting() throws IOException {
+        Path file = write(POM.getBytes(StandardCharsets.UTF_8));
+        Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-rw-r--"));
+        Path link = Files.createSymbolicLink(Files.createDirectory(dir.resolve("links")).resolve("settings.xml"), file);
+
+        TextFile.read(link).write("<settings/>");
+
+        assertTrue(Files.isSymbolicLink(link));
+        assertEquals("<settings/>", TextFile.read(file).getText());
+        assertEquals("rw-rw-r--", PosixFilePermissions.toString(Files.getPosixFilePermissions(file)));
+    }
+
+    @Test
+    void readOnlyFileIsNotReplaced() throws IOException {
+        Path file = write(POM.getBytes(StandardCharsets.UTF_8));
+        TextFile t = TextFile.read(file);
+        assumeTrue(file.toFile().setReadOnly() && !Files.isWritable(file), "root darf immer schreiben");
+        try {
+            assertThrows(IOException.class, () -> t.write("<project/>"));
+            assertEquals(POM, TextFile.read(file).getText());
+        } finally {
+            file.toFile().setWritable(true);
+        }
+        assertOnlyFile(file);
+    }
+
+    /** Keine temporäre Datei bleibt liegen. */
+    private void assertOnlyFile(Path file) throws IOException {
+        try (Stream<Path> files = Files.list(dir)) {
+            assertEquals(Collections.singletonList(file), files.collect(Collectors.toList()));
+        }
     }
 
     private Path write(byte[] bytes) throws IOException {
