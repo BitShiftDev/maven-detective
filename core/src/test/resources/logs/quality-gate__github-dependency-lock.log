@@ -1,0 +1,14 @@
+2026-12-24T09:43:10.0104729Z Apache Maven 3.9.11
+2026-12-24T09:43:10.0209458Z Java version: 21.0.10, vendor: Eclipse Adoptium, runtime: /opt/java/openjdk
+2026-12-24T09:43:10.0314187Z [INFO] Scanning for projects...
+2026-12-24T09:43:10.0418916Z [INFO] 
+2026-12-24T09:43:10.0523645Z [INFO] --- dependency-lock:0.23:check (check) @ shop-core ---
+2026-12-24T09:43:10.0628374Z [ERROR] The following dependencies differ:
+2026-12-24T09:43:10.0733103Z [ERROR]   Expected com.google.guava:guava:jar:32.0.0-jre:provided:jar but found com.google.guava:guava:jar:31.1-jre:provided:jar
+2026-12-24T09:43:10.0837832Z [INFO] ------------------------------------------------------------------------
+2026-12-24T09:43:10.0942561Z [INFO] BUILD FAILURE
+2026-12-24T09:43:11.1047290Z [INFO] ------------------------------------------------------------------------
+2026-12-24T09:43:11.1152019Z [ERROR] Failed to execute goal se.vandmo:dependency-lock-maven-plugin:0.23:check (check) on project shop-core: Dependencies differ -> [Help 1]
+2026-12-24T09:43:11.1256748Z [ERROR] 
+2026-12-24T09:43:11.1361477Z [ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+2026-12-24T09:43:11.1466206Z [ERROR] Re-run Maven using the -X switch to enable full debug logging.

@@ -1,0 +1,12 @@
+Apache Maven 3.9.11
+Java version: 21.0.10, vendor: Eclipse Adoptium, runtime: /opt/java/openjdk
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] --- failsafe:3.5.2:verify (default) @ shop-core ---
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-failsafe-plugin:3.5.2:integration-test (default) on project shop-core: No tests matching pattern "OrderIT" were executed! (Set -Dfailsafe.failIfNoSpecifiedTests=false to ignore this error.) -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.

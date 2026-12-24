@@ -1,0 +1,12 @@
+Apache Maven 3.9.11
+Java version: 21.0.10, vendor: Eclipse Adoptium, runtime: /opt/java/openjdk
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] --- frontend:1.12.1:npm (npm install) @ shop-core ---
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal com.github.eirslett:frontend-maven-plugin:1.12.1:npm (npm install) on project shop-core: Failed to run task: 'npm install' failed. java.io.IOException: Cannot run program "/build/shop/target/node/node" (in directory "/build/shop"): error=2, No such file or directory -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.

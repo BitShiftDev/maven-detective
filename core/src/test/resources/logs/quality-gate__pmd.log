@@ -1,0 +1,49 @@
+Apache Maven 3.9.11 (3e54c93a704957b63ee3494413a2b544fd3d825b)
+Java version: 21.0.10, vendor: Eclipse Adoptium, runtime: /usr/lib/jvm/temurin-21
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] ------------------------< com.example.shop:shop-core >------------------------
+[INFO] Building shop-core 1.0.0
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- compiler:3.13.0:compile (default-compile) @ shop-core ---
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 1 source file with javac [debug release 17] to target/classes
+[INFO] 
+[INFO] --- compiler:3.13.0:testCompile (default-testCompile) @ shop-core ---
+[INFO] No sources to compile
+[INFO] 
+[INFO] --- surefire:3.2.5:test (default-test) @ shop-core ---
+[INFO] No tests to run.
+[INFO] 
+[INFO] --- jar:3.4.1:jar (default-jar) @ shop-core ---
+[INFO] Building jar: /home/dev/projects/shop/target/shop-core-1.0.0.jar
+[INFO] 
+[INFO] >>> pmd:3.26.0:check (default) > :pmd @ pmd >>>
+[INFO] 
+[INFO] --- pmd:3.26.0:pmd (pmd) @ shop-core ---
+[WARNING] Unable to locate Source XRef to link to -- DISABLED
+[WARNING] Unable to locate Source XRef to link to -- DISABLED
+[INFO] PMD version: 7.7.0
+[INFO] Rendering content with org.apache.maven.skins:maven-fluido-skin:jar:2.0.0-M9 skin
+[INFO] 
+[INFO] <<< pmd:3.26.0:check (default) < :pmd @ pmd <<<
+[INFO] 
+[INFO] 
+[INFO] --- pmd:3.26.0:check (default) @ shop-core ---
+[WARNING] PMD Failure: com.example.App:3 Rule:UnusedPrivateField Priority:3 Avoid unused private fields such as 'unused'..
+[WARNING] PMD Failure: com.example.App:4 Rule:UnusedPrivateMethod Priority:3 Avoid unused private methods such as 'z()'..
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  14.062 s
+[INFO] Finished at: 2026-12-24T09:43:11Z
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-pmd-plugin:3.26.0:check (default) on project shop-core: PMD 7.7.0 has found 2 violations. For more details see: /home/dev/projects/shop/target/pmd.xml -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException

@@ -13,6 +13,7 @@ import io.github.bitshiftdev.mavendetective.core.diagnosis.Diagnosis;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.Evidence;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
 import io.github.bitshiftdev.mavendetective.core.env.Environment;
+import io.github.bitshiftdev.mavendetective.core.io.LogOutline;
 import io.github.bitshiftdev.mavendetective.core.model.BuildFailure;
 
 import java.util.ArrayList;
@@ -279,7 +280,8 @@ public final class BuildDoctor {
         return out;
     }
 
-    private static Diagnosis unknown(List<String> lines) {
+    private static Diagnosis unknown(List<String> allLines) {
+        List<String> lines = withoutLeadIns(allLines);
         List<Evidence> evidence = new ArrayList<Evidence>();
         for (int i = 0; i < lines.size() && i < MAX_LOG_EVIDENCE; i++) {
             evidence.add(Evidence.log(lines.get(i)));
@@ -290,5 +292,16 @@ public final class BuildDoctor {
         return new Diagnosis(Diagnosis.UNKNOWN_RULE, 0, Texts.t("unknown.category"),
                 Texts.t("unknown.cause", first),
                 Confidence.LIKELY, evidence, fixes);
+    }
+
+    /** Ohne Überschriften wie {@code COMPILATION ERROR :}, damit „Erste Fehlermeldung“ etwas aussagt; nur Überschriften: alle. */
+    private static List<String> withoutLeadIns(List<String> lines) {
+        List<String> out = new ArrayList<String>();
+        for (String line : lines) {
+            if (!LogOutline.isLeadIn(line)) {
+                out.add(line);
+            }
+        }
+        return out.isEmpty() ? lines : out;
     }
 }

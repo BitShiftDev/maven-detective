@@ -1,0 +1,12 @@
+Apache Maven 3.9.11
+Java version: 21.0.10, vendor: Eclipse Adoptium, runtime: /opt/java/openjdk
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] --- javadoc:2.10.4:javadoc (default) @ shop-core ---
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-javadoc-plugin:2.10.4:javadoc (default) on project shop-core: An error has occurred in JavaDocs report generation: Unable to find javadoc command: The environment variable JAVA_HOME is not correctly set. -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.

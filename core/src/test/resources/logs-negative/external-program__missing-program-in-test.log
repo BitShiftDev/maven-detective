@@ -1,0 +1,13 @@
+[INFO] --- surefire:3.2.5:test (default-test) @ shop-core ---
+[INFO] Running com.example.shop.ClientTest
+[ERROR] Tests run: 1, Failures: 0, Errors: 1, Skipped: 0, Time elapsed: 0.031 s <<< FAILURE! -- in com.example.shop.ClientTest
+[ERROR] com.example.shop.ClientTest.loads -- Time elapsed: 0.012 s <<< ERROR!
+java.io.IOException: Cannot run program "ffmpeg": error=2, No such file or directory
+	at com.example.shop.ClientTest.loads(ClientTest.java:21)
+[ERROR] Errors: 
+[ERROR]   ClientTest.loads:21 java.io.IOException: Cannot run program "ffmpeg": error=2, No such file or directory
+[ERROR] Tests run: 1, Failures: 0, Errors: 1, Skipped: 0
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.2.5:test (default-test) on project shop-core: There are test failures.

@@ -1,0 +1,13 @@
+[INFO] Scanning for projects...
+[ERROR] [ERROR] Some problems were encountered while processing the POMs:
+[ERROR] Non-resolvable import POM: The following artifacts could not be resolved: com.acme:acme-bom:pom:3.0.0-SNAPSHOT (absent): Could not find artifact com.acme:acme-bom:pom:3.0.0-SNAPSHOT in snapshots (https://nexus.example.com/repository/snapshots/) @ line 72, column 25
+[ERROR] 'dependencies.dependency.version' for com.acme:acme-core:jar is missing. @ line 265, column 21
+ @ 
+[ERROR] The build could not read 1 project -> [Help 1]
+[ERROR]   
+[ERROR]   The project com.example.shop:shop-core:1.0.0 (/home/dev/projects/shop/pom.xml) has 2 errors
+[ERROR]     Non-resolvable import POM: The following artifacts could not be resolved: com.acme:acme-bom:pom:3.0.0-SNAPSHOT (absent): Could not find artifact com.acme:acme-bom:pom:3.0.0-SNAPSHOT in snapshots (https://nexus.example.com/repository/snapshots/) @ line 72, column 25 -> [Help 2]
+[ERROR]     'dependencies.dependency.version' for com.acme:acme-core:jar is missing. @ line 265, column 21
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.

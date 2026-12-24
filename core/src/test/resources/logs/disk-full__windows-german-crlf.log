@@ -1,0 +1,12 @@
+Apache Maven 3.9.11
+Java version: 21.0.10, vendor: Eclipse Adoptium, runtime: C:\Program Files\Java\jdk-21
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] --- jar:3.4.1:jar (default-jar) @ shop-core ---
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-jar-plugin:3.4.1:jar (default-jar) on project shop-core: Error assembling JAR: C:\work\shop\target\shop-core-1.0.0.jar (Es steht nicht genug Speicherplatz auf dem Datenträger zur Verfügung) -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.

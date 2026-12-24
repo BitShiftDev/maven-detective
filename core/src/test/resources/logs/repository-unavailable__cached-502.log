@@ -1,0 +1,12 @@
+Apache Maven 3.9.11
+Java version: 21.0.10, vendor: Eclipse Adoptium, runtime: /opt/java/openjdk
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] --- compiler:3.13.0:compile (default-compile) @ shop-core ---
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal on project shop-core: Could not resolve dependencies for project com.example.shop:shop-core:jar:1.0.0: Failed to collect dependencies at com.acme:acme-core:jar:1.0: Failed to read artifact descriptor for com.acme:acme-core:jar:1.0: com.acme:acme-core:pom:1.0 failed to transfer from https://repo.example.com/maven/ during a previous attempt. This failure was cached in the local repository and resolution is not reattempted until the update interval of acme has elapsed or updates are forced. Original error: Could not transfer artifact com.acme:acme-core:pom:1.0 from/to acme (https://repo.example.com/maven/): status code: 502, reason phrase: Bad Gateway (502) -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
