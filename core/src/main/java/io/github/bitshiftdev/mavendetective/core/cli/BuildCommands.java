@@ -1,6 +1,7 @@
 package io.github.bitshiftdev.mavendetective.core.cli;
 
 import io.github.bitshiftdev.mavendetective.core.BuildDoctor;
+import io.github.bitshiftdev.mavendetective.core.Secrets;
 import io.github.bitshiftdev.mavendetective.core.Texts;
 import io.github.bitshiftdev.mavendetective.core.catalog.RuleCatalog;
 import io.github.bitshiftdev.mavendetective.core.check.Checks;
@@ -86,7 +87,7 @@ final class BuildCommands {
      */
     static int preflight(CliOptions o, PrintStream out, PrintStream err) {
         if (o.nexus != null && !Preflight.isRepositoryUrl(o.nexus)) {
-            err.println(Texts.t("cli.nexus.invalid", o.nexus));
+            err.println(Texts.t("cli.nexus.invalid", Secrets.mask(o.nexus)));
             return 2;
         }
         Path root = Paths.get(o.project != null ? o.project : o.target != null ? o.target : "").toAbsolutePath().normalize();
@@ -119,7 +120,7 @@ final class BuildCommands {
         }
         LogOutline outline = LogOutline.of(lines);
         for (String line : o.strip ? outline.withoutDownloads() : outline.summary(o.context)) {
-            out.println(line);
+            out.println(Secrets.mask(line));
         }
         return 0;
     }

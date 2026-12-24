@@ -1,6 +1,7 @@
 package io.github.bitshiftdev.mavendetective.core.preflight;
 
 import io.github.bitshiftdev.mavendetective.core.Cancellation;
+import io.github.bitshiftdev.mavendetective.core.Secrets;
 import io.github.bitshiftdev.mavendetective.core.Texts;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.Evidence;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
@@ -58,7 +59,7 @@ public final class Preflight {
         Item(Topic topic, Status status, String text) {
             this.topic = topic;
             this.status = status;
-            this.text = text;
+            this.text = Secrets.mask(text);
         }
 
         public static Item ok(Topic topic, String text) { return new Item(topic, Status.OK, text); }

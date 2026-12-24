@@ -1,6 +1,7 @@
 package io.github.bitshiftdev.mavendetective.extension;
 
 import io.github.bitshiftdev.mavendetective.core.BuildDoctor;
+import io.github.bitshiftdev.mavendetective.core.Secrets;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.Diagnosis;
 import io.github.bitshiftdev.mavendetective.core.env.Environment;
 import io.github.bitshiftdev.mavendetective.core.io.EventLog;
@@ -458,7 +459,8 @@ public class DetectiveEventSpy extends AbstractEventSpy {
                 return;
             }
         }
-        String line = Json.write(event) + "\n";   // außerhalb der Sperre: andere Threads warten nur aufs Schreiben
+        // Die Datei verlässt oft den Rechner (CI-Artefakt); im Speicher bleiben die Werte roh, damit Prüfungen URLs wiederfinden
+        String line = Json.write(Secrets.maskAll(event)) + "\n";   // außerhalb der Sperre: andere Threads warten nur aufs Schreiben
         synchronized (writerLock) {
             if (writer == null) {
                 return;

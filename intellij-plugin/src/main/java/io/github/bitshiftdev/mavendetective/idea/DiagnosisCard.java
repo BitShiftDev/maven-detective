@@ -19,6 +19,7 @@ import com.intellij.util.ui.JBFont;
 import com.intellij.util.ui.JBUI;
 import com.intellij.util.ui.NamedColorUtil;
 import com.intellij.util.ui.WrapLayout;
+import io.github.bitshiftdev.mavendetective.core.Secrets;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.Confidence;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.Diagnosis;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.Evidence;
@@ -147,7 +148,7 @@ final class DiagnosisCard {
         card.add(header(AllIcons.General.Warning, MavenDetectiveBundle.message("card.unknown.title"), null, run));
         accessible(card, MavenDetectiveBundle.message("card.unknown.title"), MavenDetectiveBundle.message("card.unknown.text"));
         card.add(withMascot(text(MavenDetectiveBundle.message("card.unknown.text"), JBFont.label()), Mascot.SAD));
-        card.add(code(tail(run.result() == null ? null : run.result().rawLog(), TAIL_LINES)));
+        card.add(code(Secrets.mask(tail(run.result() == null ? null : run.result().rawLog(), TAIL_LINES))));
         if (run.result() != null) {
             card.add(footer(run.result(), false));
         }

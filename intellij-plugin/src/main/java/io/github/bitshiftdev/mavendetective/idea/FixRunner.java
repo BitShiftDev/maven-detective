@@ -19,6 +19,7 @@ import com.intellij.openapi.project.Project;
 import com.intellij.openapi.vfs.LocalFileSystem;
 import com.intellij.openapi.vfs.ReadonlyStatusHandler;
 import com.intellij.openapi.vfs.VirtualFile;
+import io.github.bitshiftdev.mavendetective.core.Secrets;
 import io.github.bitshiftdev.mavendetective.core.deps.PomEditor;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
 import io.github.bitshiftdev.mavendetective.core.fix.FixExecutor;
@@ -576,7 +577,8 @@ final class FixRunner {
             Path dir = Paths.get(System.getProperty("user.home"), ".maven-detective", "testfaelle");
             Files.createDirectories(dir);
             Path file = dir.resolve(testCaseName(result, correctRule, LocalDateTime.now()));
-            Files.write(file, result.rawLog().getBytes(StandardCharsets.UTF_8));
+            // der Testfall ist zum Weitergeben gedacht
+            Files.write(file, Secrets.mask(result.rawLog()).getBytes(StandardCharsets.UTF_8));
             if (note != null && !note.isBlank()) {
                 String base = file.getFileName().toString();
                 Files.write(dir.resolve(base.substring(0, base.length() - 4) + ".txt"), note.trim().concat("\n").getBytes(StandardCharsets.UTF_8));

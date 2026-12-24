@@ -1,5 +1,7 @@
 package io.github.bitshiftdev.mavendetective.core.check;
 
+import io.github.bitshiftdev.mavendetective.core.Secrets;
+
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -59,11 +61,9 @@ public final class Text {
         return Integer.parseInt(s);
     }
 
-    private static final Pattern USER_INFO = Pattern.compile("^([a-zA-Z][a-zA-Z0-9+.\\-]*://)[^/@\\s]+@");
-
     /** URL ohne Zugangsdaten: {@code https://user:token@nexus/…} → {@code https://***@nexus/…}. */
     public static String maskUserInfo(String url) {
-        return url == null || url.indexOf('@') < 0 ? url : USER_INFO.matcher(url).replaceFirst("$1***@");
+        return Secrets.mask(url);
     }
 
     public static String host(String url) {
