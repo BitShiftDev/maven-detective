@@ -1,5 +1,7 @@
 package io.github.bitshiftdev.mavendetective.core.diagnosis;
 
+import io.github.bitshiftdev.mavendetective.core.Secrets;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -22,7 +24,7 @@ public final class Diagnosis {
         this.ruleId = ruleId;
         this.number = number;
         this.category = category;
-        this.cause = cause;
+        this.cause = Secrets.mask(cause);
         this.confidence = confidence;
         this.evidence = Collections.unmodifiableList(new ArrayList<Evidence>(evidence));
         this.fixes = Collections.unmodifiableList(new ArrayList<FixAction>(fixes));
@@ -42,7 +44,7 @@ public final class Diagnosis {
 
     public String getCategory() { return category; }
 
-    /** Ursache in einem Satz. */
+    /** Ursache in einem Satz, ohne Zugangsdaten ({@link Secrets}). */
     public String getCause() { return cause; }
 
     public Confidence getConfidence() { return confidence; }

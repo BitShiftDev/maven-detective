@@ -1,5 +1,6 @@
 package io.github.bitshiftdev.mavendetective.core.env;
 
+import io.github.bitshiftdev.mavendetective.core.Secrets;
 import io.github.bitshiftdev.mavendetective.core.Texts;
 
 import java.util.ArrayList;
@@ -22,8 +23,9 @@ public final class SetupComparison {
 
         Row(String aspect, String left, String right, boolean different, String hint) {
             this.aspect = aspect;
-            this.left = left;
-            this.right = right;
+            // maven.config, jvm.config und MAVEN_OPTS können -D mit Passwörtern enthalten
+            this.left = Secrets.mask(left);
+            this.right = Secrets.mask(right);
             this.different = different;
             this.hint = hint;
         }

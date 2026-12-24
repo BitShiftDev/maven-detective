@@ -169,4 +169,44 @@ class SnapshotStoreTest {
             }
         }
     }
+
+    private static BuildSnapshot ideRun(String passphrase) {
+        java.util.Map<String, String> properties = new java.util.TreeMap<String, String>();
+        properties.put("gpg.passphrase", passphrase);
+        properties.put("revision", "1.0");
+        return new BuildSnapshot().setOrigin(BuildSnapshot.ORIGIN_IDE).setRunProperties(properties);
+    }
+
+    /** Prüfbericht, Fehler 2: Geheime -D-Werte standen in der Ablage und im Vergleich. */
+    @Test
+    void secretRunPropertiesAreNeitherStoredNorShownButAChangeIsNoticed(@TempDir Path tmp) throws Exception {
+        SnapshotStore store = new SnapshotStore(tmp.resolve("snapshots"));
+        Path file = store.saveGreen(tmp, ideRun("geheim-ALT").setSuccessful(true));
+        store.saveLatest(tmp, ideRun("geheim-NEU").setSuccessful(false));
+
+        String json = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+        assertFalse(json.contains("geheim"), json);
+        assertTrue(json.contains("\"1.0\""), "andere Werte bleiben lesbar");
+        String changes = store.changesSinceGreen(tmp).lines(10).toString();
+        assertTrue(changes.contains("-Dgpg.passphrase ***#"), changes);
+        assertFalse(changes.contains("geheim"), changes);
+        assertTrue(SnapshotDiff.compare(ideRun("gleich"), ideRun("gleich")).isEmpty());
+    }
+
+    /** Dateien bis 0.1.6 enthalten die Werte im Klartext: beim Lesen ersetzen, auch auf der Platte. */
+    @Test
+    void plainSecretsOfOlderVersionsAreRemovedFromTheStoreOnRead(@TempDir Path tmp) throws Exception {
+        SnapshotStore store = new SnapshotStore(tmp.resolve("snapshots"));
+        Path file = store.greenFile(tmp, BuildSnapshot.ORIGIN_IDE);
+        Files.createDirectories(file.getParent());
+        Files.write(file, ("{\"formatVersion\":1,\"origin\":\"ide\",\"createdAt\":\"2026-11-12T08:14:03.000+01:00\","
+                + "\"runProperties\":{\"gpg.passphrase\":\"geheim\"},\"modules\":{}}").getBytes(StandardCharsets.UTF_8));
+
+        BuildSnapshot green = store.loadGreen(tmp, BuildSnapshot.ORIGIN_IDE);
+
+        assertFalse(new String(Files.readAllBytes(file), StandardCharsets.UTF_8).contains("geheim"));
+        assertEquals("2026-11-12T08:14:03.000+01:00", green.getCreatedAt());
+        assertTrue(SnapshotDiff.compare(green, ideRun("geheim")).lines(10).toString().indexOf("gpg.passphrase") < 0,
+                "alter und neuer Stand bleiben vergleichbar");
+    }
 }

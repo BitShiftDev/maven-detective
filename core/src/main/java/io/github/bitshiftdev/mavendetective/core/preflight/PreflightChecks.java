@@ -449,7 +449,8 @@ final class PreflightChecks {
     /**
      * Dependencies ohne Version, die auch kein dependencyManagement verwaltet – Maven bricht beim
      * Einlesen ab ("dependencies.dependency.version is missing"). Aktive Profile zählen mit. Nur wenn Parents und BOMs
-     * vollständig vorliegen und kein unentschiedenes Profil verwaltet, sonst könnte die Version von dort kommen.
+     * vollständig vorliegen, sonst könnte die Version von dort kommen. Kann ein nicht aktives Profil sie liefern
+     * ({@code -P} beim Aufruf oder eine offene Bedingung), ist es nur eine Warnung.
      */
     private static void versionless(PreflightContext ctx, PomFile pom, List<Item> items) {
         EffectiveModel model = ctx.model(pom);
@@ -457,22 +458,59 @@ final class PreflightChecks {
         if (!model.getMissingImports().isEmpty() || chain.get(chain.size() - 1).hasParent()) {
             return;
         }
-        for (PomFile p : chain) {
-            for (PomFile.Profile undecided : p.getUndecidedProfiles()) {
-                if (!undecided.getManagedDependencies().isEmpty()) {
-                    return;
+        for (EffectiveModel.Declared declared : model.getDependencies().values()) {
+            PomFile.Dep d = declared.dep;
+            if (declared.declaredIn != model.getPom() || d.getVersion() != null || d.ga().contains("${")) {
+                continue;
+            }
+            EffectiveModel.Managed managed = model.managed(d);
+            if (managed != null && managed.dep.getVersion() != null) {
+                continue;
+            }
+            Path file = ctx.project.relativize(pom.getFile());
+            List<String> profiles = managingProfiles(model, d);
+            Item item = profiles.isEmpty() ? Item.error(Topic.PROJECT, Texts.t("preflight.project.no.version", name(d), file))
+                    : Item.warning(Topic.PROJECT, Texts.t("preflight.project.no.version.profile", name(d), file, String.join(", ", profiles)));
+            items.add(item.evidence(Evidence.file(Texts.t("preflight.project.no.version.evidence"), pom.getFile().toString(), Math.max(1, d.getLine())))
+                    .fix(open(pom.getFile(), d.getLine(), Texts.t("check.open.pom"))));
+        }
+    }
+
+    /** {@code groupId:artifactId}, bei anderem Typ oder Classifier mit beidem – Maven verwaltet sie getrennt. */
+    private static String name(PomFile.Dep d) {
+        return "jar".equals(d.getType()) && (d.getClassifier() == null || d.getClassifier().isEmpty()) ? d.ga() : d.managementKey();
+    }
+
+    /**
+     * Nicht aktive Profile der Parent-Kette und der importierten BOMs, die {@code dep} verwalten oder ein BOM
+     * importieren, dessen Inhalt offen bleibt.
+     */
+    private static List<String> managingProfiles(EffectiveModel model, PomFile.Dep dep) {
+        List<PomFile> poms = new ArrayList<PomFile>(model.getChain());
+        for (EffectiveModel.ImportStep step : model.getImports()) {
+            if (step.bom != null) {
+                poms.add(step.bom);
+            }
+        }
+        Set<String> ids = new LinkedHashSet<String>();
+        for (PomFile p : poms) {
+            for (PomFile.Profile profile : p.getProfiles()) {
+                if (!p.getActiveProfiles().contains(profile) && mayManage(profile, dep)) {
+                    ids.add(profile.getId());
                 }
             }
         }
-        for (EffectiveModel.Declared declared : model.getDependencies().values()) {
-            PomFile.Dep d = declared.dep;
-            if (declared.declaredIn != model.getPom() || d.getVersion() != null || d.ga().contains("${") || model.managed(d) != null) {
-                continue;
+        return new ArrayList<String>(ids);
+    }
+
+    private static boolean mayManage(PomFile.Profile profile, PomFile.Dep dep) {
+        for (PomFile.Dep managed : profile.getManagedDependencies()) {
+            // Ausdrücke in den Koordinaten bleiben hier offen
+            if (managed.isImport() || managed.managementKey().equals(dep.managementKey()) || managed.managementKey().contains("${")) {
+                return true;
             }
-            items.add(Item.error(Topic.PROJECT, Texts.t("preflight.project.no.version", d.ga(), ctx.project.relativize(pom.getFile())))
-                    .evidence(Evidence.file(Texts.t("preflight.project.no.version.evidence"), pom.getFile().toString(), Math.max(1, d.getLine())))
-                    .fix(open(pom.getFile(), d.getLine(), Texts.t("check.open.pom"))));
         }
+        return false;
     }
 
     // ------------------------------------------------------------------ lokales Repository
@@ -505,7 +543,7 @@ final class PreflightChecks {
                 for (EffectiveModel.Declared d : model.getDependencies().values()) {
                     String version = d.dep.getVersion();
                     if (version == null) {
-                        EffectiveModel.Managed managed = model.managed(d.dep.getGroupId(), d.dep.getArtifactId());
+                        EffectiveModel.Managed managed = model.managed(d.dep);
                         version = managed == null ? null : managed.version().value;
                     } else {
                         version = model.interpolate(version).value;

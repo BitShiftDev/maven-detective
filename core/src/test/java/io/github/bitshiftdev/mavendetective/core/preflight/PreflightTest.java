@@ -560,4 +560,67 @@ class PreflightTest {
         assertTrue(VersionRange.contains(PreflightChecks.javaRange("[8,)"), "17.0.9"));
         assertEquals("[17,21)", PreflightChecks.javaRange("[17,21)"));
     }
+
+    private static final String LANG3 = "<groupId>org.apache.commons</groupId><artifactId>commons-lang3</artifactId>";
+
+    /** Prüfbericht, Fehler 4: Ist das Profil aktiv, baut Maven; sonst kann ein -P beim Aufruf es noch anschalten. */
+    @Test
+    void versionThatMayComeFromAProfileIsOnlyAWarning() throws IOException {
+        String pom = """
+                <dependencies><dependency>%1$s</dependency></dependencies>
+                <profiles><profile><id>stand</id><activation><activeByDefault>%2$s</activeByDefault></activation>
+                  <dependencyManagement><dependencies>
+                    <dependency>%1$s<version>3.14.0</version></dependency>
+                  </dependencies></dependencyManagement>
+                </profile></profiles>""";
+        pom(pom.formatted(LANG3, "true"));
+        assertEquals(Status.OK, items(run(), Topic.PROJECT).get(0).getStatus());
+
+        pom(pom.formatted(LANG3, "false"));
+        List<Item> items = items(run(), Topic.PROJECT);
+        assertEquals(1, items.size(), items.toString());
+        assertEquals(Status.WARNING, items.get(0).getStatus());
+        assertTrue(items.get(0).getText().contains("stand"), items.toString());
+    }
+
+    @Test
+    void profileWithoutDependencyManagementDoesNotExcuseAMissingVersion() throws IOException {
+        pom("""
+                <dependencies><dependency>%1$s</dependency></dependencies>
+                <profiles><profile><id>nur-dependencies</id><dependencies>
+                  <dependency><groupId>g</groupId><artifactId>a</artifactId><version>1</version></dependency>
+                </dependencies></profile></profiles>""".formatted(LANG3));
+        assertEquals(Status.ERROR, items(run(), Topic.PROJECT).get(0).getStatus());
+    }
+
+    /** Prüfbericht, Fehler 5: Maven verwaltet je Typ und Classifier getrennt; das normale JAR hilft dem Test-JAR nicht. */
+    @Test
+    void managedJarDoesNotProvideTheVersionOfAClassifier() throws IOException {
+        pom("""
+                <dependencyManagement><dependencies>
+                  <dependency>%1$s<version>3.14.0</version></dependency>
+                </dependencies></dependencyManagement>
+                <dependencies>
+                  <dependency>%1$s</dependency>
+                  <dependency>%1$s<classifier>tests</classifier></dependency>
+                </dependencies>""".formatted(LANG3));
+        List<Item> items = items(run(), Topic.PROJECT);
+        assertEquals(1, items.size(), items.toString());
+        assertEquals(Status.ERROR, items.get(0).getStatus());
+        assertTrue(items.get(0).getText().contains("commons-lang3:jar:tests"), items.toString());
+    }
+
+    @Test
+    void managedClassifierAndProjectExpressionsAreResolved() throws IOException {
+        pom("""
+                <dependencyManagement><dependencies>
+                  <dependency>%1$s<version>3.14.0</version><classifier>tests</classifier></dependency>
+                  <dependency><groupId>com.acme</groupId><artifactId>lib</artifactId><version>1.0</version></dependency>
+                </dependencies></dependencyManagement>
+                <dependencies>
+                  <dependency>%1$s<classifier>tests</classifier></dependency>
+                  <dependency><groupId>${project.groupId}</groupId><artifactId>lib</artifactId></dependency>
+                </dependencies>""".formatted(LANG3));
+        assertEquals(Status.OK, items(run(), Topic.PROJECT).get(0).getStatus(), items(run(), Topic.PROJECT).toString());
+    }
 }

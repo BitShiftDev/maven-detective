@@ -317,11 +317,20 @@ public final class SnapshotStore {
         if (!Files.isRegularFile(file)) {
             return null;
         }
+        BuildSnapshot snapshot;
         try {
-            return BuildSnapshot.fromJson(new String(Files.readAllBytes(file), StandardCharsets.UTF_8));
+            snapshot = BuildSnapshot.fromJson(new String(Files.readAllBytes(file), StandardCharsets.UTF_8));
         } catch (IOException | RuntimeException e) {
             return null;
         }
+        if (snapshot.hasReadPlainSecrets()) {
+            try {
+                write(file, snapshot);   // bis 0.1.6 standen geheime -D-Werte im Klartext in der Ablage
+            } catch (IOException ignored) {
+                // Ablage schreibgeschützt: Der Vergleich zeigt die Werte trotzdem nicht
+            }
+        }
+        return snapshot;
     }
 
     /** Lokaler Zeitstempel mit Versatz, z. B. 2026-11-12T08:14:03.512+01:00. */

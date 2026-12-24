@@ -1,5 +1,7 @@
 package io.github.bitshiftdev.mavendetective.core.diagnosis;
 
+import io.github.bitshiftdev.mavendetective.core.Secrets;
+
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -69,7 +71,7 @@ public final class FixAction {
 
     public FixAction(String type, String label, Map<String, String> params) {
         this.type = type;
-        this.label = label;
+        this.label = Secrets.mask(label);
         this.params = Collections.unmodifiableMap(new LinkedHashMap<String, String>(params));
     }
 
@@ -87,12 +89,13 @@ public final class FixAction {
 
     public String getLabel() { return label; }
 
+    /** Rohe Werte zum Ausführen, auch mit Zugangsdaten in URLs – vor dem Anzeigen {@link Secrets#mask(String)}. */
     public Map<String, String> getParams() { return params; }
 
     public String param(String key) { return params.get(key); }
 
     @Override
     public String toString() {
-        return label + " [" + type + (params.isEmpty() ? "" : " " + params) + "]";
+        return Secrets.mask(label + " [" + type + (params.isEmpty() ? "" : " " + params) + "]");
     }
 }

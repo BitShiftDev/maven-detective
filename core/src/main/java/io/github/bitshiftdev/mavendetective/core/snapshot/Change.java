@@ -1,5 +1,6 @@
 package io.github.bitshiftdev.mavendetective.core.snapshot;
 
+import io.github.bitshiftdev.mavendetective.core.Secrets;
 import io.github.bitshiftdev.mavendetective.core.Texts;
 
 import java.util.ArrayList;
@@ -41,8 +42,8 @@ public final class Change {
     public Change(Area area, String subject, String before, String after) {
         this.area = area;
         this.subject = subject;
-        this.before = before;
-        this.after = after;
+        this.before = Secrets.mask(before);
+        this.after = Secrets.mask(after);
     }
 
     public Area getArea() { return area; }

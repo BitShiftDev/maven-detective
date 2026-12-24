@@ -18,7 +18,7 @@ Dep: getExclusionEntries (with line; matches with *), isOptional
 [ProfileContext]
 select(pom, module) → active + undecided (condition needs unknown value, e.g. maven.version); semantics = Maven: per POM of chain, activeByDefault only if no other profile of same POM active, conditions ANDed, basedir/packaging = module being built, BOMs and repo POMs without -P
 sources of a run: env/BuildProfiles (setup, settings activeProfiles, .mvn, MAVEN_ARGS ≥ 3.9, env); UNKNOWN = nothing known about the run
-undecided profile ⇒ NEVER certain finding (preflight silent, ExclusionAudit UNKNOWN)
+undecided profile ⇒ NEVER certain finding (preflight WARNING, ExclusionAudit UNKNOWN)
 ProfileDifferentialTest compares with Maven's model builder; new condition ⇒ add there
 
 [PomLocator]

@@ -20,6 +20,8 @@ checks only read files/settings: NEVER write, NEVER network
 extension NEVER changes build, swallows every internal error ⇒ API missing in older Maven fails silently (no card); hence compileAgainstMaven
 IntelliJ Maven API only via adapter IdeMaven
 IDE NEVER attaches extension (IntelliJ sets -Dmaven.ext.class.path for own listener; second value overrides it) ⇒ IDE diagnoses from text log + own Maven model
+secrets: core/Secrets.mask(text) (URL user info, -Dname=value with secret name); Evidence/Diagnosis/FixAction label/Preflight.Item/Change mask in constructor, FixAction params stay raw ⇒ mask when shown; new output of raw text (log, URL, command) ⇒ Secrets.mask
+extension: state of one run ONLY in DetectiveEventSpy.Run (mvnd keeps the instance, calls init() per build)
 NEVER user-facing text in code: core Texts.t, plugin MavenDetectiveBundle.message (refs/plugin.md); new key ⇒ both language files
 NEVER bump org.slf4j:slf4j-api major (extension compileOnly vs slf4j 1.7.x shipped by Maven 3.9; Dependabot ignores it)
 new user-visible behaviour/fix ⇒ English line under `## [Unreleased]` in CHANGELOG.md; new category/check/command ⇒ README

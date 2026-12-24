@@ -1,5 +1,6 @@
 package io.github.bitshiftdev.mavendetective.core.snapshot;
 
+import io.github.bitshiftdev.mavendetective.core.Secrets;
 import io.github.bitshiftdev.mavendetective.core.io.Json;
 
 import java.util.ArrayList;
@@ -27,6 +28,12 @@ public final class BuildSnapshot {
 
     public static final int FORMAT_VERSION = 1;
 
+    /**
+     * Hex-Zeichen des Hashs eines geheimen Werts. Bewusst wenige: genug, um eine Änderung zu bemerken, zu wenige, um ein
+     * Passwort aus einer Wörterliste eindeutig wiederzufinden.
+     */
+    private static final int SECRET_HASH_LENGTH = 4;
+
     /** Woher der Schnappschuss stammt. */
     public static final String ORIGIN_EXTENSION = "extension";
     public static final String ORIGIN_IDE = "ide";
@@ -44,9 +51,12 @@ public final class BuildSnapshot {
     /** Ausdrücklich aktivierte Profile des Laufs ({@code -P}); abgeschaltete mit {@code !} davor. */
     private final List<String> activeProfiles = new ArrayList<String>();
     /**
-     * {@code -D}-Properties des Laufs; {@code null} = nicht erfasst (Extension, ältere Schnappschüsse).
+     * {@code -D}-Properties des Laufs; {@code null} = nicht erfasst (Extension, ältere Schnappschüsse). Geheime Werte
+     * stehen nur als Kurz-Hash drin ({@link #storable}).
      */
     private Map<String, String> runProperties;
+    /** Die gelesene Datei (ältere Version) enthielt geheime Werte im Klartext. */
+    private boolean readPlainSecrets;
     /**
      * Profile, mit denen das Maven-Modell der Module entstand, wenn es nicht aus dem Lauf selbst stammt (IDE: aus
      * dem Import, der {@code -P}/{@code -D} einer Run-Konfiguration nicht kennt); {@code null} = Modell aus dem Lauf.
@@ -189,8 +199,26 @@ public final class BuildSnapshot {
 
     public Map<String, String> getRunProperties() { return runProperties; }
     public BuildSnapshot setRunProperties(Map<String, String> p) {
-        this.runProperties = p == null ? null : new TreeMap<String, String>(p);
+        this.runProperties = p == null ? null : storable(p);
         return this;
+    }
+
+    /** Stand in der gelesenen Datei ein geheimer Wert im Klartext? Dann gehört sie neu geschrieben. */
+    boolean hasReadPlainSecrets() { return readPlainSecrets; }
+
+    /**
+     * Properties, wie sie gespeichert werden dürfen: Aus einem geheimen Wert wird {@code ***#} mit einem Kurz-Hash. So
+     * fällt eine Änderung auf, ohne dass der Wert in der Ablage oder im Vergleich steht.
+     */
+    private static Map<String, String> storable(Map<String, String> properties) {
+        Map<String, String> out = new TreeMap<String, String>();
+        for (Map.Entry<String, String> e : properties.entrySet()) {
+            String value = e.getValue();
+            out.put(e.getKey(), Secrets.isSecret(e.getKey(), value)
+                    ? Secrets.MASK + "#" + SnapshotStore.sha256(e.getKey() + '\u0000' + value).substring(0, SECRET_HASH_LENGTH)
+                    : Secrets.mask(value));
+        }
+        return out;
     }
 
     public List<String> getImportProfiles() { return importProfiles; }
@@ -287,8 +315,10 @@ public final class BuildSnapshot {
         }
         copy(root.get("mirrors"), s.mirrors);
         if (root.get("runProperties") instanceof Map) {
-            s.runProperties = new TreeMap<String, String>();
-            copy(root.get("runProperties"), s.runProperties);
+            Map<String, String> stored = new TreeMap<String, String>();
+            copy(root.get("runProperties"), stored);
+            s.setRunProperties(stored);
+            s.readPlainSecrets = !stored.equals(s.runProperties);
         }
         if (root.get("importProfiles") instanceof List) {
             s.importProfiles = new ArrayList<String>();

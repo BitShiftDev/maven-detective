@@ -107,10 +107,17 @@ class PreflightReactorTest {
     }
 
     @Test
-    void ausgeschaltetesProfilVerwaltetNichts() throws IOException {
+    void nichtAktivesProfilIstNurEinVerdacht() throws IOException {
         root(app().dependency("g", "lib", null).profile("d", DEFAULT, MANAGED_LIB).profile("other", ""));
         setup.setMavenConfig("-Pother");
-        assertTrue(only(run(), Status.ERROR).getText().contains("g:lib"));
+        Item item = only(run(), Status.WARNING);
+        assertTrue(item.getText().contains("g:lib") && item.getText().contains("(d)"), item.getText());
+    }
+
+    @Test
+    void profilDasEtwasAnderesVerwaltetEntschuldigtNichts() throws IOException {
+        root(app().dependency("g", "fremd", null).profile("aus", "", MANAGED_LIB));
+        assertTrue(only(run(), Status.ERROR).getText().contains("g:fremd"));
     }
 
     @Test
@@ -125,7 +132,7 @@ class PreflightReactorTest {
     void unentscheidbaresProfilMitManagementMachtNichtRot() throws IOException {
         root(app().dependency("g", "lib", null)
                 .profile("version", "<property><name>maven.version</name><value>3.9.11</value></property>", MANAGED_LIB));
-        assertEquals(Light.GREEN, run().getLight(), run().getItems().toString());
+        assertTrue(only(run(), Status.WARNING).getText().contains("(version)"));
     }
 
     @Test

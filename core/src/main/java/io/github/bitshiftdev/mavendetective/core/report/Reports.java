@@ -1,5 +1,6 @@
 package io.github.bitshiftdev.mavendetective.core.report;
 
+import io.github.bitshiftdev.mavendetective.core.Secrets;
 import io.github.bitshiftdev.mavendetective.core.Texts;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.Diagnosis;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.Evidence;
@@ -135,8 +136,12 @@ public final class Reports {
         return text + " -> " + e.getFile() + (e.getLine() > 0 ? ":" + e.getLine() : "");
     }
 
-    /** Für Konsole: Label plus, wenn sinnvoll, der konkrete Befehl. */
+    /** Für Konsole: Label plus, wenn sinnvoll, der konkrete Befehl; Parameter ohne Zugangsdaten. */
     public static String fixLine(FixAction f) {
+        return Secrets.mask(rawFixLine(f));
+    }
+
+    private static String rawFixLine(FixAction f) {
         String label = f.getLabel();
         if (FixAction.REBUILD.equals(f.getType()) && f.param("args") != null && !f.param("args").isEmpty()) {
             return label + "  (mvn … " + f.param("args") + ")";
@@ -206,7 +211,7 @@ public final class Reports {
 
     private static void appendIf(StringBuilder sb, String key, String value) {
         if (value != null && !value.isEmpty()) {
-            sb.append("- ").append(key).append(": ").append(value).append('\n');
+            sb.append("- ").append(key).append(": ").append(Secrets.mask(value)).append('\n');
         }
     }
 

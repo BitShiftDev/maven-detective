@@ -7,14 +7,31 @@ on:
   push:
     tags: ['v*']
 
+# Schreiben darf nur der Job „draft“; er führt weder Gradle noch Maven aus
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
+  # Tests und Fixtures führen fremden Code aus (Maven-Plugins von Central). Deshalb ein eigener Job: Was sie auf dem
+  # Runner anrichten könnten, erreicht weder die Artefakte des Releases noch Signier-Secrets oder ein Token mit Schreibrecht.
+  test:
     runs-on: ubuntu-latest
-    # Die Signier-Secrets selbst sieht nur der Schritt „Plugin signieren“ – Tests und Fixtures
-    # führen fremden Code aus (Maven-Plugins von Central). Hier steht nur, OB ein Zertifikat da ist.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      # Kein Gradle-Cache: Er hielte die heruntergeladene IDE (mehrere GB), siehe build.yml
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-disabled: true
+      - name: Tests (Kern, Plugin, Fixtures mit echtem Maven)
+        run: ./gradlew :core:test :maven-extension:test :intellij-plugin:test :maven-extension:fixtureTest
+
+  build:
+    runs-on: ubuntu-latest
+    # Die Signier-Secrets selbst sieht nur der Schritt „Plugin signieren“. Hier steht nur, OB ein Zertifikat da ist.
     env:
       HAS_SIGNING_CERT: ${{ secrets.CERTIFICATE_CHAIN != '' }}
     steps:
@@ -41,9 +58,6 @@ jobs:
       - name: Changelog-Abschnitt lesen
         run: ./gradlew :intellij-plugin:releaseNotes
 
-      - name: Tests (Kern, Plugin, Fixtures mit echtem Maven)
-        run: ./gradlew :core:test :maven-extension:test :intellij-plugin:test :maven-extension:fixtureTest
-
       - name: Bauen
         run: ./gradlew :core:jar :maven-extension:jar :intellij-plugin:buildPlugin
 
@@ -60,25 +74,45 @@ jobs:
           PRIVATE_KEY_PASSWORD: ${{ secrets.PRIVATE_KEY_PASSWORD }}
         run: ./gradlew :intellij-plugin:signPlugin
 
-      - name: Release-Entwurf anlegen
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Artefakte zusammenstellen
         run: |
-          mkdir release
-          cp core/build/libs/maven-detective-core-$VERSION.jar release/maven-detective-cli-$VERSION.jar
-          cp maven-extension/build/libs/maven-detective-extension-$VERSION.jar release/
+          mkdir -p release/assets
+          cp core/build/libs/maven-detective-core-$VERSION.jar release/assets/maven-detective-cli-$VERSION.jar
+          cp maven-extension/build/libs/maven-detective-extension-$VERSION.jar release/assets/
           signed=intellij-plugin/build/distributions/maven-detective-$VERSION-signed.zip
           if [ -f "$signed" ]; then
-            cp "$signed" release/maven-detective-$VERSION.zip
+            cp "$signed" release/assets/maven-detective-$VERSION.zip
           else
             echo "::warning::Kein Signierzertifikat hinterlegt – das Plugin-ZIP im Release ist unsigniert"
-            cp intellij-plugin/build/distributions/maven-detective-$VERSION.zip release/
+            cp intellij-plugin/build/distributions/maven-detective-$VERSION.zip release/assets/
           fi
-          (cd release && sha256sum * > SHA256SUMS)
+          (cd release/assets && sha256sum * > SHA256SUMS)
+          cp intellij-plugin/build/release-notes.md release/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release
+          if-no-files-found: error
+          retention-days: 7
 
+  draft:
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # Release anlegen
+      actions: read     # Artefakt dieses Laufs laden
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Release-Entwurf anlegen
+        run: |
+          gh run download "$GITHUB_RUN_ID" --name release --dir release
+          (cd release/assets && sha256sum --check SHA256SUMS)
+          version=${GITHUB_REF_NAME#v}   # der Job build hat geprüft, dass der Tag zur Version passt
           prerelease=()
-          case "$VERSION" in *-*) prerelease=(--prerelease);; esac
-          gh release create "$GITHUB_REF_NAME" release/* \
+          case "$version" in *-*) prerelease=(--prerelease);; esac
+          gh release create "$GITHUB_REF_NAME" release/assets/* \
             --draft --verify-tag "${prerelease[@]}" \
-            --title "Maven Detective $VERSION" \
-            --notes-file intellij-plugin/build/release-notes.md
+            --title "Maven Detective $version" \
+            --notes-file release/release-notes.md

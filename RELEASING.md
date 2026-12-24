@@ -4,7 +4,7 @@ A release consists of three artifacts built from the same commit: the IntelliJ p
 
 | Workflow | Trigger | Result |
 | --- | --- | --- |
-| `release.yml` | Tag `v<version>` pushed | Tests, build, signed plugin, **draft** of a GitHub release with all artifacts, `SHA256SUMS` and the changelog section as text; builds the Central artifacts as a dry run (unsigned) |
+| `release.yml` | Tag `v<version>` pushed | Tests, build, signed plugin, **draft** of a GitHub release with all artifacts, `SHA256SUMS` and the changelog section as text; builds the Central artifacts as a dry run (unsigned). Three jobs: `test` and `build` run with a read-only token, only `draft` may write and runs no build code |
 | `publish.yml` | Draft published on GitHub (or manually with tag and target) | Job `marketplace`: upload to the Marketplace; pre-release versions (`0.2.0-beta.1`) → channel `eap`. Job `maven-central`: signed bundle to the Central Portal |
 
 Published to Maven Central:
