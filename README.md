@@ -38,7 +38,7 @@
 ---
 
 <p align="center">
-  <img src="docs/images/diagnosis-card.svg" alt="Diagnosis card in the Maven log: JDK does not fit (certain). Cause: the project requires Java 21, but Maven runs with JDK 17. Fix: switch the runner JDK to Java 21." width="100%">
+  <img src="docs/images/demo.gif" alt="Maven Detective in the terminal: a Maven build fails, the diagnosis card names the old jackson-databind version as the cause, one command fixes the POMs and the build is green again" width="100%">
 </p>
 
 **No installation needed for a first look:** paste a Maven log into the
@@ -266,6 +266,10 @@ The simulator finds the place that sets the version today – property, BOM impo
 Put the diagnosis card into **every** Maven run – on your machine and in CI – without changing the build itself.
 
 [![Maven Central](https://img.shields.io/maven-central/v/io.github.bitshiftdev.mavendetective/maven-detective-extension?label=Maven%20Central&color=9D75F8)](https://central.sonatype.com/artifact/io.github.bitshiftdev.mavendetective/maven-detective-extension)
+
+<p align="center">
+  <img src="docs/images/diagnosis-card.svg" alt="Diagnosis card in the Maven log: JDK does not fit (certain). Cause: the project requires Java 21, but Maven runs with JDK 17. Fix: switch the runner JDK to Java 21." width="100%">
+</p>
 
 **Per project** (everyone on the team and CI get it), in `.mvn/extensions.xml` – replace `VERSION` with the latest
 version from the badge above:
