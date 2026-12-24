@@ -1,4 +1,4 @@
-package io.github.bitshiftdev.mavendetective.core.check;
+package io.github.bitshiftdev.mavendetective.core.base;
 
 import io.github.bitshiftdev.mavendetective.core.Secrets;
 

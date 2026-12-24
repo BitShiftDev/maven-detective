@@ -4,6 +4,9 @@ import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator.Request;
 import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator.Result;
 import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator.Target;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
+import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
+import io.github.bitshiftdev.mavendetective.core.pom.PomLocator;
+import io.github.bitshiftdev.mavendetective.core.testkit.ProjectFiles;
 import io.github.bitshiftdev.mavendetective.core.testkit.TestPom;
 import io.github.bitshiftdev.mavendetective.core.testkit.TestRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,8 +51,8 @@ class UpgradePlannerTest {
     }
 
     Result simulate(Request request, TestPom rootPom, TestPom app) {
-        EffectiveModelDifferentialTest.write(root.resolve("pom.xml"), rootPom.xml());
-        EffectiveModelDifferentialTest.write(root.resolve("app/pom.xml"), app.xml());
+        ProjectFiles.write(root.resolve("pom.xml"), rootPom.xml());
+        ProjectFiles.write(root.resolve("app/pom.xml"), app.xml());
         PomLocator locator = new PomLocator(root, repo.root());
         List<PomFile> poms = new ArrayList<>();
         poms.add(locator.load(root.resolve("pom.xml")));
@@ -239,5 +242,37 @@ class UpgradePlannerTest {
     void zielversionSchonDaGibtKeinenSchritt() {
         Result r = simulate(Request.artifact("org.lib", "lib", "1.0"), rootPom(), app().dependency("org.lib", "lib", "1.0"));
         assertNoStep(r);
+    }
+
+    // ---- Angaben in aktiven Profilen: nur nennen, nicht ändern
+
+    private static final String DEFAULT = "<activeByDefault>true</activeByDefault>";
+
+    @Test
+    void versionImAktivenProfilWirdNurGenannt() {
+        String managed = "<dependencyManagement><dependencies><dependency><groupId>org.lib</groupId><artifactId>lib</artifactId>"
+                + "<version>1.0</version></dependency></dependencies></dependencyManagement>";
+        Result r = simulate(Request.artifact("org.lib", "lib", "2.0"), rootPom().profile("lib1", DEFAULT, managed),
+                app().dependency("org.lib", "lib", null));
+        assertNoStep(r);
+        assertTrue(r.getProblems().get(0).contains("Profil lib1"), r.getProblems().toString());
+    }
+
+    @Test
+    void propertyImAktivenProfilWirdNurGenannt() {
+        Result r = simulate(Request.artifact("org.lib", "lib", "2.0"),
+                rootPom().property("lib.version", "0.9")
+                        .profile("lib1", DEFAULT, "<properties><lib.version>1.0</lib.version></properties>"),
+                app().dependency("org.lib", "lib", "${lib.version}"));
+        assertNoStep(r);
+        assertTrue(r.getProblems().get(0).contains("Profil lib1"), r.getProblems().toString());
+    }
+
+    @Test
+    void inaktivesProfilStoertNicht() {
+        Result r = simulate(Request.artifact("org.lib", "lib", "2.0"),
+                rootPom().property("lib.version", "1.0").profile("alt", "", "<properties><lib.version>0.9</lib.version></properties>"),
+                app().dependency("org.lib", "lib", "${lib.version}"));
+        assertOnlyStep(r, FixAction.SET_VERSION, "file", file(""), "property", "lib.version", "version", "2.0", "current", "1.0");
     }
 }

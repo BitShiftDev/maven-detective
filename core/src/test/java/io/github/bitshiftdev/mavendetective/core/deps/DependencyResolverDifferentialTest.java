@@ -1,5 +1,6 @@
 package io.github.bitshiftdev.mavendetective.core.deps;
 
+import io.github.bitshiftdev.mavendetective.core.pom.PomLocator;
 import io.github.bitshiftdev.mavendetective.core.testkit.MavenReference;
 import io.github.bitshiftdev.mavendetective.core.testkit.TestPom;
 import io.github.bitshiftdev.mavendetective.core.testkit.TestRepository;
@@ -14,8 +15,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
-import static io.github.bitshiftdev.mavendetective.core.deps.EffectiveModelDifferentialTest.module;
-import static io.github.bitshiftdev.mavendetective.core.deps.EffectiveModelDifferentialTest.read;
+import static io.github.bitshiftdev.mavendetective.core.testkit.ProjectFiles.module;
+import static io.github.bitshiftdev.mavendetective.core.testkit.ProjectFiles.read;
 import static io.github.bitshiftdev.mavendetective.core.testkit.TestPom.exclusions;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -197,6 +198,23 @@ class DependencyResolverDifferentialTest {
             repo.pom(TestPom.of("org.g", "group", "1").packaging("pom").dependency("org.x", "x", "1"));
             repo.pom("org.x", "x", "1");
             return module(dir, TestPom.of("org.app", "app", "1").dependency("org.g", "group", "1", "<type>pom</type>"));
+        }));
+        out.add(Arguments.of("Dependencies und Management aus aktiven Profilen", (Scenario) (dir, repo) -> {
+            String always = "<activeByDefault>true</activeByDefault>";
+            repo.pom(TestPom.of("org.a", "a", "1").dependency("org.b", "b", "1")
+                    .profile("d", always, "<dependencies><dependency><groupId>org.x</groupId><artifactId>x</artifactId>"
+                            + "<version>1</version></dependency></dependencies>")
+                    .profile("aus", "", "<dependencies><dependency><groupId>org.y</groupId><artifactId>y</artifactId>"
+                            + "<version>1</version></dependency></dependencies>"));
+            repo.pom("org.b", "b", "1");
+            repo.pom("org.b", "b", "2");
+            repo.pom("org.c", "c", "1");
+            repo.pom("org.x", "x", "1");
+            return module(dir, TestPom.of("org.app", "app", "1").dependency("org.a", "a", "1")
+                    .profile("d", always, "<dependencyManagement><dependencies><dependency><groupId>org.b</groupId>"
+                            + "<artifactId>b</artifactId><version>2</version></dependency></dependencies></dependencyManagement>"
+                            + "<dependencies><dependency><groupId>org.c</groupId><artifactId>c</artifactId>"
+                            + "<version>1</version></dependency></dependencies>"));
         }));
         return out.stream();
     }

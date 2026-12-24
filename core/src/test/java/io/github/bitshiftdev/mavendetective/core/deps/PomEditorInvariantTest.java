@@ -1,6 +1,7 @@
 package io.github.bitshiftdev.mavendetective.core.deps;
 
 import io.github.bitshiftdev.mavendetective.core.deps.PomEditor.Edit;
+import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -319,10 +320,11 @@ class PomEditorInvariantTest {
         deps(print, "managed:", pom.getManagedDependencies());
         for (PomFile.Profile profile : pom.getProfiles()) {
             String prefix = "profile:" + profile.getId() + ":";
-            for (Map.Entry<String, String> p : profile.getProperties().entrySet()) {
-                put(print, prefix + "prop:" + p.getKey(), p.getValue());
+            for (PomFile.Property p : profile.getProperties().values()) {
+                put(print, prefix + "prop:" + p.getName(), p.getValue());
             }
             deps(print, prefix + "dep:", profile.getDependencies());
+            deps(print, prefix + "managed:", profile.getManagedDependencies());
         }
         return print;
     }

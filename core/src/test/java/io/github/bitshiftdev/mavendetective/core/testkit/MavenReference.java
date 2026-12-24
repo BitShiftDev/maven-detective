@@ -41,15 +41,30 @@ public final class MavenReference {
     private MavenReference() {
     }
 
+    /** Was einen Lauf ausmacht, soweit es Profile entscheidet. */
+    public static final class Run {
+        public final List<String> active = new ArrayList<String>();
+        public final List<String> inactive = new ArrayList<String>();
+        public final Properties user = new Properties();
+        public final Properties system = new Properties();
+    }
+
     /** Effektives Modell der POM ({@code mvn help:effective-pom} ohne Profile aus Settings und ohne Plugins). */
     public static Model effectiveModel(Path pom, Path repository) {
+        return effectiveModel(pom, repository, new Run());
+    }
+
+    /** Wie {@link #effectiveModel(Path, Path)} mit {@code -P}, {@code -D} und System-Properties aus {@code run}. */
+    public static Model effectiveModel(Path pom, Path repository, Run run) {
         DefaultModelBuildingRequest request = new DefaultModelBuildingRequest();
         request.setPomFile(pom.toFile());
         request.setValidationLevel(ModelBuildingRequest.VALIDATION_LEVEL_MINIMAL);
         request.setProcessPlugins(false);
         request.setTwoPhaseBuilding(false);
-        request.setSystemProperties(new Properties());
-        request.setUserProperties(new Properties());
+        request.setSystemProperties(run.system);
+        request.setUserProperties(run.user);
+        request.setActiveProfileIds(run.active);
+        request.setInactiveProfileIds(run.inactive);
         request.setModelResolver(new LocalModelResolver(repository));
         try {
             return new DefaultModelBuilderFactory().newInstance().build(request).getEffectiveModel();

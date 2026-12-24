@@ -235,6 +235,7 @@ public final class Preflight {
         Path userHome = Paths.get(System.getProperty("user.home"));
         Map<String, String> env = new HashMap<String, String>(System.getenv());
         PathMapper paths = PathMapper.NONE;
+        boolean windows = Host.local().isWindows();
         Cancellation cancellation = Cancellation.NONE;
         RepositoryProbe probe;
         String nexus;
@@ -263,6 +264,7 @@ public final class Preflight {
         /** Benutzerverzeichnis, Umgebung und Pfad-Übersetzung von {@code host} (Maven in WSL, IDE unter Windows). */
         public Options host(Host host) {
             this.paths = host.getPaths();
+            this.windows = host.isWindows();
             return userHome(host.getUserHome()).env(host.getEnv());
         }
         public Options cancellation(Cancellation c) { this.cancellation = c == null ? Cancellation.NONE : c; return this; }
@@ -283,7 +285,7 @@ public final class Preflight {
         if (!lower.startsWith("https://") && !lower.startsWith("http://")) {
             return false;
         }
-        String host = io.github.bitshiftdev.mavendetective.core.check.Text.host(u);
+        String host = io.github.bitshiftdev.mavendetective.core.base.Text.host(u);
         return host != null && !host.isEmpty() && u.indexOf(' ') < 0;
     }
 

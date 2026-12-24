@@ -7,6 +7,17 @@
 
 ## [Unreleased]
 
+### Added
+
+- POM model 4.1.0 (Maven 4): `<subprojects>`, an empty `<parent/>`, versions Maven takes from the reactor, and subprojects found by folder are understood by the preflight, the dependency views and the checks.
+- Preflight: a POM that needs Maven 4 (model 4.1.0 or `<subprojects>`) is an error when the build runs with Maven 3 – Maven stops while reading it. If the Maven version is unknown, it is a warning.
+
+### Changed
+
+- Profiles count: preflight, dependency views, upgrade simulator and the checks of the *Build Doctor* evaluate profile activation like Maven – `activeByDefault`, JDK, operating system, properties, files, packaging, `-P`/`-D` from the run and from `.mvn/maven.config`, `MAVEN_ARGS`, and `<activeProfiles>` from `settings.xml`. *Why This Version?* names the profile a version comes from. Values inside a profile are never changed automatically; the fix opens the place instead.
+- Modules are found by following `<modules>` instead of searching folders. POMs that no module list mentions (samples, test data) no longer count as part of the project.
+- Core library: the classes for POMs moved to the package `core.pom` and shared helpers to `core.base`; `RunArguments` moved from `core.snapshot` to `core.env`. Code that uses `maven-detective-core` as a library has to adjust its imports.
+
 ### Security
 
 - Credentials no longer show up in the output. User names and tokens in repository URLs (`https://user:token@host`) and the values of properties such as `-Dgpg.passphrase` or `-Dnexus.token` are masked on the diagnosis card, in the Markdown report, in the GitHub Actions job summary, in the preflight, in the events file, in the history of the IDE and in logs saved as test cases.
@@ -14,8 +25,10 @@
 
 ### Fixed
 
+- Projects with more than 500 modules were silently cut off, so a broken POM beyond that limit did not show up. The limit is now 10,000 POMs, and reaching it is always reported.
+- Modules in folders named `build`, `out`, `src` or `target` were missing.
 - Maven extension with the Maven Daemon (`mvnd`): errors, repository events and settings of an earlier build no longer appear on the card of the next one. Every build now starts from an empty state.
-- Preflight: a dependency without a version is only a warning when a profile with its own `dependencyManagement` could provide the version. Before, the light was red although Maven built the project.
+- Preflight: a dependency without a version is fine when an active profile provides the version, and only a warning when a profile that is not active could. Before, the light was red although Maven built the project.
 - Preflight: a dependency with a classifier or type (`commons-lang3` with classifier `tests`) no longer counts as managed because the plain JAR is. Maven manages them separately and stops, so the light is red now.
 - Quick fixes that write a file directly replace a `pom.xml`, `settings.xml` or `.mvn/jvm.config` only after the new content is completely written, so a crash or a full disk can no longer leave half a file. Permissions and symbolic links stay as they are.
 - *Build Doctor*: "Fixed" and "Same cause" after a quick fix now belong to the rebuild that the fix started. Another Maven build running at the same time, or one started later because the rebuild never began, no longer gets the result.

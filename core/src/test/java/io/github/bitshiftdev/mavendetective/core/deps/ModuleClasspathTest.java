@@ -1,5 +1,7 @@
 package io.github.bitshiftdev.mavendetective.core.deps;
 
+import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
+import io.github.bitshiftdev.mavendetective.core.pom.PomLocator;
 import io.github.bitshiftdev.mavendetective.core.testkit.TestPom;
 import io.github.bitshiftdev.mavendetective.core.testkit.TestRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -14,7 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-import static io.github.bitshiftdev.mavendetective.core.deps.EffectiveModelDifferentialTest.write;
+import static io.github.bitshiftdev.mavendetective.core.testkit.ProjectFiles.write;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;

@@ -563,16 +563,20 @@ class PreflightTest {
 
     private static final String LANG3 = "<groupId>org.apache.commons</groupId><artifactId>commons-lang3</artifactId>";
 
-    /** Prüfbericht, Fehler 4: Maven baut, weil das Profil per activeByDefault aktiv ist – Rot wäre falsch. */
+    /** Prüfbericht, Fehler 4: Ist das Profil aktiv, baut Maven; sonst kann ein -P beim Aufruf es noch anschalten. */
     @Test
     void versionThatMayComeFromAProfileIsOnlyAWarning() throws IOException {
-        pom("""
+        String pom = """
                 <dependencies><dependency>%1$s</dependency></dependencies>
-                <profiles><profile><id>stand</id><activation><activeByDefault>true</activeByDefault></activation>
+                <profiles><profile><id>stand</id><activation><activeByDefault>%2$s</activeByDefault></activation>
                   <dependencyManagement><dependencies>
                     <dependency>%1$s<version>3.14.0</version></dependency>
                   </dependencies></dependencyManagement>
-                </profile></profiles>""".formatted(LANG3));
+                </profile></profiles>""";
+        pom(pom.formatted(LANG3, "true"));
+        assertEquals(Status.OK, items(run(), Topic.PROJECT).get(0).getStatus());
+
+        pom(pom.formatted(LANG3, "false"));
         List<Item> items = items(run(), Topic.PROJECT);
         assertEquals(1, items.size(), items.toString());
         assertEquals(Status.WARNING, items.get(0).getStatus());

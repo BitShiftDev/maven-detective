@@ -2,9 +2,12 @@ package io.github.bitshiftdev.mavendetective.core.deps;
 
 import io.github.bitshiftdev.mavendetective.core.Cancellation;
 import io.github.bitshiftdev.mavendetective.core.Texts;
-import io.github.bitshiftdev.mavendetective.core.deps.EffectiveModel.Declared;
 import io.github.bitshiftdev.mavendetective.core.deps.ModuleClasspath.Entry;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
+import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel;
+import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel.Declared;
+import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
+import io.github.bitshiftdev.mavendetective.core.pom.PomLocator;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -203,7 +206,12 @@ public final class DuplicateClasses {
                 int colon = direct.indexOf(':');
                 Declared d = model.declared(direct.substring(0, colon), direct.substring(colon + 1));
                 if (d == null) {
-                    continue; // z. B. aus einem Profil – dafür gibt es keinen sicheren Ort
+                    continue; // z. B. aus einem Profil, das hier nicht aktiv ist – dafür gibt es keinen sicheren Ort
+                }
+                if (d.dep.getProfile() != null) {
+                    out.add(FixAction.of(FixAction.OPEN_FILE, Texts.t("fix.open.in.profile", direct, d.dep.getProfile()),
+                            "file", d.declaredIn.getFile().toString(), "line", String.valueOf(d.dep.getLine())));
+                    continue;
                 }
                 boolean inherited = !d.declaredIn.getFile().equals(module.getPom().getFile());
                 out.add(FixAction.of(FixAction.ADD_EXCLUSION,

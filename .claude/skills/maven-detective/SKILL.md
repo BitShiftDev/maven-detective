@@ -61,7 +61,7 @@ NEVER Claude attribution in commits/PRs (no Co-Authored-By, no "Generated with C
 [refs]
 refs/catalog.md: diagnosis flow, build-doctor-v1.yaml, regex/MiniYaml limits, _en texts, javac locales, test logs (logs/, logs-negative/, logs-multi/), new-rule steps
 refs/checks.md: Check API, CheckBench/Diagnoses tests, ChecksContractTest VARS, log numbers, cancellation, quick-fix types + adding one, class origin (rules 9/10), preflight, LogOutline
-refs/module-a.md: deps/ A1–A6 (PomFile, PomLocator, EffectiveModel, ConflictMatrix, ExclusionAudit, ModuleClasspath, JarIndex, DuplicateClasses, DependencyUsage, DependencyResolver, UpgradeSimulator, PomFetcher), PomEditor
+refs/module-a.md: pom/ (ProjectPoms, PomFile, ProfileContext, PomLocator, EffectiveModel), deps/ A1–A6 (ConflictMatrix, ExclusionAudit, ModuleClasspath, JarIndex, DuplicateClasses, DependencyUsage, DependencyResolver, UpgradeSimulator, PomFetcher), PomEditor
 refs/plugin.md: DetectivePanel, Navigator, AnalysisResults, card/history/fix loop, preflight + log views, editor insights, dependency views, POM preview, settings, bundle/MessageFormat, colours/icons, IntelliJ API pitfalls
 refs/extension-ci.md: extension properties + events, snapshots, fixtures + fixtures.txt, Maven version matrix, install-maven.sh, compileAgainstMaven, CI jobs, acceptance project
 refs/release.md: CHANGELOG → release notes, tag + workflows, Maven Central publish, CI flake

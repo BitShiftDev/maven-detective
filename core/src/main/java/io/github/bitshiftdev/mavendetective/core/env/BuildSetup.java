@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -32,6 +33,7 @@ public final class BuildSetup {
     private String userSettings;
     private String localRepository;
     private final List<String> profiles = new ArrayList<String>();
+    private final Map<String, String> properties = new HashMap<String, String>();
     /** Inhalt von .mvn/maven.config, wie er in den Lauf eingeht; {@code null} = wird nicht gelesen. */
     private String mavenConfig;
     private String jvmConfig;
@@ -68,7 +70,11 @@ public final class BuildSetup {
     public String getLocalRepository() { return localRepository; }
     public BuildSetup setLocalRepository(String r) { this.localRepository = r; return this; }
 
+    /** Mit {@code -P} gewählte Profile, abgeschaltete mit {@code !} davor. */
     public List<String> getProfiles() { return profiles; }
+
+    /** {@code -D}-Properties aus {@code MAVEN_ARGS} oder einer Run-Konfiguration; die aus {@code maven.config} stehen nur dort. */
+    public Map<String, String> getProperties() { return properties; }
 
     public String getMavenConfig() { return mavenConfig; }
     public BuildSetup setMavenConfig(String c) { this.mavenConfig = c; return this; }
@@ -183,6 +189,11 @@ public final class BuildSetup {
                     s.profiles.add(p.trim());
                 }
             }
+        }
+        if (MavenBehavior.of(s.mavenVersion).readsMavenArgs()) {
+            RunArguments fromEnvironment = new RunArguments().parse(env.get("MAVEN_ARGS"));
+            s.profiles.addAll(fromEnvironment.profileList());
+            s.properties.putAll(fromEnvironment.getProperties());
         }
         return s;
     }

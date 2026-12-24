@@ -2,9 +2,11 @@ package io.github.bitshiftdev.mavendetective.core.deps;
 
 import io.github.bitshiftdev.mavendetective.core.Cancellation;
 import io.github.bitshiftdev.mavendetective.core.Texts;
-import io.github.bitshiftdev.mavendetective.core.deps.EffectiveModel.Declared;
-import io.github.bitshiftdev.mavendetective.core.deps.EffectiveModel.Interpolated;
-import io.github.bitshiftdev.mavendetective.core.deps.EffectiveModel.Managed;
+import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel;
+import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel.Declared;
+import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel.Managed;
+import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
+import io.github.bitshiftdev.mavendetective.core.pom.PomLocator;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -129,7 +131,7 @@ public final class DependencyResolver {
             if ("import".equals(scope)) {
                 continue;
             }
-            String version = ExclusionAudit.dependencyVersion(consumer, dep);
+            String version = consumer.versionOf(dep);
             List<PomFile.Exclusion> exclusions = new ArrayList<PomFile.Exclusion>(dep.getExclusionEntries());
             if (managed != null) {
                 exclusions.addAll(managed.dep.getExclusionEntries()); // Maven mischt Exclusions aus dem Management ein
@@ -178,7 +180,7 @@ public final class DependencyResolver {
                 if ("test".equals(ownScope) || "provided".equals(ownScope)) {
                     continue;   // nicht transitiv
                 }
-                String ownVersion = ownVersion(owner, dep, own);
+                String ownVersion = owner.versionOf(dep);
                 Managed cm = consumer.managed(dep);
                 String version = ownVersion;
                 String scope = ownScope;
@@ -193,10 +195,10 @@ public final class DependencyResolver {
                     exclusions.addAll(own.dep.getExclusionEntries());
                 }
                 if (cm != null) {
-                    Interpolated v = cm.version();
-                    if (v.isResolved() && isFixed(v.value) && !v.value.equals(ownVersion)) {
+                    String managedVersion = cm.version().fixedVersion();
+                    if (managedVersion != null && !managedVersion.equals(ownVersion)) {
                         premanagedVersion = ownVersion;
-                        version = v.value;
+                        version = managedVersion;
                     }
                     String ms = cm.dep.getScope();
                     if (ms != null && !ms.isEmpty() && !"import".equals(ms)) {
@@ -359,22 +361,5 @@ public final class DependencyResolver {
             }
         }
         return false;
-    }
-
-    /** Version, wie die POM der Dependency sie für ihre eigene Dependency festlegt. */
-    private static String ownVersion(EffectiveModel owner, PomFile.Dep d, Managed own) {
-        if (d.getVersion() != null) {
-            Interpolated v = owner.interpolate(d.getVersion());
-            return v.isResolved() && isFixed(v.value) ? v.value : null;
-        }
-        if (own == null) {
-            return null;
-        }
-        Interpolated v = own.version();
-        return v.isResolved() && isFixed(v.value) ? v.value : null;
-    }
-
-    private static boolean isFixed(String v) {
-        return v != null && !v.isEmpty() && !v.startsWith("[") && !v.startsWith("(");
     }
 }

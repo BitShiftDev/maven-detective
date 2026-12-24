@@ -1,9 +1,12 @@
 package io.github.bitshiftdev.mavendetective.core.deps;
 
 import io.github.bitshiftdev.mavendetective.core.Texts;
-import io.github.bitshiftdev.mavendetective.core.deps.EffectiveModel.ImportStep;
-import io.github.bitshiftdev.mavendetective.core.deps.EffectiveModel.Interpolated;
-import io.github.bitshiftdev.mavendetective.core.deps.EffectiveModel.Managed;
+import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel;
+import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel.ImportStep;
+import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel.Interpolated;
+import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel.Managed;
+import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
+import io.github.bitshiftdev.mavendetective.core.pom.PomLocator;
 
 import java.util.ArrayList;
 import java.util.Collections;

@@ -1,14 +1,14 @@
 package io.github.bitshiftdev.mavendetective.core.preflight;
 
 import io.github.bitshiftdev.mavendetective.core.Texts;
-import io.github.bitshiftdev.mavendetective.core.check.ProjectPoms;
-import io.github.bitshiftdev.mavendetective.core.deps.EffectiveModel;
-import io.github.bitshiftdev.mavendetective.core.deps.PomFile;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.Evidence;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
 import io.github.bitshiftdev.mavendetective.core.env.BuildSetup;
 import io.github.bitshiftdev.mavendetective.core.env.MavenBehavior;
 import io.github.bitshiftdev.mavendetective.core.env.MavenSettings;
+import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel;
+import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
+import io.github.bitshiftdev.mavendetective.core.pom.ProjectPoms;
 import io.github.bitshiftdev.mavendetective.core.preflight.Preflight.Item;
 import io.github.bitshiftdev.mavendetective.core.preflight.Preflight.Topic;
 
@@ -342,7 +342,7 @@ final class PreflightChecks {
         }
         List<ProjectPoms.Pom> all = ctx.modulePoms();
         for (ProjectPoms.Pom p : all) {
-            if (p.parseable) {
+            if (p.isParseable()) {
                 continue;
             }
             String message = Texts.t("unknown");
@@ -359,16 +359,19 @@ final class PreflightChecks {
                     .evidence(Evidence.file(message, p.file.toString(), line))
                     .fix(open(p.file, line, Texts.t("check.open.pom"))));
         }
+        if (ctx.projectPoms().isTruncated()) {
+            items.add(Item.warning(Topic.PROJECT, Texts.t("pom.truncated", all.size())));
+        }
+        modelVersion(ctx, items);
         for (PomFile pom : ctx.poms()) {
             Path dir = pom.getFile().getParent();
-            for (String module : pom.getModules()) {
-                Path target = dir.resolve(module).normalize();
-                Path file = Files.isDirectory(target) ? target.resolve("pom.xml") : target;
-                if (Files.isRegularFile(file)) {
+            for (PomFile.ModuleEntry module : ctx.projectPoms().modules(pom, ctx.profiles())) {
+                Path file = ProjectPoms.moduleFile(pom, module);
+                if (file == null || Files.isRegularFile(file)) {
                     continue;
                 }
-                int line = lineOf(ctx, pom.getFile(), "<module>" + module + "</module>");
-                items.add(Item.error(Topic.PROJECT, Texts.t("preflight.project.module", module, ctx.project.relativize(pom.getFile())))
+                int line = module.getLine();
+                items.add(Item.error(Topic.PROJECT, Texts.t("preflight.project.module", module.getPath(), ctx.project.relativize(pom.getFile())))
                         .evidence(Evidence.file(Texts.t("preflight.project.module.expected", file), pom.getFile().toString(), line))
                         .fix(open(pom.getFile(), line, Texts.t("check.open.pom"))));
             }
@@ -414,20 +417,50 @@ final class PreflightChecks {
     }
 
     /**
+     * POMs, die nur Maven 4 liest: Modell 4.1.0 oder {@code <subprojects>}. Maven 3 bricht damit beim Einlesen ab
+     * ("'modelVersion' of '4.1.0' is newer than the versions supported", "Unrecognised tag: 'subprojects'").
+     */
+    private static void modelVersion(PreflightContext ctx, List<Item> items) {
+        MavenBehavior behavior = ctx.behavior();
+        if (behavior.isMaven4()) {
+            return;
+        }
+        List<PomFile> newer = new ArrayList<PomFile>();
+        for (PomFile pom : ctx.poms()) {
+            if (pom.needsMaven4()) {
+                newer.add(pom);
+            }
+        }
+        if (newer.isEmpty()) {
+            return;
+        }
+        Item item = behavior.isAssumed() ? Item.warning(Topic.PROJECT, Texts.t("preflight.project.model.unknown", newer.size()))
+                : Item.error(Topic.PROJECT, Texts.t("preflight.project.model", newer.size(), behavior.getVersion()));
+        for (int i = 0; i < newer.size() && i < MAX_EVIDENCE; i++) {
+            PomFile pom = newer.get(i);
+            item.evidence(Evidence.file(pom.isModel400() ? "<subprojects>" : "modelVersion " + pom.getModelVersion(),
+                    pom.getFile().toString(), pom.getMaven4Line()));
+        }
+        PomFile first = newer.get(0);
+        items.add(item.fix(FixAction.of(FixAction.MANUAL, Texts.t("preflight.project.model.fix")))
+                .fix(open(first.getFile(), first.getMaven4Line(), Texts.t("check.open.pom"))));
+    }
+
+    /**
      * Dependencies ohne Version, die auch kein dependencyManagement verwaltet – Maven bricht beim
-     * Einlesen ab ("dependencies.dependency.version is missing"). Nur wenn Parents und BOMs vollständig
-     * vorliegen, sonst könnte die Version von dort kommen. Kann sie aus einem Profil kommen, ist es nur eine Warnung.
+     * Einlesen ab ("dependencies.dependency.version is missing"). Aktive Profile zählen mit. Nur wenn Parents und BOMs
+     * vollständig vorliegen, sonst könnte die Version von dort kommen. Kann ein nicht aktives Profil sie liefern
+     * ({@code -P} beim Aufruf oder eine offene Bedingung), ist es nur eine Warnung.
      */
     private static void versionless(PreflightContext ctx, PomFile pom, List<Item> items) {
         EffectiveModel model = ctx.model(pom);
         List<PomFile> chain = model.getChain();
-        if (!model.getMissingImports().isEmpty() || chain.isEmpty() || chain.get(chain.size() - 1).hasParent()) {
+        if (!model.getMissingImports().isEmpty() || chain.get(chain.size() - 1).hasParent()) {
             return;
         }
-        List<String> profiles = managingProfiles(model);
         for (EffectiveModel.Declared declared : model.getDependencies().values()) {
             PomFile.Dep d = declared.dep;
-            if (declared.declaredIn != pom || d.getVersion() != null || d.ga().contains("${")) {
+            if (declared.declaredIn != model.getPom() || d.getVersion() != null || d.ga().contains("${")) {
                 continue;
             }
             EffectiveModel.Managed managed = model.managed(d);
@@ -435,6 +468,7 @@ final class PreflightChecks {
                 continue;
             }
             Path file = ctx.project.relativize(pom.getFile());
+            List<String> profiles = managingProfiles(model, d);
             Item item = profiles.isEmpty() ? Item.error(Topic.PROJECT, Texts.t("preflight.project.no.version", name(d), file))
                     : Item.warning(Topic.PROJECT, Texts.t("preflight.project.no.version.profile", name(d), file, String.join(", ", profiles)));
             items.add(item.evidence(Evidence.file(Texts.t("preflight.project.no.version.evidence"), pom.getFile().toString(), Math.max(1, d.getLine())))
@@ -448,10 +482,10 @@ final class PreflightChecks {
     }
 
     /**
-     * Profile der Parent-Kette und der importierten BOMs, die ein {@code dependencyManagement} mitbringen können. Welche
-     * davon aktiv sind, wertet der Preflight nicht aus: Eine fehlende Version ist dann nur ein Verdacht.
+     * Nicht aktive Profile der Parent-Kette und der importierten BOMs, die {@code dep} verwalten oder ein BOM
+     * importieren, dessen Inhalt offen bleibt.
      */
-    private static List<String> managingProfiles(EffectiveModel model) {
+    private static List<String> managingProfiles(EffectiveModel model, PomFile.Dep dep) {
         List<PomFile> poms = new ArrayList<PomFile>(model.getChain());
         for (EffectiveModel.ImportStep step : model.getImports()) {
             if (step.bom != null) {
@@ -460,20 +494,23 @@ final class PreflightChecks {
         }
         Set<String> ids = new LinkedHashSet<String>();
         for (PomFile p : poms) {
-            for (String id : p.getProfilesWithDependencies()) {
-                // in beiden Listen steht jedes Profil mit dependencyManagement; eines nur mit Dependencies nicht
-                if (p.getProfilesTouchingVersions().contains(id)) {
-                    ids.add(id);
+            for (PomFile.Profile profile : p.getProfiles()) {
+                if (!p.getActiveProfiles().contains(profile) && mayManage(profile, dep)) {
+                    ids.add(profile.getId());
                 }
             }
         }
         return new ArrayList<String>(ids);
     }
 
-    private static int lineOf(PreflightContext ctx, Path file, String needle) {
-        ProjectPoms.Pom p = ctx.projectPoms().read(file);
-        int line = p == null ? -1 : p.lineOf(needle);
-        return Math.max(1, line);
+    private static boolean mayManage(PomFile.Profile profile, PomFile.Dep dep) {
+        for (PomFile.Dep managed : profile.getManagedDependencies()) {
+            // Ausdrücke in den Koordinaten bleiben hier offen
+            if (managed.isImport() || managed.managementKey().equals(dep.managementKey()) || managed.managementKey().contains("${")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // ------------------------------------------------------------------ lokales Repository

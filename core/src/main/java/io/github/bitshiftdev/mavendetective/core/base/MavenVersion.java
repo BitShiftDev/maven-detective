@@ -1,4 +1,4 @@
-package io.github.bitshiftdev.mavendetective.core.deps;
+package io.github.bitshiftdev.mavendetective.core.base;
 
 import java.math.BigInteger;
 import java.util.ArrayDeque;

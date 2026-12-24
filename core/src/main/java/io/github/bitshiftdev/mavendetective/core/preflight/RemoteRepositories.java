@@ -1,11 +1,11 @@
 package io.github.bitshiftdev.mavendetective.core.preflight;
 
 import io.github.bitshiftdev.mavendetective.core.Texts;
-import io.github.bitshiftdev.mavendetective.core.check.ProjectPoms;
-import io.github.bitshiftdev.mavendetective.core.check.Text;
+import io.github.bitshiftdev.mavendetective.core.base.Text;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.Evidence;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
 import io.github.bitshiftdev.mavendetective.core.env.MavenSettings;
+import io.github.bitshiftdev.mavendetective.core.pom.ProjectPoms;
 import io.github.bitshiftdev.mavendetective.core.preflight.Preflight.Item;
 import io.github.bitshiftdev.mavendetective.core.preflight.Preflight.Topic;
 

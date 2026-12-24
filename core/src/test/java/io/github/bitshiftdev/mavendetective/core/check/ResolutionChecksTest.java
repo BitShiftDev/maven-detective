@@ -1,5 +1,6 @@
 package io.github.bitshiftdev.mavendetective.core.check;
 
+import io.github.bitshiftdev.mavendetective.core.base.Text;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.Evidence;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
 import io.github.bitshiftdev.mavendetective.core.testkit.CheckBench;
@@ -294,5 +295,16 @@ class ResolutionChecksTest {
     void withoutRepositoryRequestedRepositoryIsNotApplicable() {
         CheckResult r = bench().line("[ERROR] Could not find artifact a:b:jar:1").run(new ResolutionChecks.RequestedRepository());
         assertNotApplicable(r);
+    }
+
+    /** Ordner, die nach Ausgabe oder Quellen klingen, können Module sein: Es zählt {@code <modules>}. */
+    @Test
+    void moduleInAFolderNamedBuildIsASibling() {
+        CheckResult r = bench()
+                .withProjectFile("pom.xml", TestPom.of("com.acme", "root", "1.0").packaging("pom").module("build/lib").xml())
+                .withProjectFile("build/lib/pom.xml", TestPom.of(null, "lib", null).parent("com.acme", "root", "1.0").xml())
+                .var("artifact", "com.acme:lib:jar:1.0").run(new ResolutionChecks.ReactorSibling());
+        assertConfirmed(r);
+        assertFirstFix(r.getFixes(), FixAction.REBUILD, "args", "-am");
     }
 }

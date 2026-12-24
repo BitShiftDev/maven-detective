@@ -1,4 +1,4 @@
-package io.github.bitshiftdev.mavendetective.core.deps;
+package io.github.bitshiftdev.mavendetective.core.pom;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -8,8 +8,8 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Gelesene POMs über mehrere {@link PomLocator} hinweg – für die IDE, die bei jeder Prüfung einen
- * neuen Locator baut. Ein Eintrag gilt, solange Änderungszeit und Größe der Datei gleich sind – aber nur,
+ * Gelesene POMs über mehrere {@link ProjectPoms} hinweg – für die IDE, die bei jeder Prüfung neue
+ * baut. Ein Eintrag gilt, solange Änderungszeit und Größe der Datei gleich sind – aber nur,
  * wenn die Datei beim Lesen schon {@value #RACY_MILLIS} ms alt war (wie Gits „racily clean“): Dateisysteme mit
  * grober Zeitauflösung (FAT 2 s, HFS+ und manche Netzlaufwerke 1 s) zeigen eine zweite Änderung gleicher Länge
  * in derselben Sekunde sonst nie. Eben geänderte Dateien werden deshalb beim nächsten Zugriff neu gelesen.
@@ -41,57 +41,6 @@ public final class PomCache {
     }
 
     private final Map<Path, Entry> entries = new ConcurrentHashMap<Path, Entry>();
-    /** Andere Sichten auf dieselben Dateien (z. B. {@code ProjectPoms.Pom} beim Durchsuchen des Reactors). */
-    private final Map<Path, View> views = new ConcurrentHashMap<Path, View>();
-
-    /** Liest eine Datei in eine eigene Sicht; {@code null} = nicht lesbar. */
-    public interface Reader<T> {
-        T read(Path file) throws Exception;
-    }
-
-    private static final class View {
-        final long modified;
-        final long size;
-        final boolean settled;
-        final Object value;
-
-        View(long modified, long size, Object value) {
-            this.modified = modified;
-            this.size = size;
-            this.settled = isSettled(modified);
-            this.value = value;
-        }
-    }
-
-    /**
-     * Wie {@link #load}, aber für eine andere Sicht auf die Datei: gecacht, solange Änderungszeit und Größe gleich
-     * sind. Eine Sicht je Datei; {@code reader} muss für dieselbe Datei immer denselben Typ liefern.
-     */
-    @SuppressWarnings("unchecked")
-    public <T> T view(Path file, Reader<T> reader) {
-        BasicFileAttributes attrs = attributes(file);
-        if (attrs == null) {
-            views.remove(file);
-            return null;
-        }
-        long modified = attrs.lastModifiedTime().toMillis();
-        long size = attrs.size();
-        View v = views.get(file);
-        if (v != null && v.settled && v.modified == modified && v.size == size) {
-            return (T) v.value;
-        }
-        T value;
-        try {
-            value = reader.read(file);
-        } catch (Exception ex) {
-            value = null;
-        }
-        if (views.size() >= MAX_ENTRIES) {
-            views.clear();
-        }
-        views.put(file, new View(modified, size, value));
-        return value;
-    }
 
     /** Zeit und Größe mit einem Dateisystem-Aufruf; {@code null}, wenn die Datei fehlt oder nicht lesbar ist. */
     private static BasicFileAttributes attributes(Path file) {
@@ -105,7 +54,6 @@ public final class PomCache {
     /** Alles vergessen (IDE: wenig Speicher). */
     public void clear() {
         entries.clear();
-        views.clear();
     }
 
     /** Gecachte oder frisch gelesene POM; {@code null}, wenn sie fehlt oder kaputt ist. */

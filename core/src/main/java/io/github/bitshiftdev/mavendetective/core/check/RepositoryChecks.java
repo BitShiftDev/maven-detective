@@ -1,10 +1,12 @@
 package io.github.bitshiftdev.mavendetective.core.check;
 
 import io.github.bitshiftdev.mavendetective.core.Texts;
+import io.github.bitshiftdev.mavendetective.core.base.Text;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.Evidence;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
 import io.github.bitshiftdev.mavendetective.core.env.MavenSettings;
 import io.github.bitshiftdev.mavendetective.core.model.RepositoryRequest;
+import io.github.bitshiftdev.mavendetective.core.pom.ProjectPoms;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -115,7 +117,7 @@ final class RepositoryChecks {
             Pattern value = urlValue(trimmed);
             List<ProjectPoms.Location> hits = new ArrayList<ProjectPoms.Location>();
             for (ProjectPoms.Pom pom : ctx.projectPoms().all()) {
-                int line = lineOf(pom.lines, value);
+                int line = lineOf(pom.lines(), value);
                 if (line > 0) {
                     hits.add(new ProjectPoms.Location(pom, line));
                 }

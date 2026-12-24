@@ -1,15 +1,18 @@
 package io.github.bitshiftdev.mavendetective.core.deps;
 
 import io.github.bitshiftdev.mavendetective.core.Texts;
-import io.github.bitshiftdev.mavendetective.core.deps.EffectiveModel.Declared;
-import io.github.bitshiftdev.mavendetective.core.deps.EffectiveModel.ImportStep;
-import io.github.bitshiftdev.mavendetective.core.deps.EffectiveModel.Managed;
-import io.github.bitshiftdev.mavendetective.core.deps.EffectiveModel.PropertyOrigin;
 import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator.Request;
 import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator.Result;
 import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator.Step;
 import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator.Target;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
+import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel;
+import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel.Declared;
+import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel.ImportStep;
+import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel.Managed;
+import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel.PropertyOrigin;
+import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
+import io.github.bitshiftdev.mavendetective.core.pom.PomLocator;
 
 import java.nio.file.Path;
 import java.util.LinkedHashSet;
@@ -110,6 +113,18 @@ final class UpgradePlanner {
     }
 
     /**
+     * Steht die Angabe in einem Profil des Projekts? Dann gewinnt sie gegen alles, was außerhalb geändert würde, und
+     * {@link PomEditor} ändert nichts in Profilen: Der Plan nennt nur die Stelle.
+     */
+    private boolean inProfile(PomFile file, String profile, String what) {
+        if (profile == null || !isProject(file)) {
+            return false;
+        }
+        problems.add(Texts.t("upgrade.in.profile", what, profile, file.getFile()));
+        return true;
+    }
+
+    /**
      * Version, die als {@code ${p}} angegeben ist: im Projekt definiert → dort ändern; im Parent
      * außerhalb → im Projekt überschreiben; eingebaut ({@code project.version}) → {@code false}.
      */
@@ -123,6 +138,9 @@ final class UpgradePlanner {
         if (o == null || o.pom == null) {
             return false;
         }
+        if (inProfile(o.pom, o.profile, "${" + name + "}")) {
+            return true;
+        }
         if (isProject(o.pom)) {
             setProperty(o.pom, name, o.value, Texts.t("upgrade.reason.property", what, "${" + name + "}", o.pom.getArtifactId()));
         } else {
@@ -134,6 +152,11 @@ final class UpgradePlanner {
     private void planProperty() {
         boolean defined = false;
         for (PomFile p : poms) {
+            PropertyOrigin used = locator.model(p).property(request.getProperty());
+            if (used != null && inProfile(used.pom, used.profile, "${" + request.getProperty() + "}")) {
+                defined = true;
+                continue;
+            }
             if (p.getProperties().containsKey(request.getProperty())) {
                 defined = true;
                 setProperty(p, request.getProperty(), p.getProperties().get(request.getProperty()).getValue(),
@@ -186,6 +209,9 @@ final class UpgradePlanner {
                 if (viaProperty(module, model, s.declaration.getVersion(), s.version.value, what)) {
                     continue;
                 }
+                if (inProfile(s.declaredIn, s.declaration.getProfile(), what)) {
+                    continue;
+                }
                 if (isProject(s.declaredIn) && s.declaration.getVersion() != null && !s.declaration.getVersion().contains("${")) {
                     setVersion(s.declaredIn, "dependencyManagement", request.ga(), s.version.value, what);
                 } else if (isProject(s.declaredIn)) {
@@ -210,8 +236,12 @@ final class UpgradePlanner {
             }
             DepNode inc = tree.findIncluded(request.getGroupId(), request.getArtifactId());
             String current = inc != null ? inc.getVersion() : declared != null || managed != null
-                    ? ExclusionAudit.dependencyVersion(model, declared != null ? declared.dep : managed.dep) : null;
+                    ? model.versionOf(declared != null ? declared.dep : managed.dep) : null;
             if (request.isPin()) {
+                if (managed != null && inProfile(managed.declaredIn, managed.dep.getProfile(),
+                        Texts.t("upgrade.reason.managed", managed.declaredIn.getArtifactId()))) {
+                    continue;
+                }
                 pin(module, current, Texts.t("upgrade.reason.pin"));
                 continue;
             }
@@ -223,7 +253,8 @@ final class UpgradePlanner {
                 planDirect(module, model, declared, current);
             } else if (managed != null && managed.via.isEmpty()) {
                 String what = Texts.t("upgrade.reason.managed", managed.declaredIn.getArtifactId());
-                if (viaProperty(module, model, managed.dep.getVersion(), current, what)) {
+                if (viaProperty(module, model, managed.dep.getVersion(), current, what)
+                        || inProfile(managed.declaredIn, managed.dep.getProfile(), what)) {
                     continue;
                 }
                 if (isProject(managed.declaredIn) && managed.dep.getVersion() != null && !managed.dep.getVersion().contains("${")) {
@@ -247,6 +278,8 @@ final class UpgradePlanner {
         }
         if (raw.contains("${")) {
             problems.add(Texts.t("upgrade.direct.expression", request.ga(), declared.declaredIn.getFile(), raw));
+        } else if (inProfile(declared.declaredIn, declared.dep.getProfile(), what)) {
+            return;
         } else if (isProject(declared.declaredIn)) {
             setVersion(declared.declaredIn, "dependencies", request.ga(), current, what);
         } else {
@@ -266,7 +299,7 @@ final class UpgradePlanner {
             if (viaProperty(module, model, first.declaration.getVersion(), current, what)) {
                 return;
             }
-            if (isProject(first.declaredIn) && first.declaration.getVersion() != null && !first.declaration.getVersion().contains("${")) {
+            if (isProject(first.declaredIn) && first.declaration.getProfile() == null && first.declaration.getVersion() != null && !first.declaration.getVersion().contains("${")) {
                 setVersion(first.declaredIn, "dependencyManagement", bom, current, what);
                 return;
             }

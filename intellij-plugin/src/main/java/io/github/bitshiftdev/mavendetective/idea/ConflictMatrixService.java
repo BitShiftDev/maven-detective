@@ -10,11 +10,10 @@ import com.intellij.openapi.progress.ProcessCanceledException;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.Disposer;
 import io.github.bitshiftdev.mavendetective.core.Cancellation;
-import io.github.bitshiftdev.mavendetective.core.check.ProjectPoms;
 import io.github.bitshiftdev.mavendetective.core.deps.ConflictMatrix;
 import io.github.bitshiftdev.mavendetective.core.deps.DepNode;
-import io.github.bitshiftdev.mavendetective.core.deps.PomFile;
-import io.github.bitshiftdev.mavendetective.core.deps.PomLocator;
+import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
+import io.github.bitshiftdev.mavendetective.core.pom.PomLocator;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -217,12 +216,7 @@ public final class ConflictMatrixService implements Disposable {
         }
         if (poms.isEmpty() && root != null) {
             // Kein Maven-Import: wenigstens die POMs auf der Platte auswerten
-            for (ProjectPoms.Pom p : new ProjectPoms(root).all()) {
-                PomFile f = locator.load(p.file);
-                if (f != null) {
-                    poms.add(f);
-                }
-            }
+            poms.addAll(locator.reactorPoms());
         }
         if (poms.isEmpty()) {
             return null;

@@ -1,12 +1,14 @@
 package io.github.bitshiftdev.mavendetective.core.check;
 
 import io.github.bitshiftdev.mavendetective.core.Texts;
-import io.github.bitshiftdev.mavendetective.core.deps.PomFile;
+import io.github.bitshiftdev.mavendetective.core.base.Text;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.Evidence;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
 import io.github.bitshiftdev.mavendetective.core.env.MavenSettings;
 import io.github.bitshiftdev.mavendetective.core.model.ErrorRecord;
 import io.github.bitshiftdev.mavendetective.core.model.PomProblem;
+import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
+import io.github.bitshiftdev.mavendetective.core.pom.ProjectPoms;
 
 import java.io.File;
 import java.io.IOException;
@@ -89,8 +91,8 @@ final class PomChecks {
             String snippet = null;
             if (Files.isRegularFile(p)) {
                 ProjectPoms.Pom pom = ctx.projectPoms().read(p);
-                if (pom != null && line <= pom.lines.size()) {
-                    snippet = pom.lines.get(line - 1).trim();
+                if (pom != null && line <= pom.lines().size()) {
+                    snippet = pom.lines().get(line - 1).trim();
                 }
             }
             r.evidence(Evidence.file(snippet != null ? Texts.t("check.pom.line", line, Text.truncate(snippet, 120))
@@ -122,11 +124,12 @@ final class PomChecks {
                 childFile = ctx.projectPoms().rootPom().file;
             }
             ProjectPoms.Pom child = childFile == null ? null : ctx.projectPoms().read(childFile);
-            if (child == null || !child.hasParent) {
+            if (child == null || !child.isParseable() || !child.model().hasParent()) {
                 return CheckResult.notApplicable();
             }
-            String expected = child.parentGroupId + ":" + child.parentArtifactId + ":" + child.parentVersion;
-            String rel = child.parentRelativePath == null ? "../pom.xml" : child.parentRelativePath;
+            String expected = child.model().parentGav();
+            String declaredPath = child.model().getParentRelativePath();
+            String rel = declaredPath == null ? "../pom.xml" : declaredPath;
             int parentLine = child.lineOf("<parent>");
             CheckResult r = CheckResult.info().var("parent", expected).var("relativePath", rel);
             if (rel.isEmpty()) {
@@ -141,8 +144,8 @@ final class PomChecks {
                 return r.evidence(Evidence.file(Texts.t("check.parent.relative.none", rel), child.file.toString(), parentLine))
                         .fix(FixAction.of(FixAction.OPEN_FILE, Texts.t("check.parent.open"), "file", child.file.toString(), "line", String.valueOf(parentLine)));
             }
-            String found = parent.gav();
-            if (parent.parseable && !found.equals(expected)) {
+            String found = parent.isParseable() ? parent.model().gav() : null;
+            if (found != null && !found.equals(expected)) {
                 return CheckResult.confirmed().var("parent", expected).var("relativePath", rel).var("foundGav", found)
                         .cause(Texts.t("check.parent.mismatch.cause"))
                         .evidence(Evidence.file(Texts.t("check.parent.expected", expected), child.file.toString(), parentLine))
@@ -341,7 +344,7 @@ final class PomChecks {
             boolean declared = false;
             List<ProjectPoms.Location> hits = new ArrayList<ProjectPoms.Location>();
             for (ProjectPoms.Pom pom : ctx.projectPoms().all()) {
-                for (PluginEntry e : pluginEntries(pom.lines)) {
+                for (PluginEntry e : pluginEntries(pom.lines())) {
                     if (!artifactId.equals(e.artifactId) || !groupId.equals(e.groupId == null ? "org.apache.maven.plugins" : e.groupId)) {
                         continue;
                     }
@@ -466,7 +469,7 @@ final class PomChecks {
             ProjectPoms.Location best = hits.get(0);
             String failed = ctx.var("failedModule");
             for (ProjectPoms.Location h : hits) {
-                if (failed != null && failed.equals(h.pom.artifactId)) {
+                if (failed != null && h.pom.isParseable() && failed.equals(h.pom.model().getArtifactId())) {
                     best = h;
                     break;
                 }
@@ -505,7 +508,8 @@ final class PomChecks {
             String failed = ctx.var("failedModule");
             ProjectPoms.Pom ear = null;
             for (ProjectPoms.Pom p : ctx.projectPoms().all()) {
-                if ("ear".equals(p.effectivePackaging()) && (failed == null || failed.equals(p.artifactId))) {
+                if (p.isParseable() && "ear".equals(p.model().getPackaging())
+                        && (failed == null || failed.equals(p.model().getArtifactId()))) {
                     ear = p;
                     break;
                 }
@@ -518,10 +522,10 @@ final class PomChecks {
             if (entry > 0) {
                 r.evidence(Evidence.file(Texts.t("check.ear.module", type), ear.file.toString(), entry));
             }
-            r.evidence(Evidence.hint(Texts.t("check.ear.no.dependency", ear.artifactId, artifactId)));
+            r.evidence(Evidence.hint(Texts.t("check.ear.no.dependency", ear.model().getArtifactId(), artifactId)));
             ProjectPoms.Pom target = ctx.projectPoms().find(groupId, artifactId);
             if (target != null) {
-                String packaging = target.effectivePackaging();
+                String packaging = target.model().getPackaging();
                 r.var("modulePackaging", packaging)
                         .evidence(Evidence.file(Texts.t("check.reactor.type.module", packaging), target.file.toString(),
                                 target.lineOf("<artifactId>" + artifactId + "</artifactId>")));
@@ -535,8 +539,8 @@ final class PomChecks {
         }
 
         private static int lineAfter(ProjectPoms.Pom pom, int from, String needle) {
-            for (int i = Math.max(0, from); i < pom.lines.size(); i++) {
-                if (pom.lines.get(i).contains(needle)) {
+            for (int i = Math.max(0, from); i < pom.lines().size(); i++) {
+                if (pom.lines().get(i).contains(needle)) {
                     return i + 1;
                 }
             }
@@ -580,7 +584,7 @@ final class PomChecks {
                 CheckResult r = ctx.projectPoms().findText("<groupId>jakarta.").isEmpty()
                         ? CheckResult.confirmed() : CheckResult.info();
                 return r.cause(Texts.t("check.jakarta.old.api.cause"))
-                        .evidence(Evidence.file(Texts.t("check.jakarta.javax.declared", Text.truncate(l.pom.lines.get(l.line - 1).trim(), 100)), l.pom.file.toString(), l.line))
+                        .evidence(Evidence.file(Texts.t("check.jakarta.javax.declared", Text.truncate(l.pom.lines().get(l.line - 1).trim(), 100)), l.pom.file.toString(), l.line))
                         .fix(FixAction.of(FixAction.OPEN_FILE, Texts.t("check.jakarta.open.api"),
                                 "file", l.pom.file.toString(), "line", String.valueOf(l.line)));
             }
@@ -592,7 +596,7 @@ final class PomChecks {
                 ProjectPoms.Location l = jakarta.get(0);
                 return CheckResult.info()
                         .cause(Texts.t("check.jakarta.javax.import.cause"))
-                        .evidence(Evidence.file(Texts.t("check.jakarta.artifact", Text.truncate(l.pom.lines.get(l.line - 1).trim(), 100)), l.pom.file.toString(), l.line))
+                        .evidence(Evidence.file(Texts.t("check.jakarta.artifact", Text.truncate(l.pom.lines().get(l.line - 1).trim(), 100)), l.pom.file.toString(), l.line))
                         .fix(FixAction.of(FixAction.MANUAL, Texts.t("check.jakarta.switch.imports")));
             }
             if (REMOVED_FROM_JDK.matcher(pkg).matches()) {
@@ -607,14 +611,13 @@ final class PomChecks {
 
     /** Direkte Dependency (nicht dependencyManagement) mit dieser artifactId, sonst {@code null}. */
     static PomFile.Dep dependency(ProjectPoms.Pom pom, String artifactId) {
-        try {
-            for (PomFile.Dep d : PomFile.read(pom.file).getDependencies()) {
-                if (artifactId.equals(d.getArtifactId())) {
-                    return d;
-                }
+        if (!pom.isParseable()) {
+            return null;
+        }
+        for (PomFile.Dep d : pom.model().getDependencies()) {
+            if (artifactId.equals(d.getArtifactId())) {
+                return d;
             }
-        } catch (Exception e) {
-            // unlesbare POM: keine Aussage
         }
         return null;
     }
