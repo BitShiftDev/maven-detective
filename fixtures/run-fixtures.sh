@@ -9,7 +9,9 @@
 # `./gradlew :maven-extension:fixtureTest` anlegt) läuft zusätzlich eine Fixture über
 # .mvn/extensions.xml – so wie Nutzer die Extension aus Maven Central einbinden.
 #
-# Voraussetzungen: mvn im PATH, Java 8+. Jede Fixture bekommt ein eigenes, leeres lokales Repository.
+# Voraussetzungen: mvn im PATH, Java 8+. Jede Fixture bekommt ein eigenes lokales Repository. Bei Fixtures ohne -o liegen
+# darin schon die Artefakte, die frühere Fixtures von Maven Central geladen haben; sonst lüde jede dieselben Plugins neu,
+# und Central drosselt CI-Runner (HTTP 429). Mit FIXTURE_CACHE=<verzeichnis> überdauert dieser Vorrat den Lauf (CI).
 # Andere Maven-Version: PATH vorher auf fixtures/install-maven.sh <version> setzen.
 #
 # Die Logs aller Läufe landen in build/fixture-logs/<maven-version>/ (Rohquelle für Testlogs;
@@ -32,6 +34,22 @@ LOGS="${FIXTURE_LOGS:-$HERE/../build/fixture-logs/$MAVEN_VERSION}"
 mkdir -p "$LOGS"; find "${LOGS:?}" -maxdepth 1 -type f \( -name '*.log' -o -name '*.jsonl' \) -delete
 echo "Fixtures mit Maven $MAVEN_VERSION ($(java -version 2>&1 | head -1)) – Logs in $LOGS"
 
+CACHE="${FIXTURE_CACHE:-$WORK/cache}"
+mkdir -p "$CACHE"
+
+# Vorrat → lokales Repository $1 einer Fixture
+seed_repo() {
+  cp -R "$CACHE/." "$1/"
+}
+
+# Neu geladene Artefakte aus dem lokalen Repository $1 → Vorrat. Ohne Fehlversuche und halbe Downloads: Sie sind Teil
+# dessen, was die Fixtures prüfen; com/example legen die setup.sh selbst an.
+keep_downloads() {
+  find "$1" -type f \( -name '*.lastUpdated' -o -name '*.part' -o -name '*.tmp' -o -name 'resolver-status.properties' \) -delete
+  rm -rf "${1:?}/com/example"
+  cp -R "$1/." "$CACHE/"
+}
+
 pass=0
 fail=0
 skipped=0
@@ -47,6 +65,8 @@ while IFS='|' read -r dir rule args since; do
   fi
   repo="$WORK/$dir/repo"
   mkdir -p "$repo"
+  online=ja; [[ " $args " == *" -o "* ]] && online=nein
+  [[ "$online" == ja ]] && seed_repo "$repo"
   [[ -x "$HERE/$dir/setup.sh" || -f "$HERE/$dir/setup.sh" ]] && bash "$HERE/$dir/setup.sh" "$repo"
 
   events="$WORK/$dir/events.jsonl"
@@ -67,6 +87,8 @@ while IFS='|' read -r dir rule args since; do
       grep -qE "$pattern" "$log" || card_in_log="ohne „$pattern“"
     done < "$HERE/$dir/expect-card.txt"
   fi
+  # erst nach der Diagnose des Logs: Sie sieht im lokalen Repository auch die Fehlversuche
+  [[ "$online" == ja ]] && keep_downloads "$repo"
   cp "$log" "$LOGS/$dir.log"; [[ -f "$events" ]] && cp "$events" "$LOGS/$dir.events.jsonl"
 
   if [[ "$from_events" == "$rule" && "$from_log" == "$rule" && "$card_in_log" == "ja" ]]; then

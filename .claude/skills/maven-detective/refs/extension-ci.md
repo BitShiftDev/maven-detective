@@ -11,7 +11,8 @@ IDE vs extension snapshots: compare only what both measure same way
 
 [fixtures]
 fixtures/NN-name/ + line in fixtures/fixtures.txt: `<dir> | <rule-id> | <mvn-args> [| <min Maven version>]`; 4th column ⇒ skipped on older Maven (http blocker exists only since 3.8.1)
-optional setup.sh gets local repo as $1; each fixture own empty local repo
+optional setup.sh gets local repo as $1; each fixture own local repo; online ones (no -o) seeded with downloads of earlier fixtures (run-fixtures.sh seed_repo/keep_downloads)
+FIXTURE_CACHE=<dir> keeps downloads + Maven distributions between runs; CI: ~/.m2/repository via setup-java `cache: maven`, key .fixture-cache-key (one per Maven version) ⇒ avoids HTTP 429 of Maven Central
 optional expect-card.txt: one ERE per line, must match card in Maven log besides rule id (Windows transliterates ä → ae, → → ->); use when rule id alone would pass with a broken check
 12-no-such-method: setup.sh compiles text-util 1.0/2.0 + greeter (needs 2.0) with javac -source 8 into local repo; Surefire 3.5.4 + JUnit 4 from Central (network); text log via CLI lacks -Dmaven.repo.local ⇒ class-origin finds no JARs there (rule id still matches)
 run-fixtures.sh: per fixture events path AND log fallback AND card in log; plus 09-changed-since-green (green → change version → red, snapshot diff) and extensions.xml from Central
@@ -31,6 +32,7 @@ in check: reference + blocking; others via -PmavenApi=4.0.0-rc-7[,3.6.3]
 Maven 4 compiled with --release 17 (its classes are Java 17), 3.x with 8
 
 [CI build.yml]
+token read-only (permissions: contents: read)
 core-and-extension (ubuntu/windows/macos): reference Maven via install-maven.sh, NEVER runner's preinstalled mvn (version per image, changes unnoticed)
 maven-versions → fixtures-matrix (every non-reference entry: compileAgainstMaven -PmavenApi + fixtureTest, uploads fixture-logs-<v>)
 fixtures-maven4: install-maven.sh latest-4 early warning, non-blocking
