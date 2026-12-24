@@ -177,6 +177,11 @@ rules:
         cause: 'In der POM fehlt {field} für {artifact} – weder direkt noch über dependencyManagement/BOM gesetzt.'
         cause_en: 'The POM is missing {field} for {artifact} – set neither directly nor via dependencyManagement/BOM.'
         confidence: certain
+      # Maven 4 nennt Dependencies ausgeschrieben: for groupId='g', artifactId='a', type='jar' is missing (leer: artifactId=,)
+      - regex: '''(?<field>[\w.]+)'' for groupId=(?:''(?<groupId>[^'']*)'')?, artifactId=(?:''(?<artifactId>[^'']*)'')?, .*?is missing'
+        cause: 'In der POM fehlt {field} für {groupId|?}:{artifactId|?} – weder direkt noch über dependencyManagement/BOM gesetzt.'
+        cause_en: 'The POM is missing {field} for {groupId|?}:{artifactId|?} – set neither directly nor via dependencyManagement/BOM.'
+        confidence: certain
       - regex: '''(?<field>[\w.]+)'' for (?<artifact>\S+) must be one of'
         cause: 'Ungültiger Wert für {field} bei {artifact}.'
         cause_en: 'Invalid value for {field} at {artifact}.'

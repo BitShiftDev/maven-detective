@@ -126,7 +126,7 @@ tasks.named("publishMavenPublicationToFixtureRepository") {
 // die Extension schluckt den NoSuchMethodError, die Karte fehlte still. Daher die Quellen zusätzlich
 // gegen maven-core jeder Version aus fixtures/maven-versions.txt kompilieren (Ausgabe wird verworfen).
 // compileAgainstMaven (in check) prüft reference + blocking; einzelne Versionen, auch measured,
-// mit -PmavenApi=4.0.0-rc-7[,3.6.3] (CI-Job fixtures-matrix).
+// mit -PmavenApi=3.6.3[,4.0.0-rc-7] (CI-Job fixtures-matrix).
 data class MavenEntry(val version: String, val role: String)
 
 val mavenVersions: List<MavenEntry> = rootProject.file("fixtures/maven-versions.txt").readLines()

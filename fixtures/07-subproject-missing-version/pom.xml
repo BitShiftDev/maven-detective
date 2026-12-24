@@ -1,0 +1,10 @@
+<project xmlns="http://maven.apache.org/POM/4.1.0">
+  <modelVersion>4.1.0</modelVersion>
+  <!-- POM-Modell 4.1.0: Parent und Version von core ergänzt Maven 4 selbst, nur die Version von guava fehlt wirklich -->
+  <groupId>fixture</groupId><artifactId>model-4-1</artifactId><version>1.0</version>
+  <packaging>pom</packaging>
+  <subprojects>
+    <subproject>core</subproject>
+    <subproject>app</subproject>
+  </subprojects>
+</project>
