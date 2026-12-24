@@ -1,0 +1,14 @@
+# Ein Satz je Release für die Website, das neueste zuerst. bitshiftdev.de liest die Datei am Tag des
+# Releases, der Eintrag gehört also vor den Tag. Texte in Anführungszeichen, auf Deutsch und Englisch.
+
+- version: "0.1.6"
+  de: "Zeigt die Konflikt-Matrix auf Wunsch in einem eigenen Tab und blendet Module ohne Abweichung aus. Der Fuchs Pom begleitet dich jetzt auch im Plugin."
+  en: "Opens the conflict matrix in its own tab if you like and hides modules without deviations. Pom the fox now keeps you company in the plugin, too."
+
+- version: "0.1.5"
+  de: "Erkennt gesperrte Dateien in target/, zeigt Dauer und Befehl jedes Laufs und schreibt die Diagnose in die Zusammenfassung von GitHub Actions."
+  en: "Recognizes locked files in target/, shows the duration and command of every run and writes the diagnosis to the GitHub Actions job summary."
+
+- version: "0.1.4"
+  de: "Findet doppelte Klassen in sehr großen Projekten in 1,3 statt 10 Sekunden und kommt besser mit Projekten in WSL zurecht."
+  en: "Finds duplicate classes in very large projects in 1.3 instead of 10 seconds and copes better with projects in WSL."

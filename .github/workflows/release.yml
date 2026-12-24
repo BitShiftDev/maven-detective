@@ -55,6 +55,15 @@ jobs:
           case "$version" in *-SNAPSHOT) echo "::error::SNAPSHOT-Versionen werden nicht veröffentlicht"; exit 1;; esac
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
+      # Den Satz zur Version liest die Website am Tag, nachtragen lässt er sich dort nicht mehr. Vorabversionen zeigt sie nicht.
+      - name: Eintrag in neues.yml prüfen
+        if: "!contains(github.ref_name, '-')"
+        run: |
+          if ! grep -qxF -- "- version: \"$VERSION\"" .github/neues.yml; then
+            echo "::error::In .github/neues.yml fehlt ein Eintrag für $VERSION"
+            exit 1
+          fi
+
       - name: Changelog-Abschnitt lesen
         run: ./gradlew :intellij-plugin:releaseNotes
 
