@@ -8,7 +8,6 @@ import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import javax.swing.Icon;
 import javax.swing.JComponent;
 import javax.swing.JViewport;
 import java.awt.Component;
@@ -25,7 +24,6 @@ import java.util.function.ToIntFunction;
  * Leerer Zustand mit Erklärung ({@link DetectivePanel#intro}), umbrochen auf die sichtbare Breite.
  * {@link StatusText} bricht selbst nicht um: lange Sätze liefen im schmalen Tool-Window links und rechts
  * aus dem Bild. Bei jeder Größenänderung wird neu umbrochen, solange der leere Zustand noch dieser ist.
- * Über dem Text steht Pom ({@link Mascot}), wenn die Höhe reicht.
  */
 final class IntroText {
 
@@ -34,7 +32,6 @@ final class IntroText {
     /** Abstand links und rechts vom Text (unskaliert). */
     private static final int MARGIN = 24;
 
-    private final Mascot pose;
     private final @Nls String text;
     private final @Nls @Nullable String about;
     private final @Nls @Nullable String link;
@@ -42,25 +39,25 @@ final class IntroText {
     /** Zuletzt gesetzter Text der StatusText – ändert ihn jemand anders, wird nicht mehr umbrochen. */
     private @Nullable String rendered;
 
-    private IntroText(Mascot pose, @Nls String text, @Nls @Nullable String about, @Nls @Nullable String link,
-                      @Nullable Runnable action) {
-        this.pose = pose;
+    private IntroText(@Nls String text, @Nls @Nullable String about, @Nls @Nullable String link, @Nullable Runnable action) {
         this.text = text;
         this.about = about;
         this.link = link;
         this.action = action;
     }
 
-    static <C extends JComponent & ComponentWithEmptyText> void show(@NotNull C owner, @NotNull Mascot pose,
-                                                                    @Nls @NotNull String text,
+    static <C extends JComponent & ComponentWithEmptyText> void show(@NotNull C owner, @Nls @NotNull String text,
                                                                     @Nls @Nullable String about, @Nls @Nullable String link,
                                                                     @Nullable Runnable action) {
-        IntroText intro = new IntroText(pose, text, about, link, action);
+        IntroText intro = new IntroText(text, about, link, action);
         if (owner.getClientProperty(KEY) == null) {
             ComponentAdapter listener = new ComponentAdapter() {
                 @Override
                 public void componentResized(ComponentEvent e) {
-                    refresh(owner);
+                    if (owner.getClientProperty(KEY) instanceof IntroText current
+                            && current.rendered != null && current.rendered.equals(owner.getEmptyText().getText())) {
+                        current.render(owner);
+                    }
                 }
             };
             owner.addComponentListener(listener);
@@ -77,14 +74,6 @@ final class IntroText {
         intro.render(owner);
     }
 
-    /** Neu aufbauen (andere Größe oder Einstellung), solange der leere Zustand noch einer von hier ist. */
-    static <C extends JComponent & ComponentWithEmptyText> void refresh(@NotNull C owner) {
-        if (owner.getClientProperty(KEY) instanceof IntroText current
-                && current.rendered != null && current.rendered.equals(owner.getEmptyText().getText())) {
-            current.render(owner);
-        }
-    }
-
     private static void viewportListener(@NotNull JComponent owner, @NotNull ComponentAdapter listener) {
         if (owner.getParent() instanceof JViewport viewport && owner.getClientProperty(KEY_VIEWPORT) != viewport) {
             viewport.addComponentListener(listener);
@@ -98,16 +87,7 @@ final class IntroText {
         FontMetrics fm = owner.getFontMetrics(font);
         int max = width(owner) - 2 * JBUI.scale(MARGIN);
         List<String> head = wrap(text, max, fm::stringWidth);
-        Icon mascot = pose.iconFor(height(owner));
-        if (mascot == null) {
-            target.setText(head.get(0));
-        } else {
-            target.clear();
-            target.appendLine(mascot, "", StatusText.DEFAULT_ATTRIBUTES, null);
-            // Eigene Zeile für den Text; appendText hängt an die letzte an und hält getText() richtig
-            target.appendLine("");
-            target.appendText(head.get(0));
-        }
+        target.setText(head.get(0));
         for (String line : head.subList(1, head.size())) {
             target.appendLine(line, StatusText.DEFAULT_ATTRIBUTES, null);
         }
@@ -129,12 +109,6 @@ final class IntroText {
     private static int width(@NotNull JComponent owner) {
         Component parent = owner.getParent();
         return parent instanceof JViewport viewport ? viewport.getWidth() : owner.getWidth();
-    }
-
-    /** Sichtbare Höhe; vor dem ersten Layout 0 (dann ohne Pom). */
-    private static int height(@NotNull JComponent owner) {
-        Component parent = owner.getParent();
-        return parent instanceof JViewport viewport ? viewport.getHeight() : owner.getHeight();
     }
 
     /**

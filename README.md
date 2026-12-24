@@ -12,10 +12,6 @@
 </p>
 
 <p align="center">
-  <img src="intellij-plugin/src/main/resources/mascot/pom-gross-winkt.svg" alt="Pom, the Maven Detective mascot: a pixel-art fox with a hat, waving a magnifying glass" width="96" height="102">
-</p>
-
-<p align="center">
   <b>500 lines of Maven log in. One sentence of cause, the evidence and a one-click fix out.</b><br>
   In IntelliJ IDEA, in your terminal and in CI – with the same diagnosis everywhere.
 </p>

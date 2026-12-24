@@ -42,7 +42,6 @@ public final class DetectiveConfigurable implements SearchableConfigurable {
     private static final String INSPECTIONS_ID = "Errors";
 
     private ComboBox<MavenDetectiveBundle.Language> language;
-    private JBCheckBox showMascot;
     private JBCheckBox notifyRedBuild;
     private JBCheckBox rebuildAfterFix;
     private JBCheckBox previewPomFixes;
@@ -70,7 +69,6 @@ public final class DetectiveConfigurable implements SearchableConfigurable {
         language = new ComboBox<>(MavenDetectiveBundle.Language.values());
         language.setRenderer(SimpleListCellRenderer.create("", DetectiveConfigurable::languageName));
         language.getAccessibleContext().setAccessibleName(MavenDetectiveBundle.message("settings.language"));
-        showMascot = new JBCheckBox(MavenDetectiveBundle.message("settings.mascot"));
         notifyRedBuild = new JBCheckBox(MavenDetectiveBundle.message("settings.notify"));
         rebuildAfterFix = new JBCheckBox(MavenDetectiveBundle.message("settings.rebuild"));
         previewPomFixes = new JBCheckBox(MavenDetectiveBundle.message("settings.preview"));
@@ -106,8 +104,6 @@ public final class DetectiveConfigurable implements SearchableConfigurable {
                 .addComponent(new TitledSeparator(MavenDetectiveBundle.message("settings.group.ui")))
                 .addLabeledComponent(indent(new JBLabel(MavenDetectiveBundle.message("settings.language"))), indent(language))
                 .addComponent(comment(MavenDetectiveBundle.message("settings.language.comment")))
-                .addComponent(indent(showMascot))
-                .addComponent(comment(MavenDetectiveBundle.message("settings.mascot.comment")))
                 .addComponent(new TitledSeparator(MavenDetectiveBundle.message("settings.group.doctor")))
                 .addComponent(indent(notifyRedBuild))
                 .addComponent(comment(MavenDetectiveBundle.message("settings.notify.comment")))
@@ -146,7 +142,6 @@ public final class DetectiveConfigurable implements SearchableConfigurable {
     public boolean isModified() {
         DetectiveSettings s = DetectiveSettings.getInstance();
         return language.getItem() != s.getLanguage()
-                || showMascot.isSelected() != s.isShowMascot()
                 || notifyRedBuild.isSelected() != s.isNotifyRedBuild()
                 || rebuildAfterFix.isSelected() != s.isRebuildAfterFix()
                 || previewPomFixes.isSelected() != s.isPreviewPomFixes()
@@ -173,7 +168,6 @@ public final class DetectiveConfigurable implements SearchableConfigurable {
             s.setLanguage(language.getItem());
             MavenDetectiveBundle.reload();
         }
-        s.setShowMascot(showMascot.isSelected());
         s.setNotifyRedBuild(notifyRedBuild.isSelected());
         s.setRebuildAfterFix(rebuildAfterFix.isSelected());
         s.setPreviewPomFixes(previewPomFixes.isSelected());
@@ -190,7 +184,6 @@ public final class DetectiveConfigurable implements SearchableConfigurable {
     public void reset() {
         DetectiveSettings s = DetectiveSettings.getInstance();
         language.setItem(s.getLanguage());
-        showMascot.setSelected(s.isShowMascot());
         notifyRedBuild.setSelected(s.isNotifyRedBuild());
         rebuildAfterFix.setSelected(s.isRebuildAfterFix());
         previewPomFixes.setSelected(s.isPreviewPomFixes());

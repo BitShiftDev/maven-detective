@@ -36,7 +36,6 @@ import io.github.bitshiftdev.mavendetective.idea.ui.FixBar;
 import io.github.bitshiftdev.mavendetective.idea.ui.Html;
 import io.github.bitshiftdev.mavendetective.idea.ui.HtmlView;
 import io.github.bitshiftdev.mavendetective.idea.ui.Locations;
-import io.github.bitshiftdev.mavendetective.idea.ui.Mascot;
 import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -393,7 +392,7 @@ public final class ConflictMatrixPanel extends DetectivePanel {
         if (matrix == null) {
             model.set(List.of(), rows);
             setStatus(null);
-            intro(table, Mascot.ASLEEP, MavenDetectiveBundle.message("empty.no.maven.project"),
+            intro(table, MavenDetectiveBundle.message("empty.no.maven.project"),
                     MavenDetectiveBundle.message("empty.reload.maven"), () -> IdeMaven.reimport(project));
             showRow(null);
             return;
@@ -410,13 +409,13 @@ public final class ConflictMatrixPanel extends DetectivePanel {
         }
         int divergent = matrix.divergent().size();
         if (onlyDivergent && matrix.divergent().isEmpty()) {
-            intro(table, Mascot.HAPPY, MavenDetectiveBundle.message("matrix.empty.no.divergence"),
+            intro(table, MavenDetectiveBundle.message("matrix.empty.no.divergence"),
                     MavenDetectiveBundle.message("matrix.empty.show.all"), () -> {
                         onlyDivergent = false;
                         applyFilter();
                     });
         } else {
-            noMatch(table, MavenDetectiveBundle.message("empty.no.match"));
+            emptyText(table.getEmptyText(), MavenDetectiveBundle.message("empty.no.match"), null, null);
         }
         int hiddenModules = matrix.getModules().size() - modules.size();
         setStatus(MavenDetectiveBundle.message("matrix.status", matrix.getModules().size(), divergent)

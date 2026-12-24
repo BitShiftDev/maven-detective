@@ -42,7 +42,6 @@ import com.intellij.util.ui.JBUI;
 import com.intellij.util.ui.NamedColorUtil;
 import com.intellij.util.ui.StatusText;
 import io.github.bitshiftdev.mavendetective.core.Cancellation;
-import io.github.bitshiftdev.mavendetective.idea.DetectiveSettings;
 import io.github.bitshiftdev.mavendetective.idea.MavenDetectiveBundle;
 import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.NotNull;
@@ -56,9 +55,7 @@ import javax.swing.event.DocumentEvent;
 import java.awt.BorderLayout;
 import java.awt.datatransfer.StringSelection;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -94,8 +91,6 @@ public abstract class DetectivePanel extends SimpleToolWindowPanel implements Di
     /** Ladeanzeige für eine Rechnung, die ein geteilter Dienst führt ({@link #sharedLoading}). */
     private boolean sharedOverlay;
     private volatile boolean disposed;
-    /** Leere Zustände dieser Seite; Pom darin folgt der Einstellung sofort. */
-    private final Map<JComponent, Runnable> introRefresh = new HashMap<>();
 
     protected DetectivePanel(@NotNull Project project) {
         super(true, true);
@@ -121,8 +116,6 @@ public abstract class DetectivePanel extends SimpleToolWindowPanel implements Di
             arrangeToolbar();
             layoutFor(mode);
         });
-        ApplicationManager.getApplication().getMessageBus().connect(this).subscribe(DetectiveSettings.Listener.TOPIC,
-                (DetectiveSettings.Listener) () -> introRefresh.values().forEach(Runnable::run));
     }
 
     // ---- Breite ----------------------------------------------------------------------------
@@ -333,19 +326,11 @@ public abstract class DetectivePanel extends SimpleToolWindowPanel implements Di
     /**
      * Leerer Zustand mit Erklärung der Seite ({@link #about()}) zwischen Zustand und Link – für „noch
      * nicht geprüft“, „nichts gefunden“ und „kein Maven-Projekt“. Gefilterte oder durchsuchte Listen
-     * nehmen {@link #noMatch}: dort lenkt die Erklärung nur ab. Bricht auf die sichtbare Breite um.
+     * nehmen {@link #emptyText}: dort lenkt die Erklärung nur ab. Bricht auf die sichtbare Breite um.
      */
-    protected final <C extends JComponent & ComponentWithEmptyText> void intro(@NotNull C owner, @NotNull Mascot pose,
-                                                                             @Nls @NotNull String text,
+    protected final <C extends JComponent & ComponentWithEmptyText> void intro(@NotNull C owner, @Nls @NotNull String text,
                                                                              @Nls @Nullable String link, @Nullable Runnable action) {
-        introRefresh.put(owner, () -> IntroText.refresh(owner));
-        IntroText.show(owner, pose, text, about(), link, action);
-    }
-
-    /** Leerer Zustand, wenn Suche oder Filter nichts übrig lassen. */
-    protected final <C extends JComponent & ComponentWithEmptyText> void noMatch(@NotNull C owner, @Nls @NotNull String text) {
-        introRefresh.put(owner, () -> IntroText.refresh(owner));
-        IntroText.show(owner, Mascot.SURPRISED, text, null, null, null);
+        IntroText.show(owner, text, about(), link, action);
     }
 
     protected final void setStatus(@Nls @Nullable String text) {

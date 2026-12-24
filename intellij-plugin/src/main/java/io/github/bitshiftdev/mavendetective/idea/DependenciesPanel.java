@@ -23,7 +23,6 @@ import io.github.bitshiftdev.mavendetective.core.deps.VersionExplainer;
 import io.github.bitshiftdev.mavendetective.core.deps.VersionExplanation;
 import io.github.bitshiftdev.mavendetective.core.env.Environment;
 import io.github.bitshiftdev.mavendetective.idea.ui.DetectivePanel;
-import io.github.bitshiftdev.mavendetective.idea.ui.Mascot;
 import io.github.bitshiftdev.mavendetective.idea.ui.Responsive;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -199,7 +198,7 @@ public final class DependenciesPanel extends DetectivePanel {
         if (module == null) {
             listModel.clear();
             all = new ArrayList<>();
-            intro(list, Mascot.ASLEEP, MavenDetectiveBundle.message("empty.no.maven.project"),
+            emptyText(list.getEmptyText(), MavenDetectiveBundle.message("empty.no.maven.project"),
                     MavenDetectiveBundle.message("empty.reload.maven"), () -> IdeMaven.reimport(project));
             return;
         }
@@ -216,7 +215,7 @@ public final class DependenciesPanel extends DetectivePanel {
                 emptyText(list.getEmptyText(), MavenDetectiveBundle.message("empty.no.tree"),
                         MavenDetectiveBundle.message("empty.reload.maven"), () -> IdeMaven.reimport(project));
             } else {
-                noMatch(list, MavenDetectiveBundle.message("empty.no.match"));
+                emptyText(list.getEmptyText(), MavenDetectiveBundle.message("empty.no.match"), null, null);
             }
             applyFilter();
             VersionExplanation before = shown;

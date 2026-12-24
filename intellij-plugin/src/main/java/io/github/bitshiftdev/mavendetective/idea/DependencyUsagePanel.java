@@ -20,7 +20,6 @@ import io.github.bitshiftdev.mavendetective.idea.ui.FindingTree;
 import io.github.bitshiftdev.mavendetective.idea.ui.FixBar;
 import io.github.bitshiftdev.mavendetective.idea.ui.Html;
 import io.github.bitshiftdev.mavendetective.idea.ui.HtmlView;
-import io.github.bitshiftdev.mavendetective.idea.ui.Mascot;
 import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -93,7 +92,7 @@ public final class DependencyUsagePanel extends DetectivePanel {
         });
         tree.addCheckListener(this::updateApply);
         // Nicht automatisch prüfen: das löst alle Referenzen aller Module auf – erst auf Klick
-        intro(tree.component(), Mascot.LOOKING, MavenDetectiveBundle.message("empty.not.checked"),
+        intro(tree.component(), MavenDetectiveBundle.message("empty.not.checked"),
                 MavenDetectiveBundle.message("empty.check.now"), this::reload);
 
         details = new HtmlView(project);
@@ -177,7 +176,7 @@ public final class DependencyUsagePanel extends DetectivePanel {
     protected void cancelled() {
         super.cancelled();
         if (result == null) {
-            intro(tree.component(), Mascot.LOOKING, MavenDetectiveBundle.message("empty.not.checked"),
+            intro(tree.component(), MavenDetectiveBundle.message("empty.not.checked"),
                     MavenDetectiveBundle.message("empty.check.now"), this::reload);
         }
     }
@@ -240,7 +239,7 @@ public final class DependencyUsagePanel extends DetectivePanel {
         List<DependencyUsage.Finding> rows = new ArrayList<>();
         if (result == null) {
             tree.set(Map.of(), l -> null, f -> false);
-            intro(tree.component(), Mascot.ASLEEP, MavenDetectiveBundle.message("empty.no.maven.project"),
+            intro(tree.component(), MavenDetectiveBundle.message("empty.no.maven.project"),
                     MavenDetectiveBundle.message("empty.reload.maven"), () -> IdeMaven.reimport(project));
             show(null, 0);
             return;
@@ -257,9 +256,9 @@ public final class DependencyUsagePanel extends DetectivePanel {
             files += m.getUsages().getMainFiles() + m.getUsages().getTestFiles();
         }
         if (result.findings().isEmpty()) {
-            intro(tree.component(), Mascot.HAPPY, MavenDetectiveBundle.message("usage.empty.none"), null, null);
+            intro(tree.component(), MavenDetectiveBundle.message("usage.empty.none"), null, null);
         } else {
-            noMatch(tree.component(), MavenDetectiveBundle.message("empty.all.filtered"));
+            emptyText(tree.component().getEmptyText(), MavenDetectiveBundle.message("empty.all.filtered"), null, null);
         }
         setStatus(MavenDetectiveBundle.message("usage.status", result.getModules().size(), files,
                 result.findings(DependencyUsage.Kind.UNDECLARED).size(), result.findings(DependencyUsage.Kind.UNUSED).size(),
