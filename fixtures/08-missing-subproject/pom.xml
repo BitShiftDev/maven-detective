@@ -1,0 +1,9 @@
+<project xmlns="http://maven.apache.org/POM/4.1.0">
+  <modelVersion>4.1.0</modelVersion>
+  <!-- POM-Modell 4.1.0: Tippfehler in <subprojects>, das Verzeichnis heißt service -->
+  <groupId>fixture</groupId><artifactId>subprojects</artifactId><version>1.0</version>
+  <packaging>pom</packaging>
+  <subprojects>
+    <subproject>servcie</subproject>
+  </subprojects>
+</project>

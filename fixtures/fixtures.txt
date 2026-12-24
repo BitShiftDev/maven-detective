@@ -1,6 +1,7 @@
 # Beispielprojekte, die je einen Fehler absichtlich auslösen.
 # Format: <verzeichnis> | <erwartete regel-id> | <maven-argumente> [| <ab maven-version>]
 # Mit vierter Spalte läuft die Fixture erst ab dieser Maven-Version (ältere: übersprungen).
+# POM-Modell 4.1.0 liest nur Maven 4: Mindestversion 4 (nicht 4.0.0 – das sortiert hinter 4.0.0-rc-7).
 # Optional liegt im Verzeichnis ein setup.sh, das vor dem Lauf das lokale Repository ($1) vorbereitet.
 # Optional verlangt expect-card.txt (je Zeile eine erweiterte Regex) zusätzliche Zeilen der Karte im Log.
 # Ausführen: ./gradlew :maven-extension:fixtureTest   oder   bash fixtures/run-fixtures.sh <extension.jar>
@@ -12,7 +13,9 @@
 06-unknown-plugin-prefix   | plugin-missing          | -o nosuchprefix:goal
 07-malformed-pom           | invalid-pom             | validate
 07-non-resolvable-parent   | invalid-pom             | -s ../empty-repository.xml validate
+07-subproject-missing-version | invalid-pom          | validate | 4
 08-missing-child-module    | reactor-problem         | validate
+08-missing-subproject      | reactor-problem         | validate | 4
 08-reactor-cycle           | reactor-problem         | validate
 10-ear-module-not-dependency | javaee-packaging      | generate-resources
 11-compile-missing-package | compile-missing-dependency | compile

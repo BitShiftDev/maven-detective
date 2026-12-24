@@ -1,0 +1,3 @@
+# Belegt, dass child-module den Eintrag im Modell 4.1.0 gefunden hat (Zeile) und das ähnliche Verzeichnis nennt
+servcie .*pom\.xml:7
+hnliches Verzeichnis: 'service'

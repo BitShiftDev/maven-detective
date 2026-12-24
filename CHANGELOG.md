@@ -29,6 +29,7 @@
 
 ### Fixed
 
+- With Maven 4, a dependency without a version is now recognised as an invalid POM. Maven 4 words the message differently (`for groupId='…', artifactId='…'`), so the card showed "Unknown error".
 - A repository that answers with 429 or 503 is no longer answered with "rebuild with `-U`", which only adds load; a rejected deploy no longer looks like a failed download.
 - Compiler errors without a missing dependency no longer end as "unknown" with nothing but `COMPILATION ERROR :` on the card. The card names file, line and the first message.
 - When Maven cannot download an imported BOM, the card names the BOM instead of the versions that are missing because of it.

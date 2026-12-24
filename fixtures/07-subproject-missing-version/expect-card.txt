@@ -1,0 +1,2 @@
+# Maven 4 schreibt die Koordinaten ausgeschrieben (groupId='…', artifactId='…'), die Karte nennt sie kurz
+dependencies\.dependency\.version f(ü|ue)r com\.google\.guava:guava

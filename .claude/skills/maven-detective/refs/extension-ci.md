@@ -10,7 +10,7 @@ green run = new reference; short green runs (validate, -pl) must not thin out re
 IDE vs extension snapshots: compare only what both measure same way
 
 [fixtures]
-fixtures/NN-name/ + line in fixtures/fixtures.txt: `<dir> | <rule-id> | <mvn-args> [| <min Maven version>]`; 4th column ⇒ skipped on older Maven (http blocker exists only since 3.8.1)
+fixtures/NN-name/ + line in fixtures/fixtures.txt: `<dir> | <rule-id> | <mvn-args> [| <min Maven version>]`; 4th column ⇒ skipped on older Maven (http blocker exists only since 3.8.1); POM model 4.1.0 ⇒ `4`, NEVER `4.0.0` (sort -V puts it after 4.0.0-rc-7 ⇒ skipped)
 optional setup.sh gets local repo as $1; each fixture own local repo; online ones (no -o) seeded with downloads of earlier fixtures (run-fixtures.sh seed_repo/keep_downloads)
 FIXTURE_CACHE=<dir> keeps downloads + Maven distributions between runs; CI: ~/.m2/repository via setup-java `cache: maven`, key .fixture-cache-key (one per Maven version) ⇒ avoids HTTP 429 of Maven Central
 missing artifact on purpose ⇒ `-s ../empty-repository.xml` in fixtures.txt (empty file:// mirror): a lookup of a missing artifact is never cached, Central may answer 429 ⇒ rule repository-unavailable instead of the expected one
