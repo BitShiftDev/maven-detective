@@ -1,6 +1,6 @@
 package io.github.bitshiftdev.mavendetective.core.env;
 
-import io.github.bitshiftdev.mavendetective.core.check.Text;
+import io.github.bitshiftdev.mavendetective.core.base.Text;
 
 import java.nio.file.Path;
 import java.nio.file.Paths;

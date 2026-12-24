@@ -1,6 +1,6 @@
 package io.github.bitshiftdev.mavendetective.core.snapshot;
 
-import io.github.bitshiftdev.mavendetective.core.deps.PomFile;
+import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
 
 import java.util.ArrayList;
 import java.util.Collection;

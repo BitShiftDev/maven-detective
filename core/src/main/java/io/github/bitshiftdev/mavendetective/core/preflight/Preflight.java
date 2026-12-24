@@ -282,7 +282,7 @@ public final class Preflight {
         if (!lower.startsWith("https://") && !lower.startsWith("http://")) {
             return false;
         }
-        String host = io.github.bitshiftdev.mavendetective.core.check.Text.host(u);
+        String host = io.github.bitshiftdev.mavendetective.core.base.Text.host(u);
         return host != null && !host.isEmpty() && u.indexOf(' ') < 0;
     }
 

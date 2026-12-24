@@ -1,4 +1,4 @@
-package io.github.bitshiftdev.mavendetective.core.deps;
+package io.github.bitshiftdev.mavendetective.core.pom;
 
 import java.io.IOException;
 import java.nio.file.Files;

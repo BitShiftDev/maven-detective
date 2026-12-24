@@ -1,6 +1,6 @@
 package io.github.bitshiftdev.mavendetective.core.env;
 
-import io.github.bitshiftdev.mavendetective.core.deps.MavenVersion;
+import io.github.bitshiftdev.mavendetective.core.base.MavenVersion;
 import io.github.bitshiftdev.mavendetective.core.model.BuildFailure;
 import io.github.bitshiftdev.mavendetective.core.model.SessionInfo;
 

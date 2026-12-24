@@ -10,11 +10,11 @@ import com.intellij.openapi.progress.ProcessCanceledException;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.Disposer;
 import io.github.bitshiftdev.mavendetective.core.Cancellation;
-import io.github.bitshiftdev.mavendetective.core.check.ProjectPoms;
 import io.github.bitshiftdev.mavendetective.core.deps.ConflictMatrix;
 import io.github.bitshiftdev.mavendetective.core.deps.DepNode;
-import io.github.bitshiftdev.mavendetective.core.deps.PomFile;
-import io.github.bitshiftdev.mavendetective.core.deps.PomLocator;
+import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
+import io.github.bitshiftdev.mavendetective.core.pom.PomLocator;
+import io.github.bitshiftdev.mavendetective.core.pom.ProjectPoms;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 

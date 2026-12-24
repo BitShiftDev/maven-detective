@@ -4,6 +4,9 @@ import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator.Request;
 import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator.Result;
 import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator.Target;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
+import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
+import io.github.bitshiftdev.mavendetective.core.pom.PomLocator;
+import io.github.bitshiftdev.mavendetective.core.testkit.ProjectFiles;
 import io.github.bitshiftdev.mavendetective.core.testkit.TestPom;
 import io.github.bitshiftdev.mavendetective.core.testkit.TestRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,8 +51,8 @@ class UpgradePlannerTest {
     }
 
     Result simulate(Request request, TestPom rootPom, TestPom app) {
-        EffectiveModelDifferentialTest.write(root.resolve("pom.xml"), rootPom.xml());
-        EffectiveModelDifferentialTest.write(root.resolve("app/pom.xml"), app.xml());
+        ProjectFiles.write(root.resolve("pom.xml"), rootPom.xml());
+        ProjectFiles.write(root.resolve("app/pom.xml"), app.xml());
         PomLocator locator = new PomLocator(root, repo.root());
         List<PomFile> poms = new ArrayList<>();
         poms.add(locator.load(root.resolve("pom.xml")));

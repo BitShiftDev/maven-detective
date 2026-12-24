@@ -1,7 +1,7 @@
-package io.github.bitshiftdev.mavendetective.core.check;
+package io.github.bitshiftdev.mavendetective.core.pom;
 
 import io.github.bitshiftdev.mavendetective.core.Cancellation;
-import io.github.bitshiftdev.mavendetective.core.deps.PomCache;
+import io.github.bitshiftdev.mavendetective.core.base.Text;
 
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;

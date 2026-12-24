@@ -1,9 +1,11 @@
 package io.github.bitshiftdev.mavendetective.core.check;
 
 import io.github.bitshiftdev.mavendetective.core.Texts;
+import io.github.bitshiftdev.mavendetective.core.base.Text;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.Evidence;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
 import io.github.bitshiftdev.mavendetective.core.model.ErrorRecord;
+import io.github.bitshiftdev.mavendetective.core.pom.ProjectPoms;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;

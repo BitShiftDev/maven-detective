@@ -2,6 +2,7 @@ package io.github.bitshiftdev.mavendetective.core.check;
 
 import io.github.bitshiftdev.mavendetective.core.diagnosis.Evidence;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
+import io.github.bitshiftdev.mavendetective.core.pom.ProjectPoms;
 import io.github.bitshiftdev.mavendetective.core.testkit.CheckBench;
 import io.github.bitshiftdev.mavendetective.core.testkit.TestPom;
 import org.junit.jupiter.api.Test;

@@ -1,4 +1,4 @@
-package io.github.bitshiftdev.mavendetective.core.deps;
+package io.github.bitshiftdev.mavendetective.core.pom;
 
 import io.github.bitshiftdev.mavendetective.core.testkit.TestPom;
 import org.junit.jupiter.api.Test;

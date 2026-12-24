@@ -1,5 +1,7 @@
 package io.github.bitshiftdev.mavendetective.core.check;
 
+import io.github.bitshiftdev.mavendetective.core.base.Text;
+
 import java.nio.file.Path;
 
 /** Maven-Koordinaten in den Schreibweisen g:a:v, g:a:ext:v und g:a:ext:classifier:v. */

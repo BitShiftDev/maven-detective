@@ -1,6 +1,7 @@
 package io.github.bitshiftdev.mavendetective.core.check;
 
 import io.github.bitshiftdev.mavendetective.core.BuildDoctor;
+import io.github.bitshiftdev.mavendetective.core.base.Text;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.Confidence;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.Diagnosis;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.Evidence;

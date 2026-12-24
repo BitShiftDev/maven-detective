@@ -3,6 +3,7 @@ package io.github.bitshiftdev.mavendetective.core.check;
 import io.github.bitshiftdev.mavendetective.core.Cancellation;
 import io.github.bitshiftdev.mavendetective.core.env.Environment;
 import io.github.bitshiftdev.mavendetective.core.model.BuildFailure;
+import io.github.bitshiftdev.mavendetective.core.pom.ProjectPoms;
 
 import java.util.ArrayList;
 import java.util.Collections;

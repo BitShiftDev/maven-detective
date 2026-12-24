@@ -1,12 +1,12 @@
 package io.github.bitshiftdev.mavendetective.core.preflight;
 
-import io.github.bitshiftdev.mavendetective.core.check.ProjectPoms;
-import io.github.bitshiftdev.mavendetective.core.deps.EffectiveModel;
-import io.github.bitshiftdev.mavendetective.core.deps.PomFile;
-import io.github.bitshiftdev.mavendetective.core.deps.PomLocator;
 import io.github.bitshiftdev.mavendetective.core.env.BuildSetup;
 import io.github.bitshiftdev.mavendetective.core.env.MavenBehavior;
 import io.github.bitshiftdev.mavendetective.core.env.MavenSettings;
+import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel;
+import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
+import io.github.bitshiftdev.mavendetective.core.pom.PomLocator;
+import io.github.bitshiftdev.mavendetective.core.pom.ProjectPoms;
 
 import java.io.IOException;
 import java.nio.file.Files;

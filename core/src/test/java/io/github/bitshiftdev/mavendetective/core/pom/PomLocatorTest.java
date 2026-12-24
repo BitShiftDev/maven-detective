@@ -1,6 +1,7 @@
-package io.github.bitshiftdev.mavendetective.core.deps;
+package io.github.bitshiftdev.mavendetective.core.pom;
 
 import io.github.bitshiftdev.mavendetective.core.Cancellation;
+import io.github.bitshiftdev.mavendetective.core.testkit.TestPom;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -16,7 +17,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import io.github.bitshiftdev.mavendetective.core.testkit.TestPom;
 import java.util.Map;
 
 /**

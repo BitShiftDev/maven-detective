@@ -1,9 +1,8 @@
 package io.github.bitshiftdev.mavendetective.core.env;
 
+import io.github.bitshiftdev.mavendetective.core.base.Text;
 import io.github.bitshiftdev.mavendetective.core.model.BuildFailure;
 import io.github.bitshiftdev.mavendetective.core.model.SessionInfo;
-
-import io.github.bitshiftdev.mavendetective.core.check.Text;
 
 import java.io.IOException;
 import java.nio.file.Path;

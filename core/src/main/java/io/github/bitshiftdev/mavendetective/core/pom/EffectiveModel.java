@@ -1,4 +1,4 @@
-package io.github.bitshiftdev.mavendetective.core.deps;
+package io.github.bitshiftdev.mavendetective.core.pom;
 
 import io.github.bitshiftdev.mavendetective.core.Texts;
 
@@ -30,7 +30,7 @@ public final class EffectiveModel {
     /** Längste Kette von Properties, die auf Properties verweisen. */
     private static final int MAX_INTERPOLATION = 10;
     /** Längster Wert nach dem Einsetzen; schützt vor {@code <x>${y}${y}</x>}-Kaskaden. */
-    static final int MAX_VALUE_LENGTH = 10000;
+    public static final int MAX_VALUE_LENGTH = 10000;
 
     /** Woher ein Property-Wert stammt. {@code shadowed} sind gleichnamige Definitionen weiter oben in der Kette. */
     public static final class PropertyOrigin {
@@ -65,6 +65,12 @@ public final class EffectiveModel {
 
         public boolean isResolved() {
             return unresolved.isEmpty();
+        }
+
+        /** Der Wert, wenn er eine feste Version ist; {@code null} bei offenem Ausdruck, Bereich oder leer. */
+        public String fixedVersion() {
+            return isResolved() && value != null && !value.isEmpty() && !value.startsWith("[") && !value.startsWith("(")
+                    ? value : null;
         }
     }
 
@@ -372,6 +378,18 @@ public final class EffectiveModel {
     /** Verwalteter Eintrag für {@code dep} über den vollen Schlüssel, siehe {@link #managed(String, String, String, String)}. */
     public Managed managed(PomFile.Dep dep) {
         return managed(dep.getGroupId(), dep.getArtifactId(), dep.getType(), dep.getClassifier());
+    }
+
+    /**
+     * Version der Dependency: direkt angegeben, sonst aus dem {@code dependencyManagement} dieses Modells;
+     * {@code null}, wenn sie fehlt, ein Bereich ist oder ein Ausdruck offen bleibt.
+     */
+    public String versionOf(PomFile.Dep dep) {
+        if (dep.getVersion() != null) {
+            return interpolate(dep.getVersion()).fixedVersion();
+        }
+        Managed m = managed(dep);
+        return m == null ? null : m.version().fixedVersion();
     }
 
     /** (Geerbte) {@code <dependency>} für {@code groupId:artifactId} oder {@code null}; bevorzugt {@code type=jar} ohne Classifier. */

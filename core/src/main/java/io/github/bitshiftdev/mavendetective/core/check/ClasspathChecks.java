@@ -2,23 +2,24 @@ package io.github.bitshiftdev.mavendetective.core.check;
 
 import io.github.bitshiftdev.mavendetective.core.Cancellation;
 import io.github.bitshiftdev.mavendetective.core.Texts;
+import io.github.bitshiftdev.mavendetective.core.base.MavenVersion;
 import io.github.bitshiftdev.mavendetective.core.deps.ClassFile;
 import io.github.bitshiftdev.mavendetective.core.deps.ClassOrigin;
 import io.github.bitshiftdev.mavendetective.core.deps.ClassOrigin.Hit;
 import io.github.bitshiftdev.mavendetective.core.deps.ClassOrigin.Target;
 import io.github.bitshiftdev.mavendetective.core.deps.ClassOrigin.Where;
 import io.github.bitshiftdev.mavendetective.core.deps.DuplicateClasses;
-import io.github.bitshiftdev.mavendetective.core.deps.EffectiveModel;
 import io.github.bitshiftdev.mavendetective.core.deps.ExclusionAudit;
 import io.github.bitshiftdev.mavendetective.core.deps.JarIndex;
-import io.github.bitshiftdev.mavendetective.core.deps.MavenVersion;
 import io.github.bitshiftdev.mavendetective.core.deps.ModuleClasspath;
-import io.github.bitshiftdev.mavendetective.core.deps.PomFile;
-import io.github.bitshiftdev.mavendetective.core.deps.PomLocator;
 import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.Evidence;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
 import io.github.bitshiftdev.mavendetective.core.model.ErrorRecord;
+import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel;
+import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
+import io.github.bitshiftdev.mavendetective.core.pom.PomLocator;
+import io.github.bitshiftdev.mavendetective.core.pom.ProjectPoms;
 
 import java.nio.file.Files;
 import java.nio.file.Path;

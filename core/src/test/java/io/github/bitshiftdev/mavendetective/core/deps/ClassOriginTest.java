@@ -4,6 +4,8 @@ import io.github.bitshiftdev.mavendetective.core.check.ClasspathChecksTestAccess
 import io.github.bitshiftdev.mavendetective.core.deps.ClassOrigin.Hit;
 import io.github.bitshiftdev.mavendetective.core.deps.ClassOrigin.Target;
 import io.github.bitshiftdev.mavendetective.core.deps.ClassOrigin.Where;
+import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
+import io.github.bitshiftdev.mavendetective.core.pom.PomLocator;
 import io.github.bitshiftdev.mavendetective.core.testkit.TestPom;
 import io.github.bitshiftdev.mavendetective.core.testkit.TestRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,7 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import static io.github.bitshiftdev.mavendetective.core.deps.EffectiveModelDifferentialTest.write;
+import static io.github.bitshiftdev.mavendetective.core.testkit.ProjectFiles.write;
 import static io.github.bitshiftdev.mavendetective.core.testkit.TestPom.exclusions;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;

@@ -1,6 +1,6 @@
 package io.github.bitshiftdev.mavendetective.core.snapshot;
 
-import io.github.bitshiftdev.mavendetective.core.deps.PomFile;
+import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;

@@ -1,4 +1,4 @@
-package io.github.bitshiftdev.mavendetective.core.check;
+package io.github.bitshiftdev.mavendetective.core.base;
 
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;

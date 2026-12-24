@@ -1,6 +1,6 @@
 package io.github.bitshiftdev.mavendetective.extension;
 
-import io.github.bitshiftdev.mavendetective.core.check.Text;
+import io.github.bitshiftdev.mavendetective.core.base.Text;
 import io.github.bitshiftdev.mavendetective.core.snapshot.BuildSnapshot;
 import io.github.bitshiftdev.mavendetective.core.snapshot.SnapshotDiff;
 import io.github.bitshiftdev.mavendetective.core.snapshot.SnapshotStore;

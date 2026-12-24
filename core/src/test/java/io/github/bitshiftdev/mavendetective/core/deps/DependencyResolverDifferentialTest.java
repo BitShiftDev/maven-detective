@@ -1,5 +1,6 @@
 package io.github.bitshiftdev.mavendetective.core.deps;
 
+import io.github.bitshiftdev.mavendetective.core.pom.PomLocator;
 import io.github.bitshiftdev.mavendetective.core.testkit.MavenReference;
 import io.github.bitshiftdev.mavendetective.core.testkit.TestPom;
 import io.github.bitshiftdev.mavendetective.core.testkit.TestRepository;
@@ -14,8 +15,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
-import static io.github.bitshiftdev.mavendetective.core.deps.EffectiveModelDifferentialTest.module;
-import static io.github.bitshiftdev.mavendetective.core.deps.EffectiveModelDifferentialTest.read;
+import static io.github.bitshiftdev.mavendetective.core.testkit.ProjectFiles.module;
+import static io.github.bitshiftdev.mavendetective.core.testkit.ProjectFiles.read;
 import static io.github.bitshiftdev.mavendetective.core.testkit.TestPom.exclusions;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;

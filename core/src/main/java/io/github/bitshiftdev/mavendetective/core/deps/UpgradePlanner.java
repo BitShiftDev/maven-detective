@@ -1,15 +1,18 @@
 package io.github.bitshiftdev.mavendetective.core.deps;
 
 import io.github.bitshiftdev.mavendetective.core.Texts;
-import io.github.bitshiftdev.mavendetective.core.deps.EffectiveModel.Declared;
-import io.github.bitshiftdev.mavendetective.core.deps.EffectiveModel.ImportStep;
-import io.github.bitshiftdev.mavendetective.core.deps.EffectiveModel.Managed;
-import io.github.bitshiftdev.mavendetective.core.deps.EffectiveModel.PropertyOrigin;
 import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator.Request;
 import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator.Result;
 import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator.Step;
 import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator.Target;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
+import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel;
+import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel.Declared;
+import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel.ImportStep;
+import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel.Managed;
+import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel.PropertyOrigin;
+import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
+import io.github.bitshiftdev.mavendetective.core.pom.PomLocator;
 
 import java.nio.file.Path;
 import java.util.LinkedHashSet;
@@ -210,7 +213,7 @@ final class UpgradePlanner {
             }
             DepNode inc = tree.findIncluded(request.getGroupId(), request.getArtifactId());
             String current = inc != null ? inc.getVersion() : declared != null || managed != null
-                    ? ExclusionAudit.dependencyVersion(model, declared != null ? declared.dep : managed.dep) : null;
+                    ? model.versionOf(declared != null ? declared.dep : managed.dep) : null;
             if (request.isPin()) {
                 pin(module, current, Texts.t("upgrade.reason.pin"));
                 continue;

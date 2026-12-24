@@ -1,7 +1,7 @@
 package io.github.bitshiftdev.mavendetective.core.snapshot;
 
-import io.github.bitshiftdev.mavendetective.core.diagnosis.Diagnosis;
 import io.github.bitshiftdev.mavendetective.core.BuildDoctor;
+import io.github.bitshiftdev.mavendetective.core.diagnosis.Diagnosis;
 import io.github.bitshiftdev.mavendetective.core.env.Environment;
 import io.github.bitshiftdev.mavendetective.core.io.MavenLogParser;
 import io.github.bitshiftdev.mavendetective.core.report.Reports;
@@ -231,8 +231,8 @@ class SnapshotTest {
     /** Review #71: Zugangsdaten in Mirror-URLs maskiert; Symlink und echter Pfad teilen sich die Ablage; Altes wird entfernt. */
     @Test
     void storeKeyIsCanonicalAndOldProjectsArePruned(@TempDir Path tmp) throws Exception {
-        assertEquals("https://***@nexus.example.com/repo", io.github.bitshiftdev.mavendetective.core.check.Text.maskUserInfo("https://user:token@nexus.example.com/repo"));
-        assertEquals("https://nexus/repo", io.github.bitshiftdev.mavendetective.core.check.Text.maskUserInfo("https://nexus/repo"));
+        assertEquals("https://***@nexus.example.com/repo", io.github.bitshiftdev.mavendetective.core.base.Text.maskUserInfo("https://user:token@nexus.example.com/repo"));
+        assertEquals("https://nexus/repo", io.github.bitshiftdev.mavendetective.core.base.Text.maskUserInfo("https://nexus/repo"));
 
         SnapshotStore store = new SnapshotStore(tmp.resolve("snapshots"));
         Path real = Files.createDirectories(tmp.resolve("real"));
