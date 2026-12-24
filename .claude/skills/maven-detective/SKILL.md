@@ -11,7 +11,8 @@ intellij-plugin: tool window "Maven Detective", MavenRunListener, FixRunner, ins
 fixtures/: one project per error category, triggers it on purpose
 language: code comments, commit messages, catalog base texts German; every Markdown published on GitHub (README, CHANGELOG, CONTRIBUTING, RELEASING, docs/) English
 local only, gitignored, never commit: `Maven Detective – *.md` (Plugin-Konzept = roadmap + gates, UI-Plan, Plan 0.1.3, Plan Maven-Versionen, Testplan, Abnahme 0.1.3), STATUS.local.md (state + Nächste Schritte; read before larger features)
-open: Gate 1 (30 real failed-build logs through `evaluate`) pending; plugin never clicked through in runIde (A1–A6, preflight, log navigator, U1–U6); English texts not proofread by native speaker; Gate 2 = verifyPlugin (network ⇒ CI only)
+Gate 1 measured 2026-12-24: 28 of 30 fresh real logs right (docs/catalog-measurement.md)
+open: plugin never clicked through in runIde (A1–A6, preflight, log navigator, U1–U6); English texts not proofread by native speaker; Gate 2 = verifyPlugin (network ⇒ CI only)
 
 [rules]
 NEVER add runtime dependency to core (runs in Maven class loader; Json + MiniYaml hand-written)
@@ -47,7 +48,7 @@ platform tests on pooled-thread work: dispatchAllInvocationEventsInIdeEventQueue
 
 [CLI]
 java -jar core/build/libs/maven-detective-core-*.jar <cmd>; shared opts --project DIR, --markdown, --tree tree.txt|- (dependency:tree -Dverbose output), --all
-diagnose build.log|events.jsonl|- [--catalog extra.yaml] [--id]
+diagnose build.log|events.jsonl|- [--catalog extra.yaml] [--id] [--format text|markdown|json|sarif] (json/sarif: always one valid document, report/MachineReports)
 evaluate logs/ [--catalog] = Gate 1; optional labels.properties (file.log=rule-id)
 validate-catalog extra.yaml | changes (snapshot diff) | outline build.log|- [--strip] [--context N] | preflight [--network] (exit 3 = red)
 why g:a [--module DIR] [--local-repo DIR] (A1) | matrix [--pin g:a[:version]] (A2)

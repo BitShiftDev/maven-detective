@@ -1,6 +1,6 @@
 [extension]
 activation: .mvn/extensions.xml (Maven Central io.github.bitshiftdev.mavendetective:maven-detective-extension), -Dmaven.ext.class.path=<jar>, or $MAVEN_HOME/lib/ext/
-properties: mavenDetective.eventsFile, mavenDetective.report=false (no card), mavenDetective.snapshots=false, mavenDetective.home
+properties: mavenDetective.eventsFile, mavenDetective.report=false (no card), mavenDetective.snapshots=false, mavenDetective.home, mavenDetective.jsonFile, mavenDetective.sarifFile (also written on green builds, then without results)
 supported: Maven 3.8+ on Java 8+ (Maven 4 needs Java 17); Maven 4 RCs tested, not officially supported
 putLongMessage: compiler plugin's getMessage = only "Compilation failure"; javac lines only in AbstractMojoExecutionException.getLongMessage ⇒ event field text (first mojo exception in chain; ≤ MAX_LONG_MESSAGE 32 KiB; omitted if equal to message); without it every compiler error was "unknown" via events (IDE unaffected: reads text log)
 

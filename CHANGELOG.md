@@ -7,6 +7,12 @@
 
 ## [Unreleased]
 
+### Added
+
+- *Build Doctor* recognises 13 more kinds of failure: overloaded or broken repositories (429, 5xx), rejected deploys, ordinary compiler errors, Lombok versions that do not fit the JDK, Javadoc errors, failed quality checks (Checkstyle, Spotless, JaCoCo, PMD, SpotBugs, Apache RAT, license headers, dependency lock), a full disk, failed GPG signing, `-Dtest` patterns without a match, failed external programs (npm, protoc, Docker), Maven plugins that do not fit the environment, a missing `pom.xml` and a missing `.git` folder.
+- Diagnosis as JSON or SARIF 2.1.0: `diagnose --format json|sarif` on the command line, `-DmavenDetective.jsonFile=…` and `-DmavenDetective.sarifFile=…` in the Maven extension. With SARIF, GitHub code scanning shows the diagnosis at the affected line of a pull request.
+- More precise causes for known problems: mixed JUnit versions, `<release>1.8</release>`, a module missing from the module path, `Artifact has not been packaged yet`, and missing methods or variables, where the class exists but its version does not fit.
+
 ### Security
 
 - Credentials no longer show up in the output. User names and tokens in repository URLs (`https://user:token@host`) and the values of properties such as `-Dgpg.passphrase` or `-Dnexus.token` are masked on the diagnosis card, in the Markdown report, in the GitHub Actions job summary, in the preflight, in the events file, in the history of the IDE and in logs saved as test cases.
@@ -14,6 +20,9 @@
 
 ### Fixed
 
+- A repository that answers with 429 or 503 is no longer answered with "rebuild with `-U`", which only adds load; a rejected deploy no longer looks like a failed download.
+- Compiler errors without a missing dependency no longer end as "unknown" with nothing but `COMPILATION ERROR :` on the card. The card names file, line and the first message.
+- When Maven cannot download an imported BOM, the card names the BOM instead of the versions that are missing because of it.
 - Maven extension with the Maven Daemon (`mvnd`): errors, repository events and settings of an earlier build no longer appear on the card of the next one. Every build now starts from an empty state.
 - Preflight: a dependency without a version is only a warning when a profile with its own `dependencyManagement` could provide the version. Before, the light was red although Maven built the project.
 - Preflight: a dependency with a classifier or type (`commons-lang3` with classifier `tests`) no longer counts as managed because the plain JAR is. Maven manages them separately and stops, so the light is red now.
