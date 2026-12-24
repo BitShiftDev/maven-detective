@@ -11,6 +11,7 @@
 
 - Conflict matrix: *Open in Editor Tab* shows the matrix in an editor tab, with the details next to it – room for large reactors with many versions. The tab and the tool window share one calculation; jumps from the `pom.xml` and the overview go to the tab while it is open.
 - Conflict matrix filters for large reactors: *Only Deviating Modules* hides module columns that already use the suggested version everywhere, *Most Versions First* puts the most divergent artifacts on top. Column headers drop the name prefix all modules share (`shop-order` → `order`); the tooltip shows the full module.
+- Pom, a pixel-art fox with a hat, is the mascot: waving in *Build Doctor* before the first run, happy on the card of a green build and in dependency pages without findings, sad when a failed run has no recognizable cause, surprised when a search matches nothing. *Settings | Tools | Maven Detective | Show Pom* hides the fox.
 
 ### Fixed
 

@@ -25,8 +25,20 @@ File names are German, like in the other projects of the family.
 
 Every pose exists twice: small with 24 × 23 pixels, shown at 48 × 46, and large with 48 × 51 pixels (`pom-gross-…`), shown at 96 × 102. The IDE uses the size written in the SVG, so the files carry the size Pom appears in.
 
-## In the code
+## In the plugin
 
-Pom is ready to use but does not appear anywhere in the plugin yet. `idea/ui/Mascot.java` has one constant per pose that can stand alone; `Mascot.HAPPY.icon()` returns the small version, `largeIcon()` the large one.
+| Place | Pose | When |
+| --- | --- | --- |
+| Build Doctor, no run yet | waving, large if there is room | greeting |
+| Card of a green build | happy | the build works |
+| Card without a recognised error line | sad | failed, cause unknown |
+| Dependency pages, nothing to complain about | happy | no conflicts, duplicates, stale exclusions or unused dependencies |
+| Dependency pages, not checked yet | looking | before the first check or simulation |
+| Dependency pages, search or filter hides everything | surprised | nothing matches |
+| Dependency pages, no Maven project | asleep | nothing to analyse |
 
-Pom is decoration: the text next to the image says what is going on, and every place has to work without the image. Pom does not move, because the IDE does not play CSS animations in SVGs.
+The code is in `idea/ui/Mascot.java`; empty views show Pom through `DetectivePanel.intro` and `noMatch`, the cards through `Mascot.visibleIcon()`, which respects the setting. *Calm* and *thinking* are available but not used yet. Pom is decoration: the text next to the image says what is going on, and every place has to work without the image. Below 170 px of height the text gets the space alone.
+
+To hide Pom: *Settings | Tools | Maven Detective | Show Pom*.
+
+Deliberately without Pom: the diagnosis card of a red build (cause and fix come first there), tables, dialogs and the editor. Pom does not move, because the IDE does not play CSS animations in SVGs, and the IDE's own loading indicator already shows that something is running.

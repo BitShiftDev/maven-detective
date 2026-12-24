@@ -7,7 +7,8 @@ AnalysisResults per analysis (running/set/aborted, Summary.done(n, text)); finis
 new page ⇒ add to DependencyAnalysisView.pages, report state, override aborted()
 NEVER JButtons in FlowLayout bars: commands = AnAction registered in plugin.xml (text action.<id>.text); main action for selection = FixBar.primary(button)
 detail HTML via HtmlView + Html.esc/fileLink/pomLink
-empty states: page overrides about() (two lines, \n); intro(…) instead of emptyText for not checked/nothing found/no project
+empty states: page overrides about() (two lines, \n); intro(owner, Mascot pose, …) instead of emptyText for not checked/nothing found/no project; noMatch(…) for search/filter without hits
+Pom = ui/Mascot (docs/mascot/README.md): decoration only, text must work without; UI takes visibleIcon()/iconFor(height) (null = DetectiveSettings.showMascot off or below MIN_HEIGHT), NEVER icon() directly; images only via tools/mascot/draw.py; tests need IconLoader.activate() (else 1×1 icons)
 
 [Build Doctor UI]
 BuildDoctorPanel: history left (BuildDoctorService.getHistory, Run(green, at, result, name, check), 20 in memory) + right DiagnosisCard (Swing components, ui/Badge, ui/Section, ui/TrackingPanel for wrapping text) or SetupComparisonView; views card/setup/preflight/log via showView

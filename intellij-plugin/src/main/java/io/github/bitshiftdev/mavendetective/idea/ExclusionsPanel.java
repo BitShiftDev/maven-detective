@@ -19,6 +19,7 @@ import io.github.bitshiftdev.mavendetective.idea.ui.FixBar;
 import io.github.bitshiftdev.mavendetective.idea.ui.Html;
 import io.github.bitshiftdev.mavendetective.idea.ui.HtmlView;
 import io.github.bitshiftdev.mavendetective.idea.ui.Locations;
+import io.github.bitshiftdev.mavendetective.idea.ui.Mascot;
 import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -190,7 +191,7 @@ public final class ExclusionsPanel extends DetectivePanel {
     private void applyFilter() {
         if (result == null) {
             tree.set(Map.of(), l -> null, f -> false);
-            intro(tree.component(), MavenDetectiveBundle.message("empty.no.maven.project"),
+            intro(tree.component(), Mascot.ASLEEP, MavenDetectiveBundle.message("empty.no.maven.project"),
                     MavenDetectiveBundle.message("empty.reload.maven"), () -> IdeMaven.reimport(project));
             setStatus(null);
             showSelection();
@@ -200,13 +201,13 @@ public final class ExclusionsPanel extends DetectivePanel {
         tree.set(FindingTree.groupBy(visible, f -> PomDiffView.label(f.getPom().getFile())), ExclusionsPanel::groupDetail, f -> true);
         boolean none = result.removable().isEmpty();
         if (none && !withAll) {
-            intro(tree.component(), MavenDetectiveBundle.message("exclusions.empty.none"),
+            intro(tree.component(), Mascot.HAPPY, MavenDetectiveBundle.message("exclusions.empty.none"),
                     result.getFindings().isEmpty() ? null : MavenDetectiveBundle.message("exclusions.empty.show.all"), () -> {
                         withAll = true;
                         applyFilter();
                     });
         } else {
-            emptyText(tree.component().getEmptyText(), MavenDetectiveBundle.message("empty.no.match"), null, null);
+            noMatch(tree.component(), MavenDetectiveBundle.message("empty.no.match"));
         }
         setStatus(MavenDetectiveBundle.message("exclusions.status", result.getFindings().size(),
                 result.count(ExclusionAudit.Status.STALE), result.count(ExclusionAudit.Status.REDUNDANT),
