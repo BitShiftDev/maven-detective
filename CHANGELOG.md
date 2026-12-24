@@ -7,6 +7,22 @@
 
 ## [Unreleased]
 
+### Added
+
+- POM model 4.1.0 (Maven 4): `<subprojects>`, an empty `<parent/>`, versions Maven takes from the reactor, and subprojects found by folder are understood by the preflight, the dependency views and the checks.
+- Preflight: a POM that needs Maven 4 (model 4.1.0 or `<subprojects>`) is an error when the build runs with Maven 3 – Maven stops while reading it. If the Maven version is unknown, it is a warning.
+
+### Changed
+
+- Profiles count: preflight, dependency views, upgrade simulator and the checks of the *Build Doctor* evaluate profile activation like Maven – `activeByDefault`, JDK, operating system, properties, files, packaging, `-P`/`-D` from the run and from `.mvn/maven.config`, `MAVEN_ARGS`, and `<activeProfiles>` from `settings.xml`. *Why This Version?* names the profile a version comes from. Values inside a profile are never changed automatically; the fix opens the place instead.
+- Modules are found by following `<modules>` instead of searching folders. POMs that no module list mentions (samples, test data) no longer count as part of the project.
+- Core library: the classes for POMs moved to the package `core.pom` and shared helpers to `core.base`; `RunArguments` moved from `core.snapshot` to `core.env`. Code that uses `maven-detective-core` as a library has to adjust its imports.
+
+### Fixed
+
+- Projects with more than 500 modules were silently cut off, so a broken POM beyond that limit did not show up. The limit is now 10,000 POMs, and reaching it is always reported.
+- Modules in folders named `build`, `out`, `src` or `target` were missing.
+
 ## [0.1.6] - 2026-12-24
 
 ### Added

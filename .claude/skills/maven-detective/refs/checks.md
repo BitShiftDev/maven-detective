@@ -31,10 +31,11 @@ tests: ClasspathChecksTest compiles real classes via javax.tools (--release 8) i
 
 [preflight core/preflight]
 Preflight.run → Report: Item per finding (Topic, Status, Evidence, FixActions like card), light GREEN|YELLOW|RED; every check yields ≥1 row
-PreflightContext: user settings.xml from setup.getUserSettings() else ~/.m2; global from BuildSetup.getMavenHome()/conf; SAX line from cause; POMs via ProjectPoms + PomLocator (missingPoms builds all models first)
+PreflightContext: user settings.xml from setup.getUserSettings() else ~/.m2; global from BuildSetup.getMavenHome()/conf; SAX line from cause; POMs via ProjectPoms.reactor(profiles()) + PomLocator (missingPoms builds all models first)
+model 4.1.0/<subprojects> under Maven 3 ⇒ ERROR, Maven version unknown ⇒ WARNING; truncated search ⇒ WARNING
 release = max over modules of maven.compiler.release/target/source (interpolated; location = property holding literal) + <release>; maven-toolchains-plugin ⇒ only INFO + toolchains.xml check
 enforcer ranges via VersionRange (like enforcer: unreadable = satisfied)
-dependency without version reported only if parent chain + BOM imports complete
+dependency without version reported only if parent chain + BOM imports complete and no undecided profile manages it
 NEVER report maven-default-http-blocker as user's own http mirror
 network only with Options.network(true) (RemoteRepositories + RepositoryProbe.HTTP: HEAD, proxy from settings.xml incl. nonProxyHosts, NEVER send credentials); tests inject Options.probe(...)
 missing parent/BOM "in no repository" only if all repos answered (401/error ⇒ no verdict)
