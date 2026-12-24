@@ -17,6 +17,7 @@
 
 ### Changed
 
+- The Maven extension officially supports Maven 4 from release candidate 4.0.0-rc-7 (Java 17 or newer). A failure with that version now fails the CI build; until now it was only measured.
 - Profiles count: preflight, dependency views, upgrade simulator and the checks of the *Build Doctor* evaluate profile activation like Maven – `activeByDefault`, JDK, operating system, properties, files, packaging, `-P`/`-D` from the run and from `.mvn/maven.config`, `MAVEN_ARGS`, and `<activeProfiles>` from `settings.xml`. *Why This Version?* names the profile a version comes from. Values inside a profile are never changed automatically; the fix opens the place instead.
 - Modules are found by following `<modules>` instead of searching folders. POMs that no module list mentions (samples, test data) no longer count as part of the project.
 - Core library: the classes for POMs moved to the package `core.pom` and shared helpers to `core.base`; `RunArguments` moved from `core.snapshot` to `core.env`. Code that uses `maven-detective-core` as a library has to adjust its imports.

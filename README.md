@@ -275,10 +275,10 @@ mvn -Dmaven.ext.class.path=/path/to/maven-detective-extension-<version>.jar veri
 
 **For all your builds:** copy the JAR to `$MAVEN_HOME/lib/ext/`.
 
-The extension has no dependencies, runs on Maven 3.8 or newer with Java 8 or newer (Maven 4 needs Java 17), never
-changes the outcome of the build and swallows its own errors. CI tests it against every Maven version in
-[`fixtures/maven-versions.txt`](fixtures/maven-versions.txt); Maven 4 release candidates are tested, but not yet
-supported officially.
+The extension has no dependencies, runs on Maven 3.8 or newer with Java 8 or newer, never changes the outcome of the
+build and swallows its own errors. Maven 4 is supported from release candidate `4.0.0-rc-7` and needs Java 17; Maven 4.0.0
+itself is not released yet. CI tests the extension against every Maven version in
+[`fixtures/maven-versions.txt`](fixtures/maven-versions.txt).
 
 | Option | Effect |
 | --- | --- |

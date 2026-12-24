@@ -1,7 +1,7 @@
 [extension]
 activation: .mvn/extensions.xml (Maven Central io.github.bitshiftdev.mavendetective:maven-detective-extension), -Dmaven.ext.class.path=<jar>, or $MAVEN_HOME/lib/ext/
 properties: mavenDetective.eventsFile, mavenDetective.report=false (no card), mavenDetective.snapshots=false, mavenDetective.home, mavenDetective.jsonFile, mavenDetective.sarifFile (also written on green builds, then without results)
-supported: Maven 3.8+ on Java 8+ (Maven 4 needs Java 17); Maven 4 RCs tested, not officially supported
+supported: Maven 3.8+ on Java 8+ (Maven 4 needs Java 17); Maven 4 officially from 4.0.0-rc-7, full promise only with 4.0.0 final
 putLongMessage: compiler plugin's getMessage = only "Compilation failure"; javac lines only in AbstractMojoExecutionException.getLongMessage ⇒ event field text (first mojo exception in chain; ≤ MAX_LONG_MESSAGE 32 KiB; omitted if equal to message); without it every compiler error was "unknown" via events (IDE unaffected: reads text log)
 
 [snapshots]
@@ -23,20 +23,20 @@ other Maven locally: `export PATH="$(bash fixtures/install-maven.sh <version|lat
 [fixtures/maven-versions.txt]
 single source for build.yml, install-maven.sh, compileAgainstMaven, README: `<version> | <role> [| <sha512>]`
 reference = core-and-extension on 3 OS; must equal mavenVersion in gradle.properties (Gradle config fails otherwise)
-blocking = fixtures-matrix job, failure reds run; measured = runs with continue-on-error (lower bound, Maven 4 RC)
+blocking = fixtures-matrix job, failure reds run; measured = runs with continue-on-error (3.6.3, below the promised 3.8)
 sha512 column only for versions < 3.9 (Central has no .sha512 there; archive.apache.org throttles GitHub runners with HTTP 429)
-now: 3.6.3 measured, 3.8.9 blocking, 3.9.11 reference, 3.10.2 blocking, 4.0.0-rc-7 measured
+now: 3.6.3 measured, 3.8.9 blocking, 3.9.11 reference, 3.10.2 blocking, 4.0.0-rc-7 blocking
 
 [compileAgainstMaven]
 compiles extension sources against maven-core of each listed version, output discarded; why: method only in newer Maven ⇒ NoSuchMethodError swallowed at runtime ⇒ card silently missing
-in check: reference + blocking; others via -PmavenApi=4.0.0-rc-7[,3.6.3]
+in check: reference + blocking; single versions, also measured, via -PmavenApi=3.6.3[,4.0.0-rc-7]
 Maven 4 compiled with --release 17 (its classes are Java 17), 3.x with 8
 
 [CI build.yml]
 token read-only (permissions: contents: read)
 core-and-extension (ubuntu/windows/macos): reference Maven via install-maven.sh, NEVER runner's preinstalled mvn (version per image, changes unnoticed)
 maven-versions → fixtures-matrix (every non-reference entry: compileAgainstMaven -PmavenApi + fixtureTest, uploads fixture-logs-<v>)
-fixtures-maven4: install-maven.sh latest-4 early warning, non-blocking
+fixtures-maven4: install-maven.sh latest-4 = early warning for newer RCs, non-blocking; green on a new RC ⇒ raise version in maven-versions.txt + README
 extension-on-java8; plugin (also runs releaseNotes); plugin-verifier (network)
 setup-gradle always gradle-home-cache-strict-match: true (else restores newest cache of any job incl. multi-GB IDEs ⇒ disk full)
 actions pinned by commit SHA + `# vX.Y.Z` comment

@@ -134,10 +134,11 @@ jobs:
           path: build/fixture-logs
           if-no-files-found: ignore
 
-  # Frühwarnung für Maven 4 (neueste Version von Maven Central, auch Release Candidates).
+  # Frühwarnung für neue Maven-4-Versionen (neueste von Maven Central, auch Release Candidates). Die
+  # unterstützte Version steht in fixtures/maven-versions.txt und blockiert in fixtures-matrix.
   # Nicht blockierend: Ein Fehlschlag färbt nur diesen Job rot, nicht den Lauf.
   fixtures-maven4:
-    name: fixtures (Maven 4, nicht blockierend)
+    name: fixtures (neuestes Maven 4, nicht blockierend)
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:
