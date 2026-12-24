@@ -79,7 +79,7 @@ Without a signature `centralBundle` fails; it does not accept `-SNAPSHOT` versio
 
 ## Steps for each release
 
-1. `CHANGELOG.md`: move the entries under `## [Unreleased]` into a new section `## [x.y.z] - YYYY-MM-DD` (in English – the section becomes the change notes and the release text) and update the comparison links at the bottom. Bring *Now* in `ROADMAP.md` up to date as well.
+1. `CHANGELOG.md`: move the entries under `## [Unreleased]` into a new section `## [x.y.z] - YYYY-MM-DD` (in English – the section becomes the change notes and the release text) and update the comparison links at the bottom. Bring *Now* in `ROADMAP.md` up to date as well. Add one sentence about the version, in German and English, at the top of `.github/neues.yml`; `release.yml` fails without it.
 2. `gradle.properties`: `version=x.y.z` (without `-SNAPSHOT`).
 3. Check locally:
 
@@ -98,6 +98,7 @@ Without a signature `centralBundle` fails; it does not accept `-SNAPSHOT` versio
 5. `release.yml` creates the draft. Check the text and the attachments, install the ZIP once via *Install Plugin from Disk…*, then click **Publish release** → `publish.yml` uploads to the Marketplace and the Central Portal.
    With `USER_MANAGED`: review the validated deployment in the portal under *Deployments* and click **Publish**. After 10–30 minutes the version is available on Maven Central (`https://repo1.maven.org/maven2/io/github/bitshiftdev/mavendetective/`).
 6. Afterwards set `gradle.properties` to the next `-SNAPSHOT` version.
+7. The website repository opens a pull request with the version, the date, the sentence from `neues.yml` and the current error catalog on its own, by the next morning at the latest. Check the texts of the project page there and merge it.
 
 ## Making the repository public
 
