@@ -43,7 +43,7 @@ jobs:
             fixtures/maven-versions.txt
       # Nur den eigenen Cache-Eintrag wiederherstellen: Fehlt er (verdrängt), nähme setup-gradle sonst
       # den neuesten Eintrag irgendeines Jobs – auch einen mit mehreren GB IDEs – und füllte die Platte.
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           gradle-home-cache-strict-match: true
       # --continue: Auch nach Fehlschlägen im Kern die Extension-Tests laufen lassen – alle Befunde je OS auf einmal
@@ -116,7 +116,7 @@ jobs:
             fixtures/maven-versions.txt
       # Nur den eigenen Cache-Eintrag wiederherstellen: Fehlt er (verdrängt), nähme setup-gradle sonst
       # den neuesten Eintrag irgendeines Jobs – auch einen mit mehreren GB IDEs – und füllte die Platte.
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           gradle-home-cache-strict-match: true
       - run: bash fixtures/install-maven.sh "${{ matrix.version }}" "$RUNNER_TEMP/maven" >> "$GITHUB_PATH"
@@ -160,7 +160,7 @@ jobs:
             fixtures/maven-versions.txt
       # Nur den eigenen Cache-Eintrag wiederherstellen: Fehlt er (verdrängt), nähme setup-gradle sonst
       # den neuesten Eintrag irgendeines Jobs – auch einen mit mehreren GB IDEs – und füllte die Platte.
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           gradle-home-cache-strict-match: true
       - name: Neuestes Maven 4 laden
@@ -199,7 +199,7 @@ jobs:
             fixtures/maven-versions.txt
       # Nur den eigenen Cache-Eintrag wiederherstellen: Fehlt er (verdrängt), nähme setup-gradle sonst
       # den neuesten Eintrag irgendeines Jobs – auch einen mit mehreren GB IDEs – und füllte die Platte.
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           gradle-home-cache-strict-match: true
       - run: ./gradlew :maven-extension:jar
@@ -221,7 +221,7 @@ jobs:
           java-version: 21
       # Kein Gradle-Cache: Er hielte die heruntergeladenen IDEs (mehrere GB je Version); schon das
       # Entpacken des alten Eintrags (~7,5 GB) füllte die Platte.
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-disabled: true
       - name: Plugin testen und bauen
@@ -258,7 +258,7 @@ jobs:
           java-version: 21
       # Kein Gradle-Cache: Er hielte die heruntergeladenen IDEs (mehrere GB je Version); schon das
       # Entpacken des alten Eintrags (~7,5 GB) füllte die Platte.
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-disabled: true
       - name: Plugin Verifier gegen IntelliJ IDEA ${{ matrix.since }}${{ matrix.until == '' && '+' || '' }}
