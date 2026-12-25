@@ -116,6 +116,7 @@ Only a confirmed cause is called `certain`.
 | 26 | Maven plugin does not fit the environment | Missing classes in the plugin, e.g. `plexus-utils` since Maven 3.9, native libraries |
 | 27 | No POM found | Maven started in the wrong directory, wrong `-f` |
 | 28 | Git directory missing | Plugins that read Git data from an unpacked archive or a Docker build |
+| 29 | Java program failed | `exec:java` (exec-maven-plugin): the exception of the program, a main class that is missing or not compiled |
 
 On 30 failed builds of 30 open-source projects that the catalog had not seen before, it named the right cause for 28
 ([how this was measured](docs/catalog-measurement.md)).
@@ -376,7 +377,7 @@ Rules live in a YAML catalog. A new rule needs no Java code as long as it reuses
 
 ```yaml
   - id: my-new-rule
-    number: 100                          # 1–28 are taken by the built-in rules
+    number: 100                          # 1–29 are taken by the built-in rules
     category: Kurzer Titel der Karte     # German text …
     category_en: 'Short card title'      # … and its English counterpart
     priority: 60                         # higher wins when several rules match

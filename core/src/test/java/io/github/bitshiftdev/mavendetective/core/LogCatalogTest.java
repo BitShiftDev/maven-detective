@@ -7,6 +7,8 @@ import io.github.bitshiftdev.mavendetective.core.io.EventLog;
 import io.github.bitshiftdev.mavendetective.core.io.MavenLogParser;
 import io.github.bitshiftdev.mavendetective.core.model.BuildFailure;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.io.StringReader;
@@ -202,6 +204,64 @@ class LogCatalogTest {
         assertTrue(d.getCause().contains("org.acme:old-plugin:1.0 fehlt plexus-utils"), d.getCause());
     }
 
+    /** Ältere JDKs schreiben 1.5 statt 5; die Karte nennt immer die kurze Form. */
+    @Test
+    void removedReleaseIsNamedInTheShortForm() throws Exception {
+        Diagnosis d = doctor.diagnose(parse(log("jdk-mismatch__source-option-1-5.log")), isolatedEnvironment()).get(0);
+        assertTrue(d.getCause().contains("kann Java 5 nicht mehr als Ziel erzeugen"), d.getCause());
+    }
+
+    /** Das JDK ist zu alt für das verlangte Release; Wortlaut aus Läufen mit JDK 11, 17 und 21. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "error: invalid target release: 25", "Fehler: Ungültiges Zielrelease: 25", "エラー: 25は無効なターゲット・リリースです", "错误: 无效的目标发行版：25",
+        "error: invalid source release: 25", "Fehler: Ungültiges Quellrelease: 25", "エラー: 25は無効なソース・リリースです", "错误: 无效的源发行版：25",
+        "error: release version 25 not supported", "Fehler: Releaseversion 25 nicht unterstützt",
+        "エラー: リリース・バージョン25はサポートされていません", "错误: 不支持发行版本 25",
+    })
+    void tooNewReleaseIsNamedInEveryJavacLanguage(String message) {
+        Diagnosis d = doctor.diagnose(MavenLogParser.parse(fatalCompilerError(message)), isolatedEnvironment()).get(0);
+        assertEquals("jdk-mismatch", d.getRuleId());
+        assertTrue(d.getCause().contains("verlangt Java 25,"), d.getCause());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "error: release version 1.8 not supported", "Fehler: Releaseversion 1.8 nicht unterstützt",
+        "エラー: リリース・バージョン1.8はサポートされていません", "错误: 不支持发行版本 1.8",
+    })
+    void oldFormInReleaseIsExplainedInEveryJavacLanguage(String message) {
+        Diagnosis d = doctor.diagnose(MavenLogParser.parse(fatalCompilerError(message)), isolatedEnvironment()).get(0);
+        assertEquals("jdk-mismatch", d.getRuleId());
+        assertTrue(d.getCause().contains("1.8 ist dort ungültig, richtig ist 8"), d.getCause());
+    }
+
+    @Test
+    void failedJavaProgramIsExplainedByItsOwnMessage() throws Exception {
+        for (String name : new String[] {"exec-java-exception", "old-plugin-invocation-target", "maven4-exec-java"}) {
+            Diagnosis d = doctor.diagnose(parse(log("java-program-failed__" + name + ".log")), isolatedEnvironment()).get(0);
+            assertTrue(d.getCause().endsWith("abgebrochen: Column price missing in prices.csv"), name + ": " + d.getCause());
+        }
+    }
+
+    @Test
+    void missingMainClassIsNamed() throws Exception {
+        Diagnosis d = doctor.diagnose(parse(log("java-program-failed__main-class-not-compiled.log")), isolatedEnvironment()).get(0);
+        assertTrue(d.getCause().contains("findet die Klasse com.example.shop.PriceImport nicht"), d.getCause());
+    }
+
+    /** Ohne Meldung schreibt das Plugin „null“, ältere Versionen mit dem Namen der Ausnahme dahinter. */
+    @Test
+    void failedJavaProgramWithoutMessagePointsToTheLog() {
+        String goal = "[ERROR] Failed to execute goal org.codehaus.mojo:exec-maven-plugin:3.0.0:java (default-cli) on project shop: "
+                + "An exception occured while executing the Java class. null";
+        Diagnosis named = doctor.diagnose(MavenLogParser.parse(goal + ": NullPointerException -> [Help 1]\n"), isolatedEnvironment()).get(0);
+        assertTrue(named.getCause().endsWith("abgebrochen: NullPointerException"), named.getCause());
+        Diagnosis unnamed = doctor.diagnose(MavenLogParser.parse(goal + " -> [Help 1]\n"), isolatedEnvironment()).get(0);
+        assertEquals("java-program-failed", unnamed.getRuleId());
+        assertTrue(unnamed.getCause().endsWith("abgebrochen: siehe Log"), unnamed.getCause());
+    }
+
     /** Leeres Home und Projekt, damit die Ergebnisse nicht vom Rechner des Entwicklers abhängen. */
     static Environment isolatedEnvironment() {
         try {
@@ -211,6 +271,15 @@ class LogCatalogTest {
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    private static String fatalCompilerError(String message) {
+        return "[ERROR] Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.13.0:compile (default-compile)"
+                + " on project shop-core: Fatal error compiling: " + message + " -> [Help 1]\n";
+    }
+
+    private static Path log(String name) throws URISyntaxException {
+        return Paths.get(LogCatalogTest.class.getResource("/logs/" + name).toURI());
     }
 
     static List<Path> logs() throws IOException, URISyntaxException {

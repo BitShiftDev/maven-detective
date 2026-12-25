@@ -29,6 +29,11 @@ final class RuntimeChecks {
         private static final String[] RELEASE_MARKERS = {
             "<maven.compiler.release>", "<maven.compiler.target>", "<maven.compiler.source>", "<java.version>", "<release>",
         };
+        /** Das JDK erzeugt das verlangte Release nicht mehr; javac meldet es auf Englisch, Deutsch, Japanisch oder Chinesisch. */
+        private static final Pattern REMOVED_RELEASE = Pattern.compile("(?:Source|Target) option \\S+ is no longer supported"
+                + "|(?:Quell|Ziel)option \\S+ wird nicht mehr unterstützt"
+                + "|(?:ソース|ターゲット)・オプション\\S+は現在サポートされていません"
+                + "|不再支持(?:源|目标)选项");
 
         @Override
         public String id() { return "jdk-version"; }
@@ -46,7 +51,7 @@ final class RuntimeChecks {
             if (runner < 0 && ctx.var("runner") != null) {
                 runner = Text.javaFeatureVersion(ctx.var("runner"));
             }
-            boolean tooOld = ctx.anyLineContains("is no longer supported");
+            boolean tooOld = ctx.find(REMOVED_RELEASE) != null;
             CheckResult r = runner > 0 && required > 0 && (tooOld || runner < required)
                     ? CheckResult.confirmed() : CheckResult.info();
             if (required > 0) {
