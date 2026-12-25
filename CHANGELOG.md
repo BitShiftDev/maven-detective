@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-25
+
 ### Added
 
 - *Build Doctor* recognises 13 more kinds of failure: overloaded or broken repositories (429, 5xx), rejected deploys, ordinary compiler errors, Lombok versions that do not fit the JDK, Javadoc errors, failed quality checks (Checkstyle, Spotless, JaCoCo, PMD, SpotBugs, Apache RAT, license headers, dependency lock), a full disk, failed GPG signing, `-Dtest` patterns without a match, failed external programs (npm, protoc, Docker), Maven plugins that do not fit the environment, a missing `pom.xml` and a missing `.git` folder.
@@ -211,7 +213,8 @@ First public release: IntelliJ plugin, Maven core extension and command line sha
 - Maven core extension (`-Dmaven.ext.class.path=…`) prints the diagnosis card into the Maven log and can write structured events; runs on Maven 3.9 with Java 8 and later and never changes the build.
 - Release workflow prepared for Maven Central (`io.github.bitshiftdev.mavendetective:maven-detective-core` and `io.github.bitshiftdev.mavendetective:maven-detective-extension`); the artifacts are not on Central yet, so `.mvn/extensions.xml` does not work until then – use the JAR from the GitHub release.
 
-[Unreleased]: https://github.com/BitShiftDev/maven-detective/compare/v0.1.6...HEAD
+[Unreleased]: https://github.com/BitShiftDev/maven-detective/compare/v0.1.7...HEAD
+[0.1.7]: https://github.com/BitShiftDev/maven-detective/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/BitShiftDev/maven-detective/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/BitShiftDev/maven-detective/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/BitShiftDev/maven-detective/compare/v0.1.3...v0.1.4
