@@ -362,7 +362,7 @@ java -jar maven-detective-cli.jar diagnose build.log --format sarif > diagnosis.
 | `exclusions` | Which exclusions exclude nothing? (`--remove`) |
 | `analyze` | Used but undeclared, declared but unused (`--declare`, `--remove`) |
 | `upgrade <g:a:v\|prop=value>` | What happens if I upgrade? (`--fetch`, `--manage`, `--apply`) |
-| `evaluate <dir>` | Run the diagnosis over a folder of logs and report the hit rate |
+| `evaluate <dir>` | Run the diagnosis over a folder of logs. With `labels.properties` (`file.log=rule-id`, `none` = no rule for this cause) it reports how many are right, wrong and unknown |
 | `validate-catalog <file>` | Check a custom rule file |
 
 All commands accept `--project <dir>` and `--lang en|de`. Dependency commands take the resolved tree via

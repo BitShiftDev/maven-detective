@@ -37,7 +37,8 @@ import java.util.Set;
  * </pre>
  *
  * {@code evaluate} ist das Werkzeug für Gate 1: alle Logs eines Ordners einordnen und, falls
- * {@code labels.properties} (Dateiname=erwartete-regel-id) vorliegt, die Trefferquote messen.
+ * {@code labels.properties} (Dateiname=erwartete-regel-id, {@code none} = es gibt keine Regel) vorliegt,
+ * die Trefferquote messen.
  */
 public final class Main {
 

@@ -161,6 +161,10 @@ final class BuildCommands {
         return 0;
     }
 
+    /**
+     * Gate 1: ordnet alle Logs eines Ordners ein. Mit {@code labels.properties} (Dateiname=regel-id) misst es
+     * die Trefferquote; das Label {@link HitRate#NO_RULE} steht für eine Ursache, zu der es keine Regel gibt.
+     */
     static int evaluate(CliOptions o, PrintStream out) throws IOException {
         Path dir = Paths.get(o.target);
         BuildDoctor doctor = doctor(o);
@@ -188,8 +192,7 @@ final class BuildCommands {
         }
         Collections.sort(files);
         int classified = 0;
-        int labelled = 0;
-        int correct = 0;
+        HitRate rate = new HitRate();
         Map<String, Integer> perRule = new TreeMap<String, Integer>();
         out.println(String.format("%-40s %-28s %-15s %s", Texts.t("cli.eval.file"), Texts.t("cli.eval.rule"), Texts.t("cli.eval.confidence"), Texts.t("cli.eval.expected")));
         for (Path f : files) {
@@ -205,20 +208,20 @@ final class BuildCommands {
             String expected = labels.getProperty(f.getFileName().toString());
             String mark = "";
             if (expected != null) {
-                labelled++;
-                if (expected.trim().equals(rule)) {
-                    correct++;
-                    mark = "✓";
-                } else {
-                    mark = "✗ " + expected.trim();
-                }
+                String label = expected.trim();
+                mark = mark(rate.add(label, ds2.isEmpty() ? null : ds2.get(0)), label);
             }
             out.println(String.format("%-40s %-28s %-15s %s", f.getFileName(), rule, conf, mark));
         }
         out.println();
         out.println(Texts.t("cli.eval.summary", files.size(), classified, percent(classified, files.size())));
+        int labelled = rate.getLabelled();
         if (labelled > 0) {
-            out.println(Texts.t("cli.eval.labelled", labelled, correct, percent(correct, labelled)));
+            out.println(Texts.t("cli.eval.labelled", labelled,
+                    rate.getCorrect(), percent(rate.getCorrect(), labelled),
+                    rate.getWrong(), percent(rate.getWrong(), labelled),
+                    rate.getUnknown(), percent(rate.getUnknown(), labelled)));
+            out.println(Texts.t("cli.eval.range", percent(rate.lowerBound()), percent(rate.upperBound())));
         } else {
             out.println(Texts.t("cli.eval.tip"));
         }
@@ -228,6 +231,22 @@ final class BuildCommands {
 
     private static String percent(int a, int b) {
         return b == 0 ? "–" : Math.round(100.0 * a / b) + " %";
+    }
+
+    private static String percent(double share) {
+        return Math.round(100 * share) + " %";
+    }
+
+    /** Spalte „Erwartet“: ✓ richtig, ✗ falsche Ursache, ? keine Ursache genannt. */
+    private static String mark(HitRate.Outcome outcome, String label) {
+        switch (outcome) {
+            case CORRECT:
+                return "✓";
+            case WRONG:
+                return "✗ " + label;
+            default:
+                return "? " + label;
+        }
     }
 
     static BuildDoctor doctor(CliOptions o) throws IOException {

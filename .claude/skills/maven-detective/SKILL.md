@@ -49,7 +49,7 @@ platform tests on pooled-thread work: dispatchAllInvocationEventsInIdeEventQueue
 [CLI]
 java -jar core/build/libs/maven-detective-core-*.jar <cmd>; shared opts --project DIR, --markdown, --tree tree.txt|- (dependency:tree -Dverbose output), --all
 diagnose build.log|events.jsonl|- [--catalog extra.yaml] [--id] [--format text|markdown|json|sarif] (json/sarif: always one valid document, report/MachineReports)
-evaluate logs/ [--catalog] = Gate 1; optional labels.properties (file.log=rule-id)
+evaluate logs/ [--catalog] = Gate 1; optional labels.properties (file.log=rule-id; none = no rule for cause, always a miss; unknown = log hides cause, hit if diagnosed unknown); prints right/wrong/unknown + 95 % Wilson range (cli/HitRate)
 validate-catalog extra.yaml | changes (snapshot diff) | outline build.log|- [--strip] [--context N] | preflight [--network] (exit 3 = red)
 why g:a [--module DIR] [--local-repo DIR] (A1) | matrix [--pin g:a[:version]] (A2)
 exclusions [--remove] (A4; exit 3 = stale) | duplicates [--exclude] (A3; exit 3 = differing copies at runtime) | analyze [--declare] [--remove] (A5; exit 3 = certain findings)
