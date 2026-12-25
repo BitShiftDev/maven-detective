@@ -64,6 +64,23 @@ class MavenLogParserTest {
         assertEquals("3.9.11", windows.getSession().getMavenVersion());
     }
 
+    @Test
+    void messageWrappedByTheConsoleIsOneError() {
+        BuildFailure f = MavenLogParser.parse(TestLogs.windowsLog(
+                "[INFO] BUILD FAILURE",
+                "[ERROR] Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.",
+                "13.0:compile (default-compile) on project shop-web: Compilation failure -> [Help",
+                " 1]",
+                "[ERROR] To see the full stack trace of the errors, re-run Maven with the -e swit",
+                "ch.",
+                "[ERROR] For more information about the errors and possible solutions, please rea",
+                "d the following articles:"));
+
+        assertEquals(1, f.getErrors().size());
+        assertEquals(GOAL, f.getErrors().get(0).getText());
+        assertEquals("shop-web", f.getErrors().get(0).getProject());
+    }
+
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
         "[ERROR] x -> [Help 1]                 | x",
