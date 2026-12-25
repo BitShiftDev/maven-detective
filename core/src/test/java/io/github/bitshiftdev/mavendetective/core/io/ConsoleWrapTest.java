@@ -170,7 +170,7 @@ class ConsoleWrapTest {
         List<String> expected = new ArrayList<String>();
         for (String directory : new String[] {"/logs", "/logs-negative", "/logs-multi"}) {
             for (Path log : logs(directory)) {
-                List<String> lines = Files.readAllLines(log, StandardCharsets.UTF_8);
+                List<String> lines = BlockPrefix.QUOTE.strip(Files.readAllLines(log, StandardCharsets.UTF_8));
                 String name = log.getFileName().toString();
                 if (ConsoleWrap.undo(lines) != lines) {
                     changed.add(name);
@@ -199,6 +199,26 @@ class ConsoleWrapTest {
     @Test
     void wrappedLogIsReadJoined() throws IOException {
         assertEquals(LOG, read(wrap(LOG, 80)));
+    }
+
+    /** Beim Zitieren kommt das Zeichen vor jede Zeile, auch vor den Rest einer umbrochenen. */
+    @Test
+    void quotedWrappedLogIsReadJoined() throws IOException {
+        assertEquals(LOG, read(prefixed("> ", wrap(LOG, 80))));
+    }
+
+    /** Docker schreibt die Sekunden vor die Zeile, bevor die Konsole sie umbricht. */
+    @Test
+    void wrappedDockerBuildIsReadJoined() throws IOException {
+        assertEquals(LOG, read(wrap(prefixed("2.232 ", LOG), 90)));
+    }
+
+    private static List<String> prefixed(String prefix, List<String> lines) {
+        List<String> out = new ArrayList<String>();
+        for (String line : lines) {
+            out.add(prefix + line);
+        }
+        return out;
     }
 
     private static List<String> read(List<String> lines) throws IOException {

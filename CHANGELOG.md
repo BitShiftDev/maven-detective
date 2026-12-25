@@ -20,6 +20,7 @@
 ### Fixed
 
 - Logs copied from the Windows console: lines the console cut at the window width, even in the middle of a word, are joined again before the *Build Doctor* looks for the cause. Logs that are not wrapped are read as before.
+- Logs pasted as a quote (`> [ERROR] …`) or copied from a Docker build (`#12 18.07 [ERROR] …`, or `18.07 [ERROR] …` in the summary): the *Build Doctor* finds the errors behind these prefixes. Until now it reported an unknown line format.
 
 ## [0.1.7] - 2026-12-25
 
