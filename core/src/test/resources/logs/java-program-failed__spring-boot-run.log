@@ -1,0 +1,50 @@
+Apache Maven 3.9.11 (3e54c93a704957b63ee3494413a2b544fd3d825b)
+Java version: 21.0.13.1, vendor: Ubuntu, runtime: /usr/lib/jvm/java-21
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] ---------------------< com.example.shop:shop-core >---------------------
+[INFO] Building shop-core 1.0.0
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ shop-core ---
+[INFO] skip non existing resourceDirectory /home/dev/projects/shop/src/main/resources
+[INFO] 
+[INFO] --- compiler:3.11.0:compile (default-compile) @ shop-core ---
+[INFO] Changes detected - recompiling the module! :source
+[INFO] Compiling 1 source file with javac [debug release 17] to target/classes
+[INFO] 
+[INFO] >>> spring-boot:3.3.5:run (default-cli) > test-compile @ shop-core >>>
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ shop-core ---
+[INFO] skip non existing resourceDirectory /home/dev/projects/shop/src/main/resources
+[INFO] 
+[INFO] --- compiler:3.11.0:compile (default-compile) @ shop-core ---
+[INFO] Nothing to compile - all classes are up to date
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ shop-core ---
+[INFO] skip non existing resourceDirectory /home/dev/projects/shop/src/test/resources
+[INFO] 
+[INFO] --- compiler:3.11.0:testCompile (default-testCompile) @ shop-core ---
+[INFO] No sources to compile
+[INFO] 
+[INFO] <<< spring-boot:3.3.5:run (default-cli) < test-compile @ shop-core <<<
+[INFO] 
+[INFO] 
+[INFO] --- spring-boot:3.3.5:run (default-cli) @ shop-core ---
+[INFO] Attaching agents: []
+Exception in thread "main" java.lang.IllegalStateException: shop.database.url is not set
+	at com.example.shop.Shop.main(Shop.java:6)
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  5.546 s
+[INFO] Finished at: 2026-12-25T21:22:13Z
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.springframework.boot:spring-boot-maven-plugin:3.3.5:run (default-cli) on project shop-core: Process terminated with exit code: 1 -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoExecutionException

@@ -5,10 +5,14 @@ package io.github.bitshiftdev.mavendetective.core.io;
  * {@code [ERROR]} eigene Präfixe: Zeitstempel ({@code 2026-11-12T06:48:01.123Z}, {@code 2026-11-12 06:48:01},
  * {@code [06:48:01]}), Thread-Namen ({@code [main]}), Millisekunden seit Start ({@code 1234}),
  * Stream-Kennungen (GitLab {@code 01O}) oder Schritt und Sekunden eines Docker-Builds ({@code #12 18070.1}).
+ * GitHub Actions macht in der Weboberfläche aus einer Fehlerzeile {@code Error: [ERROR] …}.
  * Vor einem Level werden bis zu {@value #MAX_TOKENS} solcher Teile übersprungen, davor auch Zitatzeichen
  * ({@code > }). Ohne Level fällt nur ein Präfix weg, der mit Datum oder Uhrzeit beginnt, und der Zähler von
  * Docker – sonst wäre „3 errors“ nicht mehr von einem Präfix zu unterscheiden. Zitatzeichen und Sekunden vor
  * Zeilen ohne Level erkennt erst der Block, in dem sie stehen ({@link BlockPrefix}).
+ *
+ * <p>Startet ein Plugin selbst Maven ({@code release:perform}, {@code invoker:run}), steht dessen Ausgabe hinter
+ * dem Level des äußeren Laufs: {@code [INFO] [ERROR] …}. Dann zählt das innere Level.
  *
  * <p>Jeder Teil ist höchstens {@value #MAX_TOKEN} Zeichen lang; die Zerlegung läuft ohne Regex und
  * bleibt auch bei sehr langen Zeilen linear.
@@ -19,7 +23,11 @@ public final class LogPrefix {
     private static final int MAX_TOKEN = 64;
     private static final String[] LEVELS = {"FATAL", "ERROR", "WARNING", "WARN", "INFO", "DEBUG"};
 
-    private enum Kind { TIME, DATE, NUMBER, STREAM, THREAD, DOCKER_STEP, SECONDS }
+    private static final String INFO = "INFO";
+    /** So beschriftet GitHub Actions Zeilen, die sein Problem-Matcher erkannt hat. */
+    private static final String[] GITHUB_LABELS = {"Error:", "Warning:"};
+
+    private enum Kind { TIME, DATE, NUMBER, STREAM, THREAD, DOCKER_STEP, SECONDS, GITHUB_LABEL }
 
     private final String level;
     private final String text;
@@ -40,11 +48,10 @@ public final class LogPrefix {
         for (int i = 0; i <= MAX_TOKENS; i++) {
             String lvl = levelAt(line, pos);
             if (lvl != null) {
-                int start = pos + lvl.length() + 2;
-                if (start < line.length() && Character.isWhitespace(line.charAt(start))) {
-                    start++;
-                }
-                return new LogPrefix(lvl, line.substring(start));
+                int start = textStart(line, pos, lvl);
+                String inner = INFO.equals(lvl) ? levelAt(line, start) : null;
+                return inner == null ? new LogPrefix(lvl, line.substring(start))
+                        : new LogPrefix(inner, line.substring(textStart(line, start, inner)));
             }
             if (i == MAX_TOKENS) {
                 break;
@@ -109,6 +116,12 @@ public final class LogPrefix {
         int seconds = skipSpace(line, stepEnd);
         int end = tokenEnd(line, seconds);
         return end < 0 || kind(line, seconds, end) != Kind.SECONDS ? pos : skipSpace(line, end);
+    }
+
+    /** Beginn des Texts hinter {@code [LEVEL]} ab {@code pos}; ein Leerzeichen dazwischen fällt weg. */
+    private static int textStart(String line, int pos, String level) {
+        int start = pos + level.length() + 2;
+        return start < line.length() && Character.isWhitespace(line.charAt(start)) ? start + 1 : start;
     }
 
     private static String levelAt(String line, int pos) {
@@ -177,6 +190,11 @@ public final class LogPrefix {
             char s = line.charAt(start + 2);
             if ((s == 'O' || s == 'E') && (len == 3 || line.charAt(start + 3) == '+')) {
                 return Kind.STREAM;
+            }
+        }
+        for (String label : GITHUB_LABELS) {
+            if (len == label.length() && line.startsWith(label, start)) {
+                return Kind.GITHUB_LABEL;
             }
         }
         return null;

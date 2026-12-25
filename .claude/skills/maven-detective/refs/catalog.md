@@ -1,6 +1,9 @@
 [diagnosis flow]
 collect error lines (events JSONL, or text log via MavenLogParser) → each rule tests patterns (named groups ⇒ variables) → checks from `checks` run in order → first confirming check with own cause replaces cause + supplies first quick fix; else rule text applies
 several rules match ⇒ higher priority first
+patterns see single lines; exception: BuildFailure.searchableLines adds `There was an error in the forked process: <reason>` (Surefire puts the reason on the next line)
+[INFO] [ERROR] x (Maven started by Maven) ⇒ inner level counts (LogPrefix)
+upload messages differ per transport: Maven ≤3.5 `Return code is: 400`, 3.6.1 `with status code 400`, 3.6.3 `Transfer failed for URL 400`, 3.8 `status: 400`, 3.9 `status code: 400`, 4 `HTTP Status: 400`, okhttp `Error code 400` ⇒ new status pattern takes all forms
 
 [build-doctor-v1.yaml]
 core/src/main/resources/io/github/bitshiftdev/mavendetective/core/catalog/build-doctor-v1.yaml; fields documented in file header

@@ -1,0 +1,56 @@
+2026-12-25T21:10:00.0000000Z Apache Maven 3.8.9 (e26b057cc3a17459358ef53e4d0e2e381bf08a1c)
+2026-12-25T21:10:00.1234567Z Java version: 21.0.13.1, vendor: Ubuntu, runtime: /usr/lib/jvm/java-21
+2026-12-25T21:10:00.2469134Z [INFO] Scanning for projects...
+2026-12-25T21:10:00.3703701Z [WARNING] 
+2026-12-25T21:10:00.4938268Z [WARNING] Some problems were encountered while building the effective model for com.example.shop:shop-core:jar:1.0.0
+2026-12-25T21:10:00.6172835Z [WARNING] 
+2026-12-25T21:10:00.7407402Z [WARNING] It is highly recommended to fix these problems because they threaten the stability of your build.
+2026-12-25T21:10:00.8641969Z [WARNING] 
+2026-12-25T21:10:00.9876536Z [WARNING] For this reason, future Maven versions might no longer support building such malformed projects.
+2026-12-25T21:10:00.1111103Z [WARNING] 
+2026-12-25T21:10:01.2345670Z [INFO] Inspecting build with total of 1 modules...
+2026-12-25T21:10:01.3580237Z [INFO] Installing Nexus Staging features:
+2026-12-25T21:10:01.4814804Z [INFO]   ... total of 1 executions of maven-deploy-plugin replaced with nexus-staging-maven-plugin
+2026-12-25T21:10:01.6049371Z [INFO] 
+2026-12-25T21:10:01.7283938Z [INFO] ---------------------< com.example.shop:shop-core >---------------------
+2026-12-25T21:10:01.8518505Z [INFO] Building shop-core 1.0.0
+2026-12-25T21:10:01.9753072Z [INFO]   from pom.xml
+2026-12-25T21:10:01.0987639Z [INFO] --------------------------------[ jar ]---------------------------------
+2026-12-25T21:10:01.2222206Z [INFO] 
+2026-12-25T21:10:01.3456773Z [INFO] --- maven-resources-plugin:3.3.1:resources (default-resources) @ shop-core ---
+2026-12-25T21:10:02.4691340Z [INFO] skip non existing resourceDirectory /home/dev/projects/shop/src/main/resources
+2026-12-25T21:10:02.5925907Z [INFO] 
+2026-12-25T21:10:02.7160474Z [INFO] --- maven-compiler-plugin:3.11.0:compile (default-compile) @ shop-core ---
+2026-12-25T21:10:02.8395041Z [INFO] Nothing to compile - all classes are up to date
+2026-12-25T21:10:02.9629608Z [INFO] 
+2026-12-25T21:10:02.0864175Z [INFO] --- maven-resources-plugin:3.3.1:testResources (default-testResources) @ shop-core ---
+2026-12-25T21:10:02.2098742Z [INFO] skip non existing resourceDirectory /home/dev/projects/shop/src/test/resources
+2026-12-25T21:10:02.3333309Z [INFO] 
+2026-12-25T21:10:02.4567876Z [INFO] --- maven-compiler-plugin:3.11.0:testCompile (default-testCompile) @ shop-core ---
+2026-12-25T21:10:02.5802443Z [INFO] No sources to compile
+2026-12-25T21:10:03.7037010Z [INFO] 
+2026-12-25T21:10:03.8271577Z [INFO] --- maven-surefire-plugin:3.2.5:test (default-test) @ shop-core ---
+2026-12-25T21:10:03.9506144Z [INFO] No tests to run.
+2026-12-25T21:10:03.0740711Z [INFO] 
+2026-12-25T21:10:03.1975278Z [INFO] --- maven-jar-plugin:3.3.0:jar (default-jar) @ shop-core ---
+2026-12-25T21:10:03.3209845Z [INFO] 
+2026-12-25T21:10:03.4444412Z [INFO] --- maven-install-plugin:3.1.1:install (default-install) @ shop-core ---
+2026-12-25T21:10:03.5678979Z [INFO] Installing /home/dev/projects/shop/pom.xml to /home/dev/.m2/repository/com/example/shop/shop-core/1.0.0/shop-core-1.0.0.pom
+2026-12-25T21:10:03.6913546Z [INFO] Installing /home/dev/projects/shop/target/shop-core-1.0.0.jar to /home/dev/.m2/repository/com/example/shop/shop-core/1.0.0/shop-core-1.0.0.jar
+2026-12-25T21:10:03.8148113Z [INFO] 
+2026-12-25T21:10:04.9382680Z [INFO] --- nexus-staging-maven-plugin:1.7.0:deploy (injected-nexus-deploy) @ shop-core ---
+2026-12-25T21:10:04.0617247Z [INFO] Performing local staging (local stagingDirectory="/home/dev/projects/shop/target/nexus-staging/staging")...
+2026-12-25T21:10:04.1851814Z [INFO]  + Using server credentials "ossrh" from Maven settings.
+2026-12-25T21:10:04.3086381Z [INFO] ------------------------------------------------------------------------
+2026-12-25T21:10:04.4320948Z [INFO] BUILD FAILURE
+2026-12-25T21:10:04.5555515Z [INFO] ------------------------------------------------------------------------
+2026-12-25T21:10:04.6790082Z [INFO] Total time:  1.739 s
+2026-12-25T21:10:04.8024649Z [INFO] Finished at: 2026-12-25T21:09:32Z
+2026-12-25T21:10:04.9259216Z [INFO] ------------------------------------------------------------------------
+2026-12-25T21:10:04.0493783Z [ERROR] Failed to execute goal org.sonatype.plugins:nexus-staging-maven-plugin:1.7.0:deploy (injected-nexus-deploy) on project shop-core: Execution injected-nexus-deploy of goal org.sonatype.plugins:nexus-staging-maven-plugin:1.7.0:deploy failed: Nexus connection problem to URL [https://nexus.example.com/nexus/ ]: "username" is blank! -> [Help 1]
+2026-12-25T21:10:05.1728350Z [ERROR] 
+2026-12-25T21:10:05.2962917Z [ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+2026-12-25T21:10:05.4197484Z [ERROR] Re-run Maven using the -X switch to enable full debug logging.
+2026-12-25T21:10:05.5432051Z [ERROR] 
+2026-12-25T21:10:05.6666618Z [ERROR] For more information about the errors and possible solutions, please read the following articles:
+2026-12-25T21:10:05.7901185Z [ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/PluginExecutionException

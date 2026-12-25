@@ -12,6 +12,11 @@
 - *Build Doctor* recognises Java programs that fail in `exec:java` (exec-maven-plugin): the card shows the exception of the program, or names the main class that is missing or not compiled.
 - *JDK does not fit* covers a release the JDK no longer supports in the old form too (`Source option 1.5 is no longer supported`) and in German, Japanese and Chinese. The card advises to raise the release, not to switch to an older JDK.
 - *JDK does not fit* recognises a JDK that is too old for the project (`invalid target release: 25`, `release version 25 not supported`) in German, Japanese and Chinese as well.
+- *Access denied* recognises rejected credentials while publishing, in the wording of every Maven version since 3.3, of the Maven Central portal and of the Nexus staging plugin. It also names a missing `<server>` and credentials that are empty because an environment variable is not set.
+- *Deploy rejected* covers the messages of older Maven versions, a rejected `maven-metadata.xml`, a server that cannot be reached, violated Nexus staging rules and deployments that Maven Central refuses.
+- Test runs whose JVM aborts (`There was an error in the forked process`): the card names the reason, for example a missing class or a library that accesses JDK internals.
+- *External program failed* recognises failed Git commands of the release plugin, `native-image`, and plugins that only report an exit code. *Java program failed* covers `spring-boot:run`.
+- Plugins that cannot read the class files of a newer Java (`Unsupported class file major version`), Groovy compiler errors, and an encrypted GPG passphrase that cannot be decrypted.
 
 ### Changed
 
@@ -21,6 +26,8 @@
 
 - Logs copied from the Windows console: lines the console cut at the window width, even in the middle of a word, are joined again before the *Build Doctor* looks for the cause. Logs that are not wrapped are read as before.
 - Logs pasted as a quote (`> [ERROR] …`) or copied from a Docker build (`#12 18.07 [ERROR] …`, or `18.07 [ERROR] …` in the summary): the *Build Doctor* finds the errors behind these prefixes. Until now it reported an unknown line format.
+- Output of a Maven started by Maven (`[INFO] [ERROR] …`, for example in `release:perform`) and lines copied from the GitHub Actions web page (`Error: [ERROR] …`): the *Build Doctor* finds the errors in them.
+- Wrong causes: a downloaded POM that is really a web page (login, rate limit) is no longer reported as an artifact that cannot be found, Checkstyle findings are no longer taken for compiler errors, and `Not authorized to …` and `cannot access a member of …` in the output of an application no longer count as a repository or compiler problem.
 
 ## [0.1.7] - 2026-12-25
 

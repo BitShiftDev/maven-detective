@@ -49,7 +49,7 @@ final class RepositoryChecks {
             if (repoId == null) {
                 return CheckResult.notApplicable();
             }
-            String status = ctx.var("status");
+            boolean forbidden = "403".equals(ctx.var("status")) || ctx.var("forbidden") != null;
             CheckResult base;
             if (Text.isMavenCentral(repoUrl)) {
                 return CheckResult.info().var("repoId", repoId).var("repoUrl", repoUrl)
@@ -73,7 +73,7 @@ final class RepositoryChecks {
                             .evidence(Evidence.setting(Texts.t("check.server.present", repoId), s.getFile().toString(), line))
                             .fix(FixAction.of(FixAction.OPEN_FILE, Texts.t("check.open.settings"),
                                     "file", s.getFile().toString(), "line", String.valueOf(line)));
-                    if ("403".equals(status)) {
+                    if (forbidden) {
                         return base.cause(Texts.t("check.server.forbidden.cause"));
                     }
                     return base.cause(Texts.t("check.server.rejected.cause"));
@@ -181,6 +181,9 @@ final class RepositoryChecks {
         /** Nur am Anfang eines Pfads ansetzen, sonst wächst {@code find()} quadratisch mit langen Zeilen. */
         private static final Pattern PATH = Pattern.compile("(?<![^\\s;:'\"=(\\[,])(" + Text.absolutePath("jar|zip|war") + ")");
 
+        /** Heruntergeladene POM im lokalen Repository; die des Projekts heißt {@code pom.xml}. */
+        private static final String POM_SUFFIX = ".pom";
+
         @Override
         public String id() { return "corrupt-jar"; }
 
@@ -207,6 +210,12 @@ final class RepositoryChecks {
                 return CheckResult.info()
                         .evidence(Evidence.file(Texts.t("check.jar.gone"), file.toString(), -1))
                         .fix(FixAction.of(FixAction.REBUILD, Texts.t("fix.rebuild")));
+            }
+            if (file.getFileName().toString().endsWith(POM_SUFFIX)) {
+                return CheckResult.info()
+                        .evidence(Evidence.file(Texts.t("check.pom.downloaded"), file.toString(), 1))
+                        .fix(FixAction.of(FixAction.DELETE_FILES, Texts.t("check.jar.delete"),
+                                "files", file.toString(), "args", ""));
             }
             CheckResult r;
             String zipError = openZip(file);

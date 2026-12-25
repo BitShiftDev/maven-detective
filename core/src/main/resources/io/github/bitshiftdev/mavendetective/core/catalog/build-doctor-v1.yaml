@@ -65,12 +65,39 @@ rules:
     priority: 92
     outsideTests: true
     patterns:
+      # Nexus-Staging-Plugin: Es sucht den <server> selbst und bricht ab, bevor es etwas hochlädt
+      - regex: 'Server credentials with ID "(?<serverId>[^"]+)" not found'
+        cause: 'Das Plugin zum Veröffentlichen sucht Zugangsdaten mit der ID ''{serverId}'', in der settings.xml dieses Laufs gibt es aber keinen <server> mit dieser ID.'
+        cause_en: 'The publishing plugin looks for credentials with the ID ''{serverId}'', but the settings.xml of this run has no <server> with that ID.'
+        confidence: certain
+        fix:
+          type: manual
+          label: '<server> mit der ID ''{serverId}'' in settings.xml eintragen; in CI prüfen, ob der Schritt die settings.xml mit genau dieser ID anlegt'
+          label_en: 'Add a <server> with the ID ''{serverId}'' to settings.xml; in CI check that the step creates settings.xml with exactly this ID'
+      - regex: 'Nexus connection problem to URL \[(?<repoUrl>[^\]\s]+) ?\]: "(?<credential>username|password)" is blank'
+        cause: 'Die Zugangsdaten für {repoUrl} sind leer ({credential}): In settings.xml steht meist ein Platzhalter wie ${env.…}, dessen Umgebungsvariable in diesem Lauf nicht gesetzt ist.'
+        cause_en: 'The credentials for {repoUrl} are empty ({credential}): settings.xml usually holds a placeholder such as ${env.…} whose environment variable is not set in this run.'
+        confidence: certain
+        fix:
+          type: manual
+          label: 'Umgebungsvariablen für Benutzer und Passwort an den Maven-Schritt übergeben; GitHub gibt Secrets nicht an Läufe aus Forks weiter'
+          label_en: 'Pass the environment variables for user and password to the Maven step; GitHub does not hand secrets to runs from forks'
+      - 'Nexus connection problem to URL \[(?<repoUrl>[^\]\s]+) ?\]: (?<status>40[13]) - '
+      - 'Invalid request\. Status: (?<status>40[13]) Response body'
       - 'status code: (?<status>40[13])'
       - 'reason phrase: (?:Unauthorized|Forbidden) \((?<status>40[13])\)'
       - 'Authentication failed for (?<repoUrl>\S+?),? status: (?<status>40[13])'
-      - 'Not authorized'
+      # „Not authorized to access …“ schreiben auch Anwendungen, etwa Kafka
+      - 'Not authorized(?! to\b)'
       - 'Return code is: (?<status>40[13])'
       - '\b(?<status>40[13]) (?:Unauthorized|Forbidden)\b'
+      # Maven 3.6.1 nennt nur die Zahl, okhttp (m2e, Takari) schreibt „Error code“
+      - 'Failed to transfer file https?://\S+ with status code (?<status>40[13])\b'
+      - 'Access denied to https?://\S+ Error code (?<status>40[13])\b'
+      # Maven bis 3.6.1 übersetzt 403 in diesen Satz und lässt die Zahl weg
+      - regex: 'Could not transfer (?:artifact|metadata) .*: (?<forbidden>Access denied) to:? https?://'
+        cause: 'Das Repository {repoId|} verweigert den Zugriff (403): Das Konto hat keine Rechte, oder ein Proxy davor blockiert die Anfrage.'
+        cause_en: 'The repository {repoId|} denies access (403): the account lacks permissions, or a proxy in front of it blocks the request.'
     extract:
       - 'from/to (?<repoId>[\w.\-]+) \((?<repoUrl>[^)\s]+)\)'
       - '(?:artifact|Could not transfer artifact) (?<artifact>[^\s:,]+:[^\s:,]+:[^\s:,]+(?::[^\s:,]+)?:[^\s:,()]+)'
@@ -98,6 +125,15 @@ rules:
       - 'error reading (?<file>[^;\r\n]{1,500}?\.jar)'
       - 'ZipException'
       - 'Checksum validation failed'
+      # Eine POM des Projekts heißt pom.xml (Regel 7), eine .pom hat Maven heruntergeladen
+      - regex: 'Non-(?:parseable|readable) POM (?<file>\S.{0,500}?\.pom): (?<detail>.+?)(?: \(position: |\s+@|$)'
+        cause: 'Die heruntergeladene Datei {file} ist keine POM: {detail}. Meist hat statt des Repositorys ein Proxy oder Server mit einer Webseite geantwortet (Anmeldung, Fehlermeldung, zu viele Anfragen), und Maven hat sie gespeichert.'
+        cause_en: 'The downloaded file {file} is not a POM: {detail}. Usually a proxy or server answered with a web page instead of the repository (login, error message, too many requests), and Maven stored it.'
+        confidence: likely
+        fix:
+          type: manual
+          label: 'Die Datei öffnen: Sie zeigt, wer geantwortet hat. Dann ihren Ordner löschen, Proxy oder Mirror korrigieren und neu bauen'
+          label_en: 'Open the file: it shows who answered. Then delete its folder, correct the proxy or mirror and rebuild'
     extract:
       - '(?<![^\s;:''"=(\[,])(?<file>(?:[A-Za-z]:)?[\\/](?:(?:[^\s:;''"\[]|[ \t](?![\\/]|[A-Za-z]:)){0,400}?[\\/])?[^\s\\/:;''"\[]+\.jar)'
       - '(?:artifact|for) (?<artifact>[^\s:,]+:[^\s:,]+:jar(?::[^\s:,]+)?:[^\s:,()]+)'
@@ -242,6 +278,15 @@ rules:
           type: manual
           label: 'Passendes JDK in ~/.m2/toolchains.xml eintragen'
           label_en: 'Add a matching JDK to ~/.m2/toolchains.xml'
+      # Eine Bibliothek im Test (Mockito, XStream, Spring …) greift per Reflection auf das JDK zu; Java 16 hat das gesperrt
+      - regex: 'There was an error in the forked process: .*module (?<jdkModule>\S+) does not "(?:opens|exports) (?<package>[\w.]+)" to'
+        cause: 'Eine Bibliothek im Test greift per Reflection auf JDK-Interna zu ({package}). Seit Java 16 ist das gesperrt, und die Test-JVM bricht ab.'
+        cause_en: 'A library in the tests accesses JDK internals via reflection ({package}). This is blocked since Java 16, and the test JVM aborts.'
+        confidence: certain
+        fix:
+          type: manual
+          label: 'Die Bibliothek anheben; als Übergang --add-opens {jdkModule}/{package}=ALL-UNNAMED in <argLine> des maven-surefire-plugin setzen'
+          label_en: 'Raise the library; as a stopgap set --add-opens {jdkModule}/{package}=ALL-UNNAMED in the <argLine> of the maven-surefire-plugin'
       # JRE statt JDK: Compiler-Plugin 3.x (javax.tools findet keinen Compiler) und Plexus-javac auf Java 8 (tools.jar fehlt)
       - regex: 'No compiler is provided in this environment|Unable to locate the Javac Compiler in'
         cause: 'Maven läuft mit einer JRE statt mit einem JDK – ohne javac kann das Compiler-Plugin nichts kompilieren.'
@@ -388,7 +433,10 @@ rules:
       - 'NoClassDefFoundError: (?<class>[\w/.$]+)'
       - 'AbstractMethodError'
       - 'IncompatibleClassChangeError'
-      - 'ClassNotFoundException: (?<class>[\w.$]+)'
+      # Bei exec:java ist es die Hauptklasse oder eine Klasse des Programms (Regel 29)
+      - '(?<!executing the Java class\. java\.lang\.)ClassNotFoundException: (?<class>[\w.$]+)'
+      # Von NoClassDefFoundError bleibt beim Abbruch der Test-JVM nur der Klassenname
+      - 'There was an error in the forked process: (?<class>(?:[\w$]+/)+[\w$]+)$'
     checks: [class-origin]
     cause: 'Zur Laufzeit passt {class,member|eine Klasse} nicht zu der Version, gegen die kompiliert wurde – typischerweise ein Versionskonflikt im Classpath.'
     cause_en: 'At runtime {class,member|a class} does not match the version it was compiled against – typically a version conflict on the classpath.'
@@ -422,8 +470,9 @@ rules:
       - regex: '(?<class>[\w.$]+)のクラス・ファイルが見つかりません'
         cause: 'Der Compiler braucht {class}, die Klasse liegt aber in keiner Dependency im Classpath – oft fehlt eine transitive Dependency.'
         cause_en: 'The compiler needs {class}, but the class is in no dependency on the classpath – often a transitive dependency is missing.'
-      # (?<!process ): Windows-Meldung „The process cannot access the file …“ ist kein javac-Fehler
-      - regex: '(?:(?<!process )cannot access |Kein Zugriff auf |无法访问)(?<class>[\w.$]+)'
+      # Kein javac-Fehler sind „The process cannot access the file …“ (Windows) und „class X cannot access a member
+      # of class Y“ (IllegalAccessException zur Laufzeit)
+      - regex: '(?:(?<!process )cannot access (?!a member of )|Kein Zugriff auf |无法访问)(?<class>[\w.$]+)'
         cause: 'Der Compiler kann {class} nicht laden – fehlende oder unpassende Dependency.'
         cause_en: 'The compiler cannot load {class} – a missing or mismatching dependency.'
       - regex: '(?<class>[\w.$]+)にアクセスできません'
@@ -462,8 +511,8 @@ rules:
       - 'Non-resolvable import POM'
     unless:
       # Regel 16 und 17: Mit -U neu zu bauen wäre hier der falsche Rat
-      - 'Failed to deploy artifacts'
-      - 'Could not transfer artifact .*[Ss]tatus(?: code)?: (?:429|50[0-4])\b'
+      - 'Failed to (?:deploy (?:artifacts|metadata)|retrieve remote metadata)'
+      - 'Could not transfer artifact .*(?:[Ss]tatus(?: code)?: |Return code is: |Failed to transfer file https?://\S+ with status code |Failed to transfer https?://\S+ Error code |[Tt]ransfer failed for https?://\S+ )(?:429|50[0-4])\b'
     extract:
       - 'from/to (?<repoId>[\w.\-]+) \((?<repoUrl>[^)\s]+)\)'
       - 'was not found in (?<repoUrl>\S+) during a previous attempt'
@@ -584,14 +633,15 @@ rules:
           label_en: 'Once the repository answers again: rebuild once with -U'
           params:
             args: '-U'
-      - regex: '[Ss]tatus(?: code)?: (?<status>429)\b'
+      # Wortlaut der Transporte: Maven 3.0 bis 3.6 (Wagon), 3.6.1, 3.6.3, okhttp (m2e, Takari), ab 3.8, Maven 4
+      - regex: '(?:[Ss]tatus(?: code)?: |Return code is: |Failed to transfer file https?://\S+ with status code |Failed to transfer https?://\S+ Error code |[Tt]ransfer failed for https?://\S+ )(?<status>429)\b'
         cause: 'Das Repository {repoId|} lehnt weitere Anfragen vorübergehend ab (429 Too Many Requests): Von dieser IP-Adresse kamen zu viele Downloads, in CI oft über gemeinsam genutzte Runner.'
         cause_en: 'The repository {repoId|} temporarily rejects further requests (429 Too Many Requests): too many downloads came from this IP address, in CI often because runners are shared.'
         fix:
           type: manual
           label: 'Warten statt sofort neu bauen; in CI ~/.m2/repository cachen oder über einen eigenen Repository-Manager (Mirror) laden'
           label_en: 'Wait instead of rebuilding right away; in CI cache ~/.m2/repository or download through your own repository manager (mirror)'
-      - regex: '[Ss]tatus(?: code)?: (?<status>50[0-4])\b'
+      - regex: '(?:[Ss]tatus(?: code)?: |Return code is: |Failed to transfer file https?://\S+ with status code |Failed to transfer https?://\S+ Error code |[Tt]ransfer failed for https?://\S+ )(?<status>50[0-4])\b'
         cause: 'Das Repository {repoId|} ist gestört oder wird gewartet: Der Server antwortet mit {status}. Am Projekt liegt es nicht.'
         cause_en: 'The repository {repoId|} is down or under maintenance: the server answers with {status}. The project is not the cause.'
         fix:
@@ -625,14 +675,23 @@ rules:
           type: manual
           label: 'In <distributionManagement> <repository> für Releases und <snapshotRepository> für Snapshots getrennt eintragen'
           label_en: 'Set <repository> for releases and <snapshotRepository> for snapshots separately in <distributionManagement>'
-      - regex: 'Failed to deploy artifacts.*[Ss]tatus(?: code)?: (?:409|400, reason phrase: [^()]*does not allow updating)'
+      - regex: 'Failed to (?:deploy (?:artifacts|metadata)|retrieve remote metadata).*(?:[Ss]tatus(?: code)?: |Return code is: |Failed to transfer file https?://\S+ with status code |Failed to transfer https?://\S+ Error code |[Tt]ransfer failed for https?://\S+ )(?:409\b|400\b.*does not allow updating)'
         cause: '{artifact|Diese Version} liegt schon im Repository {repoId|}, und es erlaubt kein Überschreiben veröffentlichter Versionen.'
         cause_en: '{artifact|This version} already exists in the repository {repoId|}, which does not allow overwriting released versions.'
         fix:
           type: manual
           label: 'Version erhöhen (mvn versions:set -DnewVersion=…) und neu veröffentlichen'
           label_en: 'Raise the version (mvn versions:set -DnewVersion=…) and publish again'
-      - regex: 'Failed to deploy artifacts.*[Ss]tatus(?: code)?: 400'
+      # Maven fragt vor dem Hochladen eines Snapshots nach maven-metadata.xml; bis 3.6 fehlt der Grund im Log
+      - regex: 'Failed to (?:deploy|retrieve remote) metadata.*(?:[Ss]tatus(?: code)?: |Return code is: |Failed to transfer file https?://\S+ with status code |Failed to transfer https?://\S+ Error code |[Tt]ransfer failed for https?://\S+ )400\b'
+        cause: 'Das Repository {repoId|} lehnt schon maven-metadata.xml ab (400): Meist geht ein Snapshot an ein Release-Repository, oder die Adresse stimmt nicht.'
+        cause_en: 'The repository {repoId|} already rejects maven-metadata.xml (400): usually a snapshot goes to a release repository, or the address is wrong.'
+        confidence: likely
+        fix:
+          type: manual
+          label: 'Die Adressen unter <distributionManagement> prüfen: <snapshotRepository> muss auf ein Snapshot-Repository zeigen'
+          label_en: 'Check the addresses in <distributionManagement>: <snapshotRepository> must point to a snapshot repository'
+      - regex: 'Failed to deploy artifacts.*(?:[Ss]tatus(?: code)?: |Return code is: |Failed to transfer file https?://\S+ with status code |Failed to transfer https?://\S+ Error code |[Tt]ransfer failed for https?://\S+ )400\b'
         cause: 'Das Repository {repoId|} lehnt {artifact|das Artifact} ab (400): Meist gibt es diese Release-Version dort schon, oder ein Snapshot geht an ein Release-Repository.'
         cause_en: 'The repository {repoId|} rejects {artifact|the artifact} (400): usually this release version already exists there, or a snapshot goes to a release repository.'
         confidence: likely
@@ -640,22 +699,55 @@ rules:
           type: manual
           label: 'Version erhöhen (mvn versions:set -DnewVersion=…); bei einem Snapshot <snapshotRepository> prüfen'
           label_en: 'Raise the version (mvn versions:set -DnewVersion=…); for a snapshot check <snapshotRepository>'
-      - regex: 'Failed to deploy artifacts.*[Ss]tatus(?: code)?: (?:404|405)'
+      - regex: 'Failed to (?:deploy (?:artifacts|metadata)|retrieve remote metadata).*(?:[Ss]tatus(?: code)?: |Return code is: |Failed to transfer file https?://\S+ with status code |Failed to transfer https?://\S+ Error code |[Tt]ransfer failed for https?://\S+ )(?:404|405)\b|Failed to deploy artifacts: Could not find artifact'
         cause: 'Unter {repoUrl|der Adresse aus <distributionManagement>} kann man nichts veröffentlichen: Die Adresse ist falsch, oder sie gehört zu einem Gruppen- oder Proxy-Repository.'
         cause_en: 'Nothing can be published to {repoUrl|the address in <distributionManagement>}: the address is wrong, or it belongs to a group or proxy repository.'
         fix:
           type: manual
           label: 'In <distributionManagement> die Adresse eines hosted Repositorys eintragen, nicht die der Gruppe (z. B. maven-public)'
           label_en: 'Use the address of a hosted repository in <distributionManagement>, not the one of the group (e.g. maven-public)'
-      - regex: 'Failed to deploy artifacts.*[Ss]tatus(?: code)?: 413'
+      - regex: 'Failed to deploy artifacts.*(?:[Ss]tatus(?: code)?: |Return code is: |Failed to transfer file https?://\S+ with status code |Failed to transfer https?://\S+ Error code |[Tt]ransfer failed for https?://\S+ )413\b'
         cause: '{artifact|Das Artifact} ist größer, als {repoId|das Repository} oder ein Proxy davor erlaubt (413).'
         cause_en: '{artifact|The artifact} is larger than {repoId|the repository} or a proxy in front of it allows (413).'
         fix:
           type: manual
           label: 'Größenlimit am Repository oder Proxy anheben (z. B. client_max_body_size in nginx) oder das Artifact verkleinern'
           label_en: 'Raise the size limit of the repository or proxy (e.g. client_max_body_size in nginx) or shrink the artifact'
+      - regex: 'Failed to (?:deploy (?:artifacts|metadata)|retrieve remote metadata).*: (?<detail>(?:Connect(?:ion)? (?:refused|reset|timed out|to \S+ timed out)|(?:Operation|connect|Read) timed out|No route to host|Network is unreachable|Name or service not known|Temporary failure in name resolution|nodename nor servname provided|No such host is known|Unknown host |PKIX path building failed|Remote host terminated the handshake).*)$'
+        cause: 'Maven konnte beim Hochladen keine Verbindung zu {repoUrl|dem Repository} aufbauen: {detail}'
+        cause_en: 'Maven could not connect to {repoUrl|the repository} while uploading: {detail}'
+        fix:
+          type: manual
+          label: 'Adresse unter <distributionManagement> prüfen und ob der Server aus dieser Umgebung erreichbar ist (VPN, Proxy, Firewall, Zertifikat)'
+          label_en: 'Check the address in <distributionManagement> and whether the server is reachable from this environment (VPN, proxy, firewall, certificate)'
+      # Nexus Repository Manager 2 prüft erst beim Schließen des Staging-Repositorys
+      - regex: 'Repository =''[^'']*'' does not allow updating artifact=''(?<path>[^'']+)'''
+        cause: '{path} liegt schon im Release-Repository, und es erlaubt kein Überschreiben veröffentlichter Versionen.'
+        cause_en: '{path} already exists in the release repository, which does not allow overwriting released versions.'
+        fix:
+          type: manual
+          label: 'Version erhöhen (mvn versions:set -DnewVersion=…) und neu veröffentlichen'
+          label_en: 'Raise the version (mvn versions:set -DnewVersion=…) and publish again'
+      - regex: 'Staging rules failure|Rule failure while trying to close staging repository'
+        cause: 'Der Nexus-Server hat die hochgeladenen Dateien geprüft und das Staging-Repository nicht geschlossen: {stagingRule|die verletzten Regeln stehen weiter oben im Log.}'
+        cause_en: 'The Nexus server checked the uploaded files and did not close the staging repository: {stagingRule|the violated rules are further up in the log.}'
+        fix:
+          type: manual
+          label: 'Die gemeldeten Punkte beheben; Maven Central verlangt Signaturen, Quellen, Javadoc und vollständige Angaben in der POM'
+          label_en: 'Fix the reported points; Maven Central requires signatures, sources, Javadoc and complete POM data'
+      - regex: 'central-publishing-maven-plugin.*Deployment .*failed while publishing'
+        cause: 'Maven Central hat das Deployment abgelehnt. Die Gründe stehen weiter oben im Log; oft gibt es die Version dort schon.'
+        cause_en: 'Maven Central rejected the deployment. The reasons are further up in the log; often the version already exists there.'
+        confidence: likely
+        fix:
+          type: manual
+          label: 'Die Gründe weiter oben im Log oder unter central.sonatype.com/publishing lesen; gibt es die Version schon, eine höhere veröffentlichen'
+          label_en: 'Read the reasons further up in the log or at central.sonatype.com/publishing; if the version already exists, publish a higher one'
     extract:
       - 'Could not transfer artifact (?<artifact>[^\s:,]+:[^\s:,]+:[^\s:,]+(?::[^\s:,]+)?:[^\s:,()]+) from/to (?<repoId>[\w.\-]+) \((?<repoUrl>[^)\s]+)\)'
+      - 'Could not transfer metadata \S+ from/to (?<repoId>[\w.\-]+) \((?<repoUrl>[^)\s]+)\)'
+      - 'Failed to deploy artifacts: Could not find artifact (?<artifact>\S+) in (?<repoId>[\w.\-]+) \((?<repoUrl>[^)\s]+)\)'
+      - '^\* (?<stagingRule>[A-Z][\w ]+: .+)$'
 
   # ---------------------------------------------------------------- 18 (Erweiterung)
   - id: compile-error
@@ -674,8 +766,13 @@ rules:
           label: 'kotlin-maven-plugin und kotlin-stdlib auf mindestens Kotlin {found} anheben'
           label_en: 'Raise kotlin-maven-plugin and kotlin-stdlib to at least Kotlin {found}'
       # Die Verneinung nimmt die Meldungen von Regel 9 aus (en, de, ja, zh), Funde von Checkstyle
-      # („(blocks) LeftCurly: …“) und „unmappable character“, das auch als bloße Warnung mit [ERROR] im Log steht
-      - regex: '\.(?:java|kt|groovy):(?:\[\d{1,9},\d{1,9}\]| ?\(\d{1,9}, ?\d{1,9}\)|\d{1,9}:\d{1,9}:?)\s+(?:error: |Fehler: |エラー: |错误: )?(?!cannot find symbol|Symbol nicht gefunden|シンボルを見つけられません|找不到符号|cannot access |Kein Zugriff auf |无法访问|\S+にアクセスできません|package \S+ does not exist|Package \S+ ist nicht vorhanden|パッケージ\S+は存在しません|程序包\S+不存在|\(\w+\) \w+:|unmappable character|Nicht zuordenbares Zeichen|この文字\(|编码 |module not found: |Modul nicht gefunden: |モジュールが見つかりません: |找不到模块: )(?<message>\S.*?);?\s*$'
+      # („(blocks) LeftCurly: …“, „… [FinalClass]“) und
+      # „unmappable character“, das auch als bloße Warnung mit [ERROR] im Log steht
+      - regex: '\.(?:java|kt|groovy):(?:\[\d{1,9},\d{1,9}\]| ?\(\d{1,9}, ?\d{1,9}\)|\d{1,9}:\d{1,9}:?)\s+(?:error: |Fehler: |エラー: |错误: )?(?!cannot find symbol|Symbol nicht gefunden|シンボルを見つけられません|找不到符号|cannot access |Kein Zugriff auf |无法访问|\S+にアクセスできません|package \S+ does not exist|Package \S+ ist nicht vorhanden|パッケージ\S+は存在しません|程序包\S+不存在|\(\w+\) \w+:|.*\s\[[A-Z]\w+\]\s*$|unmappable character|Nicht zuordenbares Zeichen|この文字\(|编码 |module not found: |Modul nicht gefunden: |モジュールが見つかりません: |找不到模块: )(?<message>\S.*?);?\s*$'
+        cause: 'Der Code kompiliert nicht. Erste Meldung in {sourcePlace|der gemeldeten Datei}: {message}'
+        cause_en: 'The code does not compile. First message in {sourcePlace|the reported file}: {message}'
+      # Groovy (gmavenplus, groovy-eclipse): „X.groovy: 6: Unexpected input: '}' @ line 6, column 5.“
+      - regex: '\.groovy: \d{1,9}: (?<message>\S.*?) @ line \d{1,9}, column \d{1,9}'
         cause: 'Der Code kompiliert nicht. Erste Meldung in {sourcePlace|der gemeldeten Datei}: {message}'
         cause_en: 'The code does not compile. First message in {sourcePlace|the reported file}: {message}'
       - regex: 'warnings found and -Werror specified|Warnungen gefunden und -Werror angegeben|警告が見つかり-Werrorが指定されました|发现警告, 但指定了 -Werror'
@@ -856,6 +953,13 @@ rules:
           type: manual
           label: 'Passphrase über die Umgebungsvariable MAVEN_GPG_PASSPHRASE übergeben (maven-gpg-plugin ab 3.2.0)'
           label_en: 'Pass the passphrase in the environment variable MAVEN_GPG_PASSPHRASE (maven-gpg-plugin 3.2.0 or newer)'
+      - regex: 'Unable to decrypt gpg passphrase'
+        cause: 'Das maven-gpg-plugin kann die verschlüsselte Passphrase aus settings.xml nicht entschlüsseln: Das Master-Passwort in settings-security.xml fehlt hier oder passt nicht dazu.'
+        cause_en: 'The maven-gpg-plugin cannot decrypt the encrypted passphrase from settings.xml: the master password in settings-security.xml is missing here or does not match it.'
+        fix:
+          type: manual
+          label: '~/.m2/settings-security.xml bereitstellen oder die Passphrase über MAVEN_GPG_PASSPHRASE übergeben'
+          label_en: 'Provide ~/.m2/settings-security.xml or pass the passphrase in MAVEN_GPG_PASSPHRASE'
       - 'maven-gpg-plugin:[^\s:]+:\S+ .*Exit code: \d+'
     cause: 'GnuPG konnte die Artifacts nicht signieren. Meist fehlt der private Schlüssel, oder die Passphrase lässt sich ohne Terminal nicht abfragen; die Meldung von gpg steht weiter oben im Log.'
     cause_en: 'GnuPG could not sign the artifacts. Usually the private key is missing, or the passphrase cannot be asked for without a terminal; the message of gpg is further up in the log.'
@@ -894,7 +998,7 @@ rules:
     category_en: 'External program failed'
     priority: 58
     confidence: certain
-    description: Plugins, die npm, protoc, docker, bash usw. starten.
+    description: Plugins, die npm, protoc, docker, git, bash usw. starten.
     outsideTests: true
     patterns:
       # Das Programm liegt da, aber der Lader (glibc) fehlt – der Kern meldet dafür dasselbe wie für eine fehlende Datei
@@ -937,9 +1041,13 @@ rules:
       - regex: '(?:exited with an error|[Ee]xit status|Exit Code): 126\b'
         cause: 'Der Aufruf {task|eines externen Programms} endet mit Code 126: Die Datei ist da, lässt sich aber nicht ausführen (Ausführungsrecht oder falsche Architektur).'
         cause_en: 'The call {task|of an external program} ends with code 126: the file is there but cannot be executed (execute permission or wrong architecture).'
-      - regex: 'Failed to run task: ''(?<task>[^'']+)'' failed|[Pp]rocess exited with an error: (?<exit>\d+)|exec returned: (?<exit2>\d+)|(?<program>thrift|protoc) did not exit cleanly|An error occurred while invoking (?<tool>protoc)'
-        cause: 'Ein externes Programm, das der Build startet ({task,program,tool,plugin|siehe Log}), ist gescheitert. Der Grund steht in seiner Ausgabe weiter oben im Log.'
-        cause_en: 'An external program started by the build ({task,program,tool,plugin|see log}) failed. The reason is in its output further up in the log.'
+      - regex: 'Failed to run task: ''(?<task>[^'']+)'' failed|[Pp]rocess exited with an error: (?<exit>\d+)|exec returned: (?<exit2>\d+)|(?<program>thrift|protoc) did not exit cleanly|An error occurred while invoking (?<tool>protoc)|The (?<scm>(?:git|svn|hg)[ -][\w-]+) command failed|Execution of .*returned non-zero result'
+        cause: 'Ein externes Programm, das der Build startet ({task,program,tool,scm,plugin|siehe Log}), ist gescheitert. Der Grund steht in seiner Ausgabe weiter oben im Log.'
+        cause_en: 'An external program started by the build ({task,program,tool,scm,plugin|see log}) failed. The reason is in its output further up in the log.'
+      # Jedes Plugin formuliert es anders. Nicht dabei: Plugins, die Java oder Maven selbst starten oder eine eigene Regel haben (z. B. 29)
+      - regex: 'Failed to execute goal (?!\S*maven-(?:release|invoker|gpg|javadoc|site|surefire|failsafe|compiler)-plugin|\S*spring-boot-maven-plugin)\S+ .*\b[Ee]xit(?:ed)? ?(?:with )?(?:code|status|value)[:= ]{0,3}(?<exit3>-?[1-9]\d{0,9})\b'
+        cause: 'Ein externes Programm, das {plugin|der Build} startet, ist mit Code {exit3} gescheitert. Der Grund steht in seiner Ausgabe weiter oben im Log.'
+        cause_en: 'An external program started by {plugin|the build} failed with code {exit3}. The reason is in its output further up in the log.'
     extract:
       - 'Failed to run task: ''(?<task>[^'']+)'' failed'
       - 'Failed to execute goal [^\s:]+:(?<plugin>[^\s:]+):'
@@ -979,6 +1087,11 @@ rules:
       - regex: 'An API incompatibility was encountered while executing (?<plugin>[^\s:]+:[^\s:]+:[^\s:]+)(?::[^\s:]+)?: (?<detail>.+)'
         cause: 'Das Plugin {plugin} passt nicht zu dieser Maven- oder Java-Version oder zu einer unter dem Plugin eingetragenen Dependency: {detail}'
         cause_en: 'The plugin {plugin} does not fit this Maven or Java version or a dependency declared below the plugin: {detail}'
+      # ASM in älteren Plugins (shade, jacoco, bnd …) kennt nur die Class-Dateien bis zu seinem Erscheinen
+      - regex: 'Failed to execute goal (?<plugin>[^\s:]+:[^\s:]+:[^\s:]+):\S+ .*Unsupported class file major version (?<major>\d{2})(?!\d)'
+        cause: 'Das Plugin {plugin} kann Class-Dateien der Version {major} nicht lesen (61 = Java 17, 65 = Java 21, 69 = Java 25): Das Plugin ist älter als das Java, für das die Klassen gebaut sind.'
+        cause_en: 'The plugin {plugin} cannot read class files of version {major} (61 = Java 17, 65 = Java 21, 69 = Java 25): the plugin is older than the Java the classes were built for.'
+        confidence: certain
     extract:
       - 'while executing (?<plugin>[^\s:]+:[^\s:]+:[^\s:]+)'
       - '^-{20,80}: (?:NoClassDefFoundError|ClassNotFoundException): (?<class>[\w/.$]+)'
@@ -1035,11 +1148,11 @@ rules:
     category_en: 'Java program failed'
     priority: 56
     confidence: certain
-    description: Programme, die exec:java (exec-maven-plugin) in der JVM von Maven startet. exec:exec startet eigene Prozesse, siehe Regel 25.
+    description: Programme, die exec:java (exec-maven-plugin) in der JVM von Maven oder das spring-boot-maven-plugin startet. exec:exec startet eigene Prozesse, siehe Regel 25.
     outsideTests: true
     patterns:
       # „occured“ schreiben ältere Plugin-Versionen (1.4, 3.0). Die Meldung einer ClassNotFoundException ist nur der Klassenname
-      - regex: 'An exception occurr?ed while executing the Java class\. (?<class>(?:[\w$]+\.)+[A-Z][\w$]*[a-z][\w$]*)$'
+      - regex: 'An exception occurr?ed while executing the Java class\. (?:java\.lang\.ClassNotFoundException: )?(?<class>(?:[\w$]+[./\\])+[A-Z][\w$]*[a-z][\w$]*)$'
         cause: 'exec:java findet die Klasse {class} nicht. Ist es die Hauptklasse, ist sie noch nicht kompiliert oder in exec.mainClass falsch geschrieben; sonst fehlt eine Dependency im Runtime-Classpath.'
         cause_en: 'exec:java does not find the class {class}. If it is the main class, it is not compiled yet or misspelled in exec.mainClass; otherwise a dependency is missing on the runtime classpath.'
         confidence: likely
@@ -1051,6 +1164,13 @@ rules:
       - regex: 'An exception occurr?ed while executing the Java class\.(?: null(?=:|\s*$):?)?(?: InvocationTargetException:)?(?: (?<detail>\S.*?))?\s*$'
         cause: 'Das Java-Programm, das der Build mit exec:java startet, ist mit einer Ausnahme abgebrochen: {detail|siehe Log}'
         cause_en: 'The Java program started by the build with exec:java ended with an exception: {detail|see log}'
+      - regex: 'spring-boot-maven-plugin:\S+ .*(?:Application finished|Process terminated) with exit code: (?<exit>-?\d+)'
+        cause: 'Die Anwendung, die das spring-boot-maven-plugin startet, hat sich mit Code {exit} beendet. Der Grund steht in ihrer Ausgabe weiter oben im Log.'
+        cause_en: 'The application started by the spring-boot-maven-plugin ended with code {exit}. The reason is in its output further up in the log.'
+        fix:
+          type: manual
+          label: 'Die Ausgabe der Anwendung über „BUILD FAILURE“ lesen; oft steht dort „APPLICATION FAILED TO START“ mit dem Grund'
+          label_en: 'Read the output of the application above “BUILD FAILURE”; it often says “APPLICATION FAILED TO START” with the reason'
     unless:
       # Dann passen Classpath, JDK oder Speicher nicht; das erklären die Regeln 5, 10 und 12 genauer
       - 'java\.lang\.(?:NoSuchMethodError|NoClassDefFoundError|UnsupportedClassVersionError|OutOfMemoryError): '
@@ -1068,6 +1188,15 @@ rules:
     confidence: certain
     description: Kein Build-Problem, aber der häufigste Grund für BUILD FAILURE – damit es nicht als „unbekannt“ endet.
     patterns:
+      # Der Grund steht in der Zeile danach (BuildFailure.searchableLines); ohne Meldung ist es „null“
+      - regex: 'There was an error in the forked process: (?:null|(?<detail>\S.*))$'
+        cause: 'Die Test-JVM hat den Lauf abgebrochen, bevor alle Tests fertig waren: {detail|ohne Meldung}'
+        cause_en: 'The test JVM aborted the run before all tests were done: {detail|no message}'
+        confidence: likely
+        fix:
+          type: manual
+          label: 'Den Stacktrace in target/surefire-reports/*.dumpstream lesen: Meist scheitert ein TestNG- oder JUnit-Listener oder die Vorbereitung der Tests'
+          label_en: 'Read the stack trace in target/surefire-reports/*.dumpstream: usually a TestNG or JUnit listener or the test setup fails'
       - 'There are test failures'
       - 'There were test failures'
       - 'Tests run: \d+, Failures: (?<failures>[1-9]\d*)'

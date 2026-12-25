@@ -58,7 +58,17 @@ public final class BuildFailure {
      */
     public static final int MAX_LINE_LENGTH = 4000;
 
-    /** Alle Fehlertexte zeilenweise und ohne Duplikate – das ist der Suchraum der Regeln. */
+    /**
+     * Surefire nennt den Grund für den Abbruch der Test-JVM erst in der Zeile danach: „There was an error in the
+     * forked process“, dann nur {@code org/testng/TestNG}. Für sich allein sagt diese Zeile nichts. TestNG
+     * bricht seine Meldung noch einmal um: „org.testng.TestNGException:“, dann „Cannot find class …“.
+     */
+    private static final String FORK_ERROR = "There was an error in the forked process";
+
+    /**
+     * Alle Fehlertexte zeilenweise und ohne Duplikate – das ist der Suchraum der Regeln. Hinter
+     * „There was an error in the forked process“ steht zusätzlich eine Zeile mit dem Grund aus der Folgezeile.
+     */
     public List<String> searchableLines() {
         return searchableLines(true, true);
     }
@@ -71,6 +81,7 @@ public final class BuildFailure {
     /** Wie {@link #searchableLines(boolean)}; ohne {@code withWeak} fehlen {@link ErrorRecord#isWeak() schwache} Fehler. */
     public List<String> searchableLines(boolean withTestOutput, boolean withWeak) {
         Set<String> seen = new LinkedHashSet<String>();
+        String forkReason = null;   // Anfang der zusammengesetzten Zeile, solange der Grund noch aussteht
         for (ErrorRecord e : errors) {
             if (!withTestOutput && e.isTestOutput() || !withWeak && e.isWeak()) {
                 continue;
@@ -81,9 +92,20 @@ public final class BuildFailure {
                 }
                 // Exception-Texte von Maven enthalten selbst "[ERROR] "-Präfixe
                 String t = line.trim().replaceFirst("^(?:\\[(?:ERROR|FATAL|WARNING)\\]\\s*)+", "").trim();
-                if (!t.isEmpty() && !t.equals("@")) {
-                    seen.add(t);
+                if (t.isEmpty() || t.equals("@")) {
+                    continue;
                 }
+                if (t.endsWith(FORK_ERROR)) {
+                    forkReason = FORK_ERROR + ":";
+                } else if (forkReason != null) {
+                    if (t.endsWith(":")) {
+                        forkReason += " " + t;
+                    } else {
+                        seen.add(t.startsWith("at ") ? forkReason : forkReason + " " + t);
+                        forkReason = null;
+                    }
+                }
+                seen.add(t);
             }
         }
         return new ArrayList<String>(seen);
