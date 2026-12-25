@@ -11,6 +11,7 @@
 
 - *Build Doctor* recognises Java programs that fail in `exec:java` (exec-maven-plugin): the card shows the exception of the program, or names the main class that is missing or not compiled.
 - *JDK does not fit* covers a release the JDK no longer supports in the old form too (`Source option 1.5 is no longer supported`) and in German, Japanese and Chinese. The card advises to raise the release, not to switch to an older JDK.
+- *JDK does not fit* recognises a JDK that is too old for the project (`invalid target release: 25`, `release version 25 not supported`) in German, Japanese and Chinese as well.
 
 ### Changed
 

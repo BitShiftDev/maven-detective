@@ -7,6 +7,8 @@ import io.github.bitshiftdev.mavendetective.core.io.EventLog;
 import io.github.bitshiftdev.mavendetective.core.io.MavenLogParser;
 import io.github.bitshiftdev.mavendetective.core.model.BuildFailure;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.io.StringReader;
@@ -209,6 +211,31 @@ class LogCatalogTest {
         assertTrue(d.getCause().contains("kann Java 5 nicht mehr als Ziel erzeugen"), d.getCause());
     }
 
+    /** Das JDK ist zu alt für das verlangte Release; Wortlaut aus Läufen mit JDK 11, 17 und 21. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "error: invalid target release: 25", "Fehler: Ungültiges Zielrelease: 25", "エラー: 25は無効なターゲット・リリースです", "错误: 无效的目标发行版：25",
+        "error: invalid source release: 25", "Fehler: Ungültiges Quellrelease: 25", "エラー: 25は無効なソース・リリースです", "错误: 无效的源发行版：25",
+        "error: release version 25 not supported", "Fehler: Releaseversion 25 nicht unterstützt",
+        "エラー: リリース・バージョン25はサポートされていません", "错误: 不支持发行版本 25",
+    })
+    void tooNewReleaseIsNamedInEveryJavacLanguage(String message) {
+        Diagnosis d = doctor.diagnose(MavenLogParser.parse(fatalCompilerError(message)), isolatedEnvironment()).get(0);
+        assertEquals("jdk-mismatch", d.getRuleId());
+        assertTrue(d.getCause().contains("verlangt Java 25,"), d.getCause());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "error: release version 1.8 not supported", "Fehler: Releaseversion 1.8 nicht unterstützt",
+        "エラー: リリース・バージョン1.8はサポートされていません", "错误: 不支持发行版本 1.8",
+    })
+    void oldFormInReleaseIsExplainedInEveryJavacLanguage(String message) {
+        Diagnosis d = doctor.diagnose(MavenLogParser.parse(fatalCompilerError(message)), isolatedEnvironment()).get(0);
+        assertEquals("jdk-mismatch", d.getRuleId());
+        assertTrue(d.getCause().contains("1.8 ist dort ungültig, richtig ist 8"), d.getCause());
+    }
+
     @Test
     void failedJavaProgramIsExplainedByItsOwnMessage() throws Exception {
         for (String name : new String[] {"exec-java-exception", "old-plugin-invocation-target", "maven4-exec-java"}) {
@@ -244,6 +271,11 @@ class LogCatalogTest {
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    private static String fatalCompilerError(String message) {
+        return "[ERROR] Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.13.0:compile (default-compile)"
+                + " on project shop-core: Fatal error compiling: " + message + " -> [Help 1]\n";
     }
 
     private static Path log(String name) throws URISyntaxException {

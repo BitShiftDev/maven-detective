@@ -209,8 +209,10 @@ rules:
     category_en: 'JDK does not fit'
     priority: 80
     patterns:
-      - 'invalid target release: (?<required>[\d.]+)'
-      - regex: 'release version (?<release>1\.(?<required>\d+)) not supported'
+      # JDK älter als das verlangte Release, in allen vier javac-Sprachen; im Japanischen steht die Zahl vorn
+      - '(?:invalid target release: |Ungültiges Zielrelease: |无效的目标发行版：)(?<required>[\d.]+)'
+      - '(?<![\d.])(?<required>[\d.]+)は無効な(?:ターゲット|ソース)・リリースです'
+      - regex: '(?:release version (?=\S+ not supported)|Releaseversion (?=\S+ nicht unterstützt)|リリース・バージョン(?=[\d.]+はサポートされていません)|不支持发行版本 )(?<release>1\.(?<required>\d+))'
         cause: '<release> versteht nur die kurze Schreibweise: {release} ist dort ungültig, richtig ist {required}. Die alte Form 1.x gilt nur für <source> und <target>.'
         cause_en: '<release> only understands the short form: {release} is invalid there, {required} is right. The old form 1.x only works for <source> and <target>.'
         confidence: certain
@@ -218,8 +220,8 @@ rules:
           type: manual
           label: '<release>{required}</release> bzw. maven.compiler.release={required} setzen'
           label_en: 'Set <release>{required}</release> or maven.compiler.release={required}'
-      - 'release version (?<required>\d+) not supported'
-      - 'invalid source release: (?<required>[\d.]+)'
+      - '(?:release version (?=\S+ not supported)|Releaseversion (?=\S+ nicht unterstützt)|リリース・バージョン(?=[\d.]+はサポートされていません)|不支持发行版本 )(?<required>\d+)(?![\d.])'
+      - '(?:invalid source release: |Ungültiges Quellrelease: |无效的源发行版：)(?<required>[\d.]+)'
       - 'class file version (?<classVersion>\d+)\.\d+\), this version of the Java Runtime only recognizes class file versions up to (?<runtimeClassVersion>\d+)'
       - 'class file has wrong version (?<classVersion>\d+)\.\d+, should be (?<runtimeClassVersion>\d+)'
       - 'UnsupportedClassVersionError'
