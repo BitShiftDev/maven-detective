@@ -18,14 +18,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Fixture-Vorrat und Maven wie im Job core-and-extension (build.yml): Derselbe Schlüssel holt den Cache von main,
+      # sonst lüde der Lauf alles neu und Central drosselte ihn (HTTP 429)
+      - name: Cache-Schlüssel der Fixtures
+        run: |
+          echo "reference" > .fixture-cache-key
+          echo "FIXTURE_CACHE=$HOME/.m2/repository" >> "$GITHUB_ENV"
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 21
+          cache: maven
+          cache-dependency-path: |
+            .fixture-cache-key
+            fixtures/**/pom.xml
+            fixtures/maven-versions.txt
       # Kein Gradle-Cache: Er hielte die heruntergeladene IDE (mehrere GB), siehe build.yml
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-disabled: true
+      - name: Maven (Referenzversion) installieren
+        run: |
+          version=$(awk -F'|' '$2 ~ /reference/ { gsub(/ /, "", $1); print $1 }' fixtures/maven-versions.txt)
+          bash fixtures/install-maven.sh "$version" "$RUNNER_TEMP/maven" >> "$GITHUB_PATH"
       - name: Tests (Kern, Plugin, Fixtures mit echtem Maven)
         run: ./gradlew :core:test :maven-extension:test :intellij-plugin:test :maven-extension:fixtureTest
 

@@ -6,9 +6,9 @@ change. What is already done is in the [changelog](CHANGELOG.md).
 **The goal stays the same:** know why your Maven build failed. One sentence of cause, backed by evidence from your own
 files, and the same diagnosis in the IDE, in the terminal and in CI.
 
-## Now: the next release
+## Now: version 0.1.7
 
-These changes are finished in `main` and listed under [Unreleased](CHANGELOG.md#unreleased).
+These changes make up version 0.1.7. The [changelog](CHANGELOG.md#017---2026-12-25) has the full list.
 
 - **28 instead of 15 kinds of failure**, among them ordinary compiler errors, rejected deploys, overloaded repositories, Lombok, Javadoc, quality checks and a full disk.
 - **Maven 4** supported from release candidate `4.0.0-rc-7`, including POM model 4.1.0.
