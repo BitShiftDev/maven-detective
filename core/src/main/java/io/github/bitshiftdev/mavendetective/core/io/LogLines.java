@@ -8,9 +8,10 @@ import java.util.List;
 import java.util.regex.Pattern;
 
 /**
- * Zeilen eines Logs ohne ANSI-Farben und ohne den Umbruch einer Konsole ({@link ConsoleWrap}). Ob ein Log
- * umbrochen ist, zeigt erst das ganze Log. Dafür werden höchstens {@value #MAX_CONSOLE_LINES} Zeilen
- * gehalten; längere Logs laufen unverändert durch, ohne dass sie in den Speicher passen müssen.
+ * Zeilen eines Logs ohne ANSI-Farben, ohne Zitatzeichen und Docker-Sekunden ({@link BlockPrefix}) und ohne den
+ * Umbruch einer Konsole ({@link ConsoleWrap}). Beides zeigt erst das Log im Zusammenhang. Dafür werden höchstens
+ * {@value #MAX_CONSOLE_LINES} Zeilen gehalten; längere Logs laufen unverändert durch, ohne dass sie in den
+ * Speicher passen müssen.
  */
 final class LogLines {
 
@@ -42,11 +43,19 @@ final class LogLines {
         while (lines.size() < MAX_CONSOLE_LINES) {
             line = readLine();
             if (line == null) {
-                return ConsoleWrap.undo(lines);
+                return withoutCopyTraces(lines);
             }
             lines.add(line);
         }
         return lines;
+    }
+
+    /**
+     * Reihenfolge rückwärts zur Entstehung: Docker schreibt die Sekunden, die Konsole bricht um, und wer das
+     * zitiert, setzt sein Zeichen vor jede umbrochene Zeile.
+     */
+    private static List<String> withoutCopyTraces(List<String> lines) {
+        return BlockPrefix.DOCKER_SECONDS.strip(ConsoleWrap.undo(BlockPrefix.QUOTE.strip(lines)));
     }
 
     private String readLine() throws IOException {

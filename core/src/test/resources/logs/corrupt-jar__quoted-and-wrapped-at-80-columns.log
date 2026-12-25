@@ -1,0 +1,59 @@
+The build fails since this morning:
+
+> [INFO] Scanning for projects...
+> [INFO]
+> [INFO] -----------------------< com.acme.shop:shop-web >-----------------------
+> [INFO] Building shop-web 1.0-SNAPSHOT
+> [INFO]   from pom.xml
+> [INFO] --------------------------------[ jar ]---------------------------------
+> [INFO]
+> [INFO] --- resources:3.3.1:resources (default-resources) @ shop-web ---
+> [INFO] skip non existing resourceDirectory /work/shop/src/main/resources
+> [INFO]
+> [INFO] --- compiler:3.13.0:compile (default-compile) @ shop-web ---
+> [INFO] Recompiling the module because of changed source code.
+> [INFO] Compiling 1 source file with javac [debug target 8] to target/classes
+> [INFO] -------------------------------------------------------------
+> [ERROR] COMPILATION ERROR :
+> [INFO] -------------------------------------------------------------
+> [ERROR] error reading /root/.m2/repository/org/apache/commons/commons-lang3/3.14
+> .0/commons-lang3-3.14.0.jar; error in opening zip file
+> [ERROR] error reading /root/.m2/repository/org/apache/commons/commons-lang3/3.14
+> .0/commons-lang3-3.14.0.jar; cannot read zip file
+> [ERROR] /work/shop/src/main/java/com/acme/shop/App.java:[3,32] package org.apach
+> e.commons.lang3 does not exist
+> [ERROR] /work/shop/src/main/java/com/acme/shop/App.java:[7,28] cannot find symbo
+> l
+>   symbol:   variable StringUtils
+>   location: class com.acme.shop.App
+> [INFO] 4 errors
+> [INFO] -------------------------------------------------------------
+> [INFO] ------------------------------------------------------------------------
+> [INFO] BUILD FAILURE
+> [INFO] ------------------------------------------------------------------------
+> [INFO] Total time:  0.898 s
+> [INFO] Finished at: 2026-12-25T19:09:19Z
+> [INFO] ------------------------------------------------------------------------
+> [ERROR] Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.
+> 13.0:compile (default-compile) on project shop-web: Compilation failure: Compila
+> tion failure:
+> [ERROR] error reading /root/.m2/repository/org/apache/commons/commons-lang3/3.14
+> .0/commons-lang3-3.14.0.jar; error in opening zip file
+> [ERROR] error reading /root/.m2/repository/org/apache/commons/commons-lang3/3.14
+> .0/commons-lang3-3.14.0.jar; cannot read zip file
+> [ERROR] /work/shop/src/main/java/com/acme/shop/App.java:[3,32] package org.apach
+> e.commons.lang3 does not exist
+> [ERROR] /work/shop/src/main/java/com/acme/shop/App.java:[7,28] cannot find symbo
+> l
+> [ERROR]   symbol:   variable StringUtils
+> [ERROR]   location: class com.acme.shop.App
+> [ERROR] -> [Help 1]
+> [ERROR]
+> [ERROR] To see the full stack trace of the errors, re-run Maven with the -e swit
+> ch.
+> [ERROR] Re-run Maven using the -X switch to enable full debug logging.
+> [ERROR]
+> [ERROR] For more information about the errors and possible solutions, please rea
+> d the following articles:
+> [ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureExc
+> eption

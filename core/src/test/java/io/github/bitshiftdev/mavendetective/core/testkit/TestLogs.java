@@ -5,8 +5,8 @@ import java.util.Map;
 
 /**
  * Dieselbe Maven-Logzeile so, wie sie verschiedene Umgebungen ausgeben: blanke Konsole, mit
- * ANSI-Farben, mit Zeitstempeln von GitHub Actions, Jenkins und Logback, mit GitLab-Stream-Kennung
- * und mit Windows-Zeilenende. Für {@code @MethodSource}: Name der Variante → Zeile.
+ * ANSI-Farben, mit Zeitstempeln von GitHub Actions, Jenkins und Logback, mit GitLab-Stream-Kennung,
+ * aus einem Docker-Build, als Zitat und mit Windows-Zeilenende. Für {@code @MethodSource}: Name der Variante → Zeile.
  */
 public final class TestLogs {
 
@@ -28,6 +28,13 @@ public final class TestLogs {
         out.put("gitlab", "2026-11-12T06:48:01.123456Z 01O " + plain);
         out.put("gitlab-fortsetzung", "2026-11-12T06:48:01.123456Z 00E+ " + plain);
         out.put("millisekunden", "1234 [main] " + plain);
+        out.put("docker-build", "#12 18070.1 " + plain);
+        out.put("docker-zusammenfassung", "18070.1 " + plain);
+        out.put("docker-github-actions", "2026-11-12T06:48:01.1234567Z #12 0.532 " + plain);
+        out.put("zitat", "> " + plain);
+        out.put("zitat-doppelt", ">> " + plain);
+        out.put("zitat-im-zitat", "> > " + plain);
+        out.put("zitat-docker-build", "> #12 18070.1 " + plain);
         return out;
     }
 

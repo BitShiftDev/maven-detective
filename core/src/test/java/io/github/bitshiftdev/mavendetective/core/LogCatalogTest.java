@@ -65,6 +65,32 @@ class LogCatalogTest {
         assertTrue(failures.isEmpty(), String.join("\n", failures));
     }
 
+    /**
+     * Zitiert oder aus einem Docker-Build kopiert hat jedes Log dieselbe Ursache wie ohne das Präfix. Ausgenommen
+     * sind Logs, die so nicht vorkommen (Docker schreibt vor ganze Zeilen, nicht vor den Rest einer umbrochenen),
+     * und das eine Log ohne jedes Maven-Level: Dort ist ein Zitatzeichen nicht als solches zu erkennen.
+     */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"> ", ">> ", "#12 18070.1 ", "18070.1 ", "> #12 0.532 ", "> 0.532 "})
+    void prefixBeforeEveryLineDoesNotChangeTheDiagnosis(String prefix) throws Exception {
+        Environment env = isolatedEnvironment();
+        List<String> failures = new ArrayList<>();
+        for (Path log : logs()) {
+            String name = log.getFileName().toString();
+            if (name.equals("no-pom__file-option.log") || name.contains("wrapped") && prefix.contains(".")) {
+                continue;
+            }
+            String expected = name.split("__")[0];
+            String text = new String(Files.readAllBytes(log), StandardCharsets.UTF_8);
+            String prefixed = prefix + text.replace("\n", "\n" + prefix);
+            List<String> ids = ruleIds(doctor.diagnose(MavenLogParser.parse(prefixed), env));
+            if (ids.isEmpty() || !expected.equals(ids.get(0))) {
+                failures.add(name + ": " + ids);
+            }
+        }
+        assertTrue(failures.isEmpty(), String.join("\n", failures));
+    }
+
     @Test
     void everyRuleHasEnoughLogs() throws Exception {
         Map<String, Long> perRule = logs().stream()

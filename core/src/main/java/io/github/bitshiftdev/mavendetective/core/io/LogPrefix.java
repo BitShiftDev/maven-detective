@@ -3,10 +3,12 @@ package io.github.bitshiftdev.mavendetective.core.io;
 /**
  * Zerlegt eine Logzeile (ohne ANSI-Farben) in Maven-Level und Text. CI-Systeme und Logger setzen vor
  * {@code [ERROR]} eigene Präfixe: Zeitstempel ({@code 2026-11-12T06:48:01.123Z}, {@code 2026-11-12 06:48:01},
- * {@code [06:48:01]}), Thread-Namen ({@code [main]}), Millisekunden seit Start ({@code 1234}) oder
- * Stream-Kennungen (GitLab {@code 01O}). Vor einem Level werden bis zu {@value #MAX_TOKENS} solcher Teile
- * übersprungen. Ohne Level fällt nur ein Präfix weg, der mit Datum oder Uhrzeit beginnt – sonst wäre
- * „3 errors“ nicht mehr von einem Präfix zu unterscheiden.
+ * {@code [06:48:01]}), Thread-Namen ({@code [main]}), Millisekunden seit Start ({@code 1234}),
+ * Stream-Kennungen (GitLab {@code 01O}) oder Schritt und Sekunden eines Docker-Builds ({@code #12 18070.1}).
+ * Vor einem Level werden bis zu {@value #MAX_TOKENS} solcher Teile übersprungen, davor auch Zitatzeichen
+ * ({@code > }). Ohne Level fällt nur ein Präfix weg, der mit Datum oder Uhrzeit beginnt, und der Zähler von
+ * Docker – sonst wäre „3 errors“ nicht mehr von einem Präfix zu unterscheiden. Zitatzeichen und Sekunden vor
+ * Zeilen ohne Level erkennt erst der Block, in dem sie stehen ({@link BlockPrefix}).
  *
  * <p>Jeder Teil ist höchstens {@value #MAX_TOKEN} Zeichen lang; die Zerlegung läuft ohne Regex und
  * bleibt auch bei sehr langen Zeilen linear.
@@ -17,7 +19,7 @@ public final class LogPrefix {
     private static final int MAX_TOKEN = 64;
     private static final String[] LEVELS = {"FATAL", "ERROR", "WARNING", "WARN", "INFO", "DEBUG"};
 
-    private enum Kind { TIME, DATE, NUMBER, STREAM, THREAD }
+    private enum Kind { TIME, DATE, NUMBER, STREAM, THREAD, DOCKER_STEP, SECONDS }
 
     private final String level;
     private final String text;
@@ -34,7 +36,7 @@ public final class LogPrefix {
     public String getText() { return text; }
 
     public static LogPrefix parse(String line) {
-        int pos = 0;
+        int pos = quoteEnd(line);
         for (int i = 0; i <= MAX_TOKENS; i++) {
             String lvl = levelAt(line, pos);
             if (lvl != null) {
@@ -60,7 +62,25 @@ public final class LogPrefix {
         return new LogPrefix(null, line.substring(withoutLevelPrefix(line)));
     }
 
-    /** Länge eines Präfixes, das mit Datum oder Uhrzeit beginnt; dahinter nur Uhrzeit, Thread, Stream. */
+    /** Ende der Zitatzeichen am Zeilenanfang ({@code > }, {@code >> }, {@code > > }) samt einem Leerzeichen; sonst 0. */
+    static int quoteEnd(String line) {
+        int end = 0;
+        while (end < line.length() && line.charAt(end) == '>') {
+            end = skipOneSpace(line, end + 1);
+        }
+        return end;
+    }
+
+    /** Ende einer Sekundenangabe am Zeilenanfang ({@code 2.232 }) samt einem Leerzeichen; sonst 0. */
+    static int secondsEnd(String line) {
+        int end = tokenEnd(line, 0);
+        return end < 0 || kind(line, 0, end) != Kind.SECONDS ? 0 : skipOneSpace(line, end);
+    }
+
+    /**
+     * Länge eines Präfixes, das mit Datum oder Uhrzeit beginnt; dahinter nur Uhrzeit, Thread, Stream. Der Zähler
+     * eines Docker-Builds darf folgen oder allein stehen.
+     */
     private static int withoutLevelPrefix(String line) {
         int pos = 0;
         for (int i = 0; i < MAX_TOKENS; i++) {
@@ -77,7 +97,18 @@ public final class LogPrefix {
             }
             pos = next;
         }
-        return pos;
+        return dockerCounterEnd(line, pos);
+    }
+
+    /** Hinter {@code #12 18070.1 } ab {@code pos}; {@code pos} selbst, wenn dort kein Zähler steht ({@code #12 DONE}). */
+    private static int dockerCounterEnd(String line, int pos) {
+        int stepEnd = tokenEnd(line, pos);
+        if (stepEnd < 0 || kind(line, pos, stepEnd) != Kind.DOCKER_STEP) {
+            return pos;
+        }
+        int seconds = skipSpace(line, stepEnd);
+        int end = tokenEnd(line, seconds);
+        return end < 0 || kind(line, seconds, end) != Kind.SECONDS ? pos : skipSpace(line, end);
     }
 
     private static String levelAt(String line, int pos) {
@@ -125,15 +156,15 @@ public final class LogPrefix {
             return Kind.TIME;
         }
         int len = end - start;
-        boolean digits = true;
-        for (int i = start; i < end; i++) {
-            if (!isDigit(line.charAt(i))) {
-                digits = false;
-                break;
-            }
-        }
-        if (digits) {
+        int digits = digitsEnd(line, start, end);
+        if (digits == end) {
             return Kind.NUMBER;
+        }
+        if (digits > start && line.charAt(digits) == '.' && digits + 1 < end && digitsEnd(line, digits + 1, end) == end) {
+            return Kind.SECONDS;
+        }
+        if (line.charAt(start) == '#' && len > 1 && digitsEnd(line, start + 1, end) == end) {
+            return Kind.DOCKER_STEP;
         }
         if (len == 10 && isDigits(line, start, 4) && isDigits(line, start + 5, 2) && isDigits(line, start + 8, 2)) {
             char a = line.charAt(start + 4);
@@ -162,6 +193,15 @@ public final class LogPrefix {
         return false;
     }
 
+    /** Erste Stelle in {@code [start, end)} ohne Ziffer, sonst {@code end}. */
+    private static int digitsEnd(String line, int start, int end) {
+        int i = start;
+        while (i < end && isDigit(line.charAt(i))) {
+            i++;
+        }
+        return i;
+    }
+
     private static boolean isDigits(String s, int start, int count) {
         for (int i = start; i < start + count; i++) {
             if (!isDigit(s.charAt(i))) {
@@ -173,6 +213,10 @@ public final class LogPrefix {
 
     private static boolean isDigit(char c) {
         return c >= '0' && c <= '9';
+    }
+
+    private static int skipOneSpace(String line, int pos) {
+        return pos < line.length() && line.charAt(pos) == ' ' ? pos + 1 : pos;
     }
 
     private static int skipSpace(String line, int pos) {

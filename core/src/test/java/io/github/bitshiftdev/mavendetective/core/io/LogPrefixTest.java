@@ -67,6 +67,9 @@ class LogPrefixTest {
         "a b c d e [ERROR] x",
         "[sehr-langer-thread-name-der-ueber-vierundsechzig-zeichen-hinausgeht-und-weiter] [ERROR] x",
         "1 2 3 4 5 [ERROR] x",
+        "a > [ERROR] x",
+        "12.11.2026.1 [ERROR] x",
+        "#a 1.5 [ERROR] x",
     })
     void levelIsOnlyRecognisedAtTheStartOrBehindAShortPrefix(String line) {
         assertNull(LogPrefix.parse(line).getLevel(), line);
@@ -89,6 +92,15 @@ class LogPrefixTest {
         "1234 Downloading x                       | 1234 Downloading x",
         "3 errors                                 | 3 errors",
         "`\tat org.x.Y.z(Y.java:1)`              | `\tat org.x.Y.z(Y.java:1)`",
+        "#12 18070.1 Downloading x                | Downloading x",
+        "`#12 18070.1 `                           | ``",
+        "#12 18070.1                              | ``",
+        "2026-11-12T06:48:01Z #12 0.5 Downloading | Downloading",
+        "#12 DONE 0.3s                            | #12 DONE 0.3s",
+        "#12 ERROR: process did not complete      | #12 ERROR: process did not complete",
+        "18070.1 Downloading x                    | 18070.1 Downloading x",
+        "1.5 GB free                              | 1.5 GB free",
+        "> but was: <b>                           | > but was: <b>",
     })
     void withoutLevelOnlyADateOrTimePrefixIsStripped(String line, String text) {
         LogPrefix p = LogPrefix.parse(line);
@@ -112,10 +124,12 @@ class LogPrefixTest {
         }
         String line = sb.toString();
         String spaces = "[ERROR] " + repeat(' ', 200_000) + "x";
+        String quotes = repeat('>', 200_000) + "x";
 
         assertTimeoutPreemptively(Duration.ofSeconds(1), () -> {
             LogPrefix.parse(line);
             LogPrefix.parse(spaces);
+            LogPrefix.parse(quotes);
         });
     }
 
