@@ -118,8 +118,9 @@ Only a confirmed cause is called `certain`.
 | 28 | Git directory missing | Plugins that read Git data from an unpacked archive or a Docker build |
 | 29 | Java program failed | `exec:java` (exec-maven-plugin): the exception of the program, a main class that is missing or not compiled |
 
-On 30 failed builds of 30 open-source projects that the catalog had not seen before, it named the right cause for 28
-([how this was measured](docs/catalog-measurement.md)).
+On 140 logs of failed builds that the catalog had not seen before (Windows, releases and mixed CI runs), it named the
+right cause for 85 (61 %), a wrong one for 11 and none for 44
+([how this was measured, and what it still misses](docs/catalog-measurement.md)).
 
 Missing a classic? The catalog is plain YAML – [add your own rule](#extend-the-error-catalog).
 
