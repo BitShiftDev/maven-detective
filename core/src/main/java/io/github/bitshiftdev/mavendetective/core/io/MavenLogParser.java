@@ -4,7 +4,6 @@ import io.github.bitshiftdev.mavendetective.core.model.BuildFailure;
 import io.github.bitshiftdev.mavendetective.core.model.ErrorRecord;
 import io.github.bitshiftdev.mavendetective.core.model.SessionInfo;
 
-import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.Reader;
 import java.io.StringReader;
@@ -16,11 +15,11 @@ import java.util.regex.Pattern;
 /**
  * Fallback, wenn keine Events vorliegen: liest die Textausgabe von Maven (Konsole, CI-Log, kopierter
  * Text) und macht daraus ein {@link BuildFailure}. Versteht Logs mit und ohne Zeitstempel,
- * ANSI-Farben und den {@code [ERROR]}-Präfix von Maven 3 und 4.
+ * ANSI-Farben und den {@code [ERROR]}-Präfix von Maven 3 und 4. Zeilen, die eine Konsole hart umbrochen hat,
+ * werden vorher zusammengefügt ({@link ConsoleWrap}).
  */
 public final class MavenLogParser {
 
-    private static final Pattern ANSI = Pattern.compile("\u001B\\[[0-9;]*[A-Za-z]");
     /**
      * Beginn einer Testausgabe von Surefire/Failsafe: Kopf eines gescheiterten Tests
      * ({@code … <<< FAILURE!}) oder die Liste in der Zusammenfassung ({@code Errors:}).
@@ -59,13 +58,12 @@ public final class MavenLogParser {
 
     public static BuildFailure parse(Reader reader) throws IOException {
         BuildFailure failure = new BuildFailure(BuildFailure.Source.LOG);
-        BufferedReader br = new BufferedReader(reader);
-        String raw;
+        LogLines lines = new LogLines(reader);
+        String line;
         boolean previousWasError = false;
         boolean inTestOutput = false;
         List<String> loose = new ArrayList<String>();
-        while ((raw = br.readLine()) != null) {
-            String line = raw.indexOf('\u001B') >= 0 ? ANSI.matcher(raw).replaceAll("") : raw;
+        while ((line = lines.next()) != null) {
             LogPrefix parsed = LogPrefix.parse(line);
             String text = parsed.getText();
             readSessionHints(text, failure);

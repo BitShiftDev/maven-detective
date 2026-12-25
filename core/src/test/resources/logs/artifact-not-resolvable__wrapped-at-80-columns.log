@@ -1,0 +1,34 @@
+[INFO] Scanning for projects...
+[INFO]
+[INFO] -----------------------< com.acme.shop:shop-web >-----------------------
+[INFO] Building shop-web 1.0-SNAPSHOT
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+Downloading from central: https://repo.maven.apache.org/maven2/org/apache/common
+s/commons-lang3/3.99.0/commons-lang3-3.99.0.pom
+[WARNING] The POM for org.apache.commons:commons-lang3:jar:3.99.0 is missing, no
+ dependency information available
+Downloading from central: https://repo.maven.apache.org/maven2/org/apache/common
+s/commons-lang3/3.99.0/commons-lang3-3.99.0.jar
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  0.657 s
+[INFO] Finished at: 2026-12-25T19:01:27Z
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal on project shop-web: Could not resolve dependenci
+es for project com.acme.shop:shop-web:jar:1.0-SNAPSHOT
+[ERROR] dependency: org.apache.commons:commons-lang3:jar:3.99.0 (compile)
+[ERROR]         Could not find artifact org.apache.commons:commons-lang3:jar:3.9
+9.0 in central (https://repo.maven.apache.org/maven2)
+[ERROR]
+[ERROR] -> [Help 1]
+[ERROR]
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e swit
+ch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR]
+[ERROR] For more information about the errors and possible solutions, please rea
+d the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/DependencyReso
+lutionException

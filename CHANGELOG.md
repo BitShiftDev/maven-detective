@@ -11,6 +11,10 @@
 
 - CLI: `evaluate` counts wrong causes and "unknown" separately and prints the range the true hit rate most likely lies in. The new label `none` in `labels.properties` marks causes without a rule; they always count as missed.
 
+### Fixed
+
+- Logs copied from the Windows console: lines the console cut at the window width, even in the middle of a word, are joined again before the *Build Doctor* looks for the cause. Logs that are not wrapped are read as before.
+
 ## [0.1.7] - 2026-12-25
 
 ### Added
