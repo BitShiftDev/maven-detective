@@ -17,7 +17,7 @@ Japanese forms with class before verb (`…のクラス・ファイルが見つ�
 2 ≥3 test logs core/src/test/resources/logs/<rule-id>__<description>.log; variants: Maven 3.9 / Maven 4 or second message form / CI prefix or Windows / other javac locale
   LogCatalogTest: every file diagnosed as rule in its name; every rule ≥ MIN_LOGS_PER_RULE = 3 logs
   Windows log with CRLF: `crlf` in file name (.gitattributes exempts it from LF normalisation)
-  raw material: fixture runs keep logs in build/fixture-logs/<maven-version>/; real logs of other projects: github.com/chains-project/bump (measuring: docs/catalog-measurement.md; NEVER tune on the set you report)
+  raw material: fixture runs keep logs in build/fixture-logs/<maven-version>/; real logs of other projects: github.com/chains-project/bump (measuring: docs/catalog-measurement.md, draw logs with tools/measurement/collect.py; NEVER tune on the set you report)
 3 near misses: logs-negative/<rule-id>__<description>.log ⇒ rule in no diagnosis (warnings instead of errors, 403/ZipException/ClassNotFoundException from tests)
 4 two errors: logs-multi/<higher-rule>+<lower-rule>__<description>.log ⇒ higher priority first, other follows; name ordered by priority
 5 reproducible ⇒ fixture (refs/extension-ci.md)
