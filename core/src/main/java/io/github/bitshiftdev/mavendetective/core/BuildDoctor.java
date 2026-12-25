@@ -127,8 +127,10 @@ public final class BuildDoctor {
     private Diagnosis apply(Rule rule, BuildFailure failure, Environment env, List<String> allLines, ProjectPoms poms,
                             boolean withWeak, Cancellation cancel) {
         List<String> lines = rule.isOutsideTests() ? failure.searchableLines(false, withWeak) : allLines;
+        // auch schwache Zeilen: Die Ausnahme eines Programms steht im Log ohne [ERROR] und kann eine Regel ausschließen
+        List<String> unlessLines = failure.searchableLines(!rule.isOutsideTests(), true);
         for (Pattern unless : rule.getUnless()) {
-            for (String line : lines) {
+            for (String line : unlessLines) {
                 if (unless.matcher(line).find()) {
                     return null;
                 }

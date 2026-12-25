@@ -7,6 +7,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- *Build Doctor* recognises Java programs that fail in `exec:java` (exec-maven-plugin): the card shows the exception of the program, or names the main class that is missing or not compiled.
+- *JDK does not fit* covers a release the JDK no longer supports in the old form too (`Source option 1.5 is no longer supported`) and in German, Japanese and Chinese. The card advises to raise the release, not to switch to an older JDK.
+
 ### Changed
 
 - CLI: `evaluate` counts wrong causes and "unknown" separately and prints the range the true hit rate most likely lies in. The new label `none` in `labels.properties` marks causes without a rule; they always count as missed.

@@ -10,7 +10,7 @@
 #               Einträge sind Regex-Text oder ein Mapping mit regex/cause/fix/confidence.
 #               Benannte Gruppen (?<name>…) werden zu Variablen für cause und fix.
 #   extract     Regex nur zum Auslesen von Variablen (lösen die Regel nicht aus)
-#   unless      Regex, bei deren Treffer die Regel nicht greift
+#   unless      Regex, bei deren Treffer die Regel nicht greift; sieht auch Ausnahmen aus Zeilen ohne [ERROR]
 #   outsideTests true = Zeilen aus gescheiterten Tests (Surefire/Failsafe-Ausgabe) zählen nicht. Für
 #               Maven-Probleme, deren Muster auch in Meldungen der Anwendung stehen (403, ZipException).
 #   checks      Prüfungen (Java, siehe core/check), in Reihenfolge. Die erste bestätigende
@@ -223,10 +223,15 @@ rules:
       - 'class file version (?<classVersion>\d+)\.\d+\), this version of the Java Runtime only recognizes class file versions up to (?<runtimeClassVersion>\d+)'
       - 'class file has wrong version (?<classVersion>\d+)\.\d+, should be (?<runtimeClassVersion>\d+)'
       - 'UnsupportedClassVersionError'
-      - regex: '(?:Source|Target) option (?<required>\d+) is no longer supported'
+      # Vier javac-Sprachen; ältere JDKs schreiben „1.5“, neuere „5“ (JDK 11 beides in einem Lauf)
+      - regex: '(?:(?:Source|Target) option |(?:Quell|Ziel)option |(?:ソース|ターゲット)・オプション|不再支持(?:源|目标)选项 )(?:1\.)?(?<required>\d+)(?: is no longer supported| wird nicht mehr unterstützt|は現在サポートされていません|。)'
         cause: 'Das JDK des Maven-Laufs (Java {runner|neu}) kann Java {required} nicht mehr als Ziel erzeugen; das Projekt muss ein höheres Release setzen.'
         cause_en: 'The JDK of the Maven run (Java {runner|new}) can no longer produce Java {required} as a target; the project has to set a higher release.'
         confidence: certain
+        fix:
+          type: manual
+          label: 'maven.compiler.release bzw. source und target anheben; den kleinsten erlaubten Wert nennt die Meldung'
+          label_en: 'Raise maven.compiler.release or source and target; the message names the lowest value allowed'
       - regex: 'Cannot find matching toolchain definitions|Requested toolchain specification did not match any configured toolchain'
         cause: 'Das Projekt verlangt per Toolchains ein bestimmtes JDK, in ~/.m2/toolchains.xml ist aber keins passend eingetragen.'
         cause_en: 'The project requires a specific JDK via toolchains, but ~/.m2/toolchains.xml has no matching entry.'
@@ -1020,6 +1025,37 @@ rules:
       type: manual
       label: 'Mit git clone holen bzw. .git aus .dockerignore streichen; sonst beim git-commit-id-Plugin <failOnNoGitDirectory>false</failOnNoGitDirectory> setzen'
       label_en: 'Fetch it with git clone or remove .git from .dockerignore; otherwise set <failOnNoGitDirectory>false</failOnNoGitDirectory> for the git-commit-id plugin'
+
+  # ---------------------------------------------------------------- 29 (Erweiterung)
+  - id: java-program-failed
+    number: 29
+    category: Java-Programm gescheitert
+    category_en: 'Java program failed'
+    priority: 56
+    confidence: certain
+    description: Programme, die exec:java (exec-maven-plugin) in der JVM von Maven startet. exec:exec startet eigene Prozesse, siehe Regel 25.
+    outsideTests: true
+    patterns:
+      # „occured“ schreiben ältere Plugin-Versionen (1.4, 3.0). Die Meldung einer ClassNotFoundException ist nur der Klassenname
+      - regex: 'An exception occurr?ed while executing the Java class\. (?<class>(?:[\w$]+\.)+[A-Z][\w$]*[a-z][\w$]*)$'
+        cause: 'exec:java findet die Klasse {class} nicht. Ist es die Hauptklasse, ist sie noch nicht kompiliert oder in exec.mainClass falsch geschrieben; sonst fehlt eine Dependency im Runtime-Classpath.'
+        cause_en: 'exec:java does not find the class {class}. If it is the main class, it is not compiled yet or misspelled in exec.mainClass; otherwise a dependency is missing on the runtime classpath.'
+        confidence: likely
+        fix:
+          type: manual
+          label: 'mvn compile exec:java aufrufen und den vollen Klassennamen in exec.mainClass prüfen'
+          label_en: 'Call mvn compile exec:java and check the full class name in exec.mainClass'
+      # Ohne Meldung steht dort „null“, bei älteren Versionen gefolgt vom Namen der Ausnahme oder der Meldung ihrer Ursache
+      - regex: 'An exception occurr?ed while executing the Java class\.(?: null(?=:|\s*$):?)?(?: InvocationTargetException:)?(?: (?<detail>\S.*?))?\s*$'
+        cause: 'Das Java-Programm, das der Build mit exec:java startet, ist mit einer Ausnahme abgebrochen: {detail|siehe Log}'
+        cause_en: 'The Java program started by the build with exec:java ended with an exception: {detail|see log}'
+    unless:
+      # Dann passen Classpath, JDK oder Speicher nicht; das erklären die Regeln 5, 10 und 12 genauer
+      - 'java\.lang\.(?:NoSuchMethodError|NoClassDefFoundError|UnsupportedClassVersionError|OutOfMemoryError): '
+    fix:
+      type: manual
+      label: 'Den Stacktrace weiter oben im Log lesen: Der Fehler liegt meist im Programm oder in seinen Argumenten (exec.args), nicht in Maven'
+      label_en: 'Read the stack trace further up in the log: the error is usually in the program or its arguments (exec.args), not in Maven'
 
   # ---------------------------------------------------------------- 13 (Erweiterung)
   - id: test-failures

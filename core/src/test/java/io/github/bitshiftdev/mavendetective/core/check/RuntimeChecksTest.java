@@ -87,6 +87,20 @@ class RuntimeChecksTest {
         assertEquals(2, r.getFixes().size(), r.getFixes().toString());
     }
 
+    /** Mit englischem Text allein riet die Prüfung bei übersetztem javac, auf Java 5 umzustellen. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "[ERROR] Target option 1.5 is no longer supported. Use 1.6 or later.",
+        "[ERROR] Quelloption 5 wird nicht mehr unterstützt. Verwenden Sie 8 oder höher.",
+        "[ERROR] ターゲット・オプション1.5は現在サポートされていません。1.6以降を使用してください。",
+        "[ERROR] 不再支持源选项 5。请使用 6 或更高版本。",
+    })
+    void removedReleaseNeverOffersAnOlderJdkInAnyJavacLanguage(String line) {
+        CheckResult r = bench().runner("21.0.2").var("required", "5").line(line).run(new RuntimeChecks.JdkVersion());
+        assertConfirmed(r);
+        assertNoFix(r.getFixes(), FixAction.SWITCH_JDK);
+    }
+
     @Test
     void toolchainProblemPointsToToolchainsXml() {
         CheckBench b = bench();
