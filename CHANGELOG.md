@@ -7,6 +7,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- CLI: `evaluate` counts wrong causes and "unknown" separately and prints the range the true hit rate most likely lies in. The new label `none` in `labels.properties` marks causes without a rule; they always count as missed.
+
 ## [0.1.7] - 2026-12-25
 
 ### Added
