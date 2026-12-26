@@ -81,6 +81,17 @@ class RepositoryChecksTest {
         assertNotEquals(unauthorized.getCause(), forbidden.getCause(), "403 = Rechte fehlen, nicht Zugangsdaten");
     }
 
+    /** Maven bis 3.6.1 schreibt bei 403 nur „Access denied to: …“; die Zahl fehlt. */
+    @Test
+    void accessDeniedWithoutStatusCountsAsForbidden() {
+        CheckBench b = bench();
+        b.homeFile(".m2/settings.xml", "<settings><servers><server><id>nexus</id></server></servers></settings>");
+        b.var("repoId", "nexus").var("repoUrl", NEXUS);
+        CheckResult withStatus = b.var("status", "403").run(new RepositoryChecks.ServerId());
+        CheckResult withoutStatus = b.var("status", null).var("forbidden", "Access denied").run(new RepositoryChecks.ServerId());
+        assertEquals(withStatus.getCause(), withoutStatus.getCause());
+    }
+
     @Test
     void serverInTheGlobalSettingsCounts() {
         CheckBench b = bench();
@@ -253,6 +264,16 @@ class RepositoryChecksTest {
         CheckResult r = b.var("artifact", "com.x:lib:jar:tests:1.0").run(new RepositoryChecks.CorruptJar());
         assertConfirmed(r);
         assertFirstFix(r.getFixes(), FixAction.DELETE_FILES, "files", jar.toString());
+    }
+
+    @Test
+    void downloadedPomIsOfferedForDeletionButNotOpenedAsZip() {
+        CheckBench b = bench();
+        Path pom = b.repositoryFile("com/x/lib/1.0/lib-1.0.pom", "<html>".getBytes(StandardCharsets.US_ASCII));
+        CheckResult r = b.var("file", pom.toString()).run(new RepositoryChecks.CorruptJar());
+        assertInfo(r);
+        assertEvidence(r.getEvidence(), pom, 1);
+        assertFirstFix(r.getFixes(), FixAction.DELETE_FILES, "files", pom.toString());
     }
 
     @Test

@@ -1,0 +1,37 @@
+Apache Maven 3.9.11 (3e54c93a704957b63ee3494413a2b544fd3d825b)
+Java version: 21.0.13.1, vendor: Ubuntu, runtime: /usr/lib/jvm/java-21
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] ---------------------< com.example.shop:shop-core >---------------------
+[INFO] Building shop-core 1.0.0
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- protoc-jar:3.11.4:run (default) @ shop-core ---
+[INFO] Protoc version: 3.11.4
+protoc-jar: protoc version: 3.11.4, detected platform: linux-x86_64 (linux/amd64)
+protoc-jar: embedded: bin/3.11.4/protoc-3.11.4-linux-x86_64.exe
+protoc-jar: executing: [/tmp/protocjar15672402390410338583/bin/protoc.exe, --version]
+libprotoc 3.11.4
+[INFO] Protoc command: /tmp/protocjar15672402390410338583/bin/protoc.exe
+[INFO] Input directories:
+[INFO]     /home/dev/projects/shop/src/main/protobuf
+[INFO] Output targets:
+[INFO]     java: /home/dev/projects/shop/target/generated-sources (add: main, clean: false, plugin: null, outputOptions: null)
+[INFO] /home/dev/projects/shop/target/generated-sources does not exist. Creating...
+[INFO]     Processing (java): order.proto
+protoc-jar: executing: [/tmp/protocjar15672402390410338583/bin/protoc.exe, -I/home/dev/projects/shop/src/main/protobuf, --java_out=/home/dev/projects/shop/target/generated-sources, /home/dev/projects/shop/src/main/protobuf/order.proto]
+order.proto:4:1: Expected ";".
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  2.427 s
+[INFO] Finished at: 2026-12-25T21:11:39Z
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal com.github.os72:protoc-jar-maven-plugin:3.11.4:run (default) on project shop-core: protoc-jar failed for /home/dev/projects/shop/src/main/protobuf/order.proto. Exit code 1 -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoExecutionException

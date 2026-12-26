@@ -89,9 +89,9 @@ Only a confirmed cause is called `certain`.
 | # | Problem | What Build Doctor checks |
 | --- | --- | --- |
 | 1 | Artifact cannot be resolved | Cached failed downloads (`*.lastUpdated`), offline mode, unknown hosts, unbuilt reactor siblings |
-| 2 | Access denied (401/403) | `<server>` entry for the repository id, missing `settings.xml` |
+| 2 | Access denied (401/403) | `<server>` entry for the repository id, missing `settings.xml`, empty credentials; for downloads and when publishing |
 | 3 | HTTP repository blocked | Mirrors and repositories using `http://` (blocked since Maven 3.8.1) |
-| 4 | Corrupt JAR in the local repo | Opens the JAR from the local repository |
+| 4 | Corrupt JAR in the local repo | Opens the JAR from the local repository, finds web pages that were stored instead of a POM |
 | 5 | JDK does not fit | Required release vs. the JDK Maven actually runs on, toolchains, a JRE without `javac` |
 | 6 | Plugin missing or without version | Unknown prefixes, missing plugin versions and declarations |
 | 7 | Invalid POM | XML errors with line numbers, parent location, `relativePath` |
@@ -104,7 +104,7 @@ Only a confirmed cause is called `certain`.
 | 14 | EAR/WAR/EJB packaging | Modules missing from the EAR, WAR dependency without `<type>war</type>`, missing descriptors |
 | 15 | File locked | A file in `target/` that another program keeps open (Windows) or that belongs to another user (e.g. created by a Docker run as root) |
 | 16 | Repository overloaded or down (429, 5xx) | Advises to wait, cache or use a mirror instead of rebuilding with `-U` right away |
-| 17 | Deploy rejected | Version already published, snapshot sent to a release repository, wrong address, missing `<distributionManagement>` |
+| 17 | Deploy rejected | Version already published, snapshot sent to a release repository, wrong address, server not reachable, violated Nexus staging rules, missing `<distributionManagement>` |
 | 18 | Compiler error in the code | First compiler message with file and line, `-Werror`, incompatible Kotlin metadata |
 | 19 | Lombok does not fit the JDK | JDK of the run and where the project declares Lombok |
 | 20 | Javadoc error | File and line of the faulty comment, missing `javadoc` program |
@@ -112,11 +112,11 @@ Only a confirmed cause is called `certain`.
 | 22 | No disk space | Which file could not be written |
 | 23 | Signing failed | GnuPG missing, no private key, passphrase without a terminal |
 | 24 | No test matches the pattern | `-Dtest`/`-Dit.test` in modules that do not have the test |
-| 25 | External program failed | npm, protoc, Docker and others: not installed, not executable, needs glibc, or failed itself |
+| 25 | External program failed | npm, protoc, Docker, Git and others: not installed, not executable, needs glibc, or failed itself |
 | 26 | Maven plugin does not fit the environment | Missing classes in the plugin, e.g. `plexus-utils` since Maven 3.9, native libraries |
 | 27 | No POM found | Maven started in the wrong directory, wrong `-f` |
 | 28 | Git directory missing | Plugins that read Git data from an unpacked archive or a Docker build |
-| 29 | Java program failed | `exec:java` (exec-maven-plugin): the exception of the program, a main class that is missing or not compiled |
+| 29 | Java program failed | `exec:java` (exec-maven-plugin): the exception of the program, a main class that is missing or not compiled; `spring-boot:run` |
 
 On 140 logs of failed builds that the catalog had not seen before (Windows, releases and mixed CI runs), it named the
 right cause for 85 (61 %), a wrong one for 11 and none for 44

@@ -1,0 +1,24 @@
+Apache Maven 3.9.11 (3e54c93a704957b63ee3494413a2b544fd3d825b)
+Java version: 21.0.13.1, vendor: Ubuntu, runtime: /usr/lib/jvm/java-21
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] ---------------------< com.example.shop:shop-core >---------------------
+[INFO] Building shop-core 1.0.0
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  0.792 s
+[INFO] Finished at: 2026-12-25T21:15:08Z
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal on project shop-core: Could not collect dependencies for project com.example.shop:shop-core:jar:1.0.0
+[ERROR] Failed to read artifact descriptor for com.example.platform:commons:jar:2.1
+[ERROR] 	Caused by: The following artifacts could not be resolved: com.example.platform:commons:pom:2.1 (absent): Could not transfer artifact com.example.platform:commons:pom:2.1 from/to company (https://nexus.example.com/repository/maven-public/): Connect to nexus.example.com:443 [nexus.example.com/203.0.113.7] failed: Connection refused (connect failed)
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/DependencyResolutionException

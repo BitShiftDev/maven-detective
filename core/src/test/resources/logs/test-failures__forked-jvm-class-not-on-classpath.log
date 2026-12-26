@@ -1,0 +1,84 @@
+Apache Maven 3.9.11 (3e54c93a704957b63ee3494413a2b544fd3d825b)
+Java version: 21.0.13.1, vendor: Ubuntu, runtime: /usr/lib/jvm/java-21
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] ---------------------< com.example.shop:shop-core >---------------------
+[INFO] Building shop-core 1.0.0
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ shop-core ---
+[INFO] skip non existing resourceDirectory /home/dev/projects/shop/src/main/resources
+[INFO] 
+[INFO] --- compiler:3.11.0:compile (default-compile) @ shop-core ---
+[INFO] Changes detected - recompiling the module! :source
+[INFO] Compiling 1 source file with javac [debug release 17] to target/classes
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ shop-core ---
+[INFO] skip non existing resourceDirectory /home/dev/projects/shop/src/test/resources
+[INFO] 
+[INFO] --- compiler:3.11.0:testCompile (default-testCompile) @ shop-core ---
+[INFO] Changes detected - recompiling the module! :dependency
+[INFO] Compiling 1 source file with javac [debug release 17] to target/test-classes
+[INFO] 
+[INFO] --- surefire:2.19.1:test (default-test) @ shop-core ---
+
+-------------------------------------------------------
+ T E S T S
+-------------------------------------------------------
+Running TestSuite
+
+Results :
+
+Tests run: 0, Failures: 0, Errors: 0, Skipped: 0
+
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  2.532 s
+[INFO] Finished at: 2026-12-25T21:22:30Z
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:2.19.1:test (default-test) on project shop-core: Execution default-test of goal org.apache.maven.plugins:maven-surefire-plugin:2.19.1:test failed: There was an error in the forked process
+[ERROR] org.testng.TestNGException: 
+[ERROR] 
+[ERROR] Cannot find class in classpath: com.example.shop.CheckoutTest
+[ERROR] 	at org.testng.xml.XmlClass.loadClass(XmlClass.java:74)
+[ERROR] 	at org.testng.xml.XmlClass.init(XmlClass.java:66)
+[ERROR] 	at org.testng.xml.XmlClass.<init>(XmlClass.java:53)
+[ERROR] 	at org.testng.xml.TestNGContentHandler.startElement(TestNGContentHandler.java:581)
+[ERROR] 	at java.xml/com.sun.org.apache.xerces.internal.parsers.AbstractSAXParser.startElement(AbstractSAXParser.java:518)
+[ERROR] 	at java.xml/com.sun.org.apache.xerces.internal.parsers.AbstractXMLDocumentParser.emptyElement(AbstractXMLDocumentParser.java:183)
+[ERROR] 	at java.xml/com.sun.org.apache.xerces.internal.impl.dtd.XMLDTDValidator.emptyElement(XMLDTDValidator.java:752)
+[ERROR] 	at java.xml/com.sun.org.apache.xerces.internal.impl.XMLDocumentFragmentScannerImpl.scanStartElement(XMLDocumentFragmentScannerImpl.java:1387)
+[ERROR] 	at java.xml/com.sun.org.apache.xerces.internal.impl.XMLDocumentFragmentScannerImpl$FragmentContentDriver.next(XMLDocumentFragmentScannerImpl.java:2726)
+[ERROR] 	at java.xml/com.sun.org.apache.xerces.internal.impl.XMLDocumentScannerImpl.next(XMLDocumentScannerImpl.java:605)
+[ERROR] 	at java.xml/com.sun.org.apache.xerces.internal.impl.XMLDocumentFragmentScannerImpl.scanDocument(XMLDocumentFragmentScannerImpl.java:542)
+[ERROR] 	at java.xml/com.sun.org.apache.xerces.internal.parsers.XML11Configuration.parse(XML11Configuration.java:889)
+[ERROR] 	at java.xml/com.sun.org.apache.xerces.internal.parsers.XML11Configuration.parse(XML11Configuration.java:825)
+[ERROR] 	at java.xml/com.sun.org.apache.xerces.internal.parsers.XMLParser.parse(XMLParser.java:141)
+[ERROR] 	at java.xml/com.sun.org.apache.xerces.internal.parsers.AbstractSAXParser.parse(AbstractSAXParser.java:1224)
+[ERROR] 	at java.xml/com.sun.org.apache.xerces.internal.jaxp.SAXParserImpl$JAXPSAXParser.parse(SAXParserImpl.java:637)
+[ERROR] 	at java.xml/com.sun.org.apache.xerces.internal.jaxp.SAXParserImpl.parse(SAXParserImpl.java:326)
+[ERROR] 	at java.xml/javax.xml.parsers.SAXParser.parse(SAXParser.java:197)
+[ERROR] 	at org.testng.xml.XMLParser.parse(XMLParser.java:37)
+[ERROR] 	at org.testng.xml.SuiteXmlParser.parse(SuiteXmlParser.java:16)
+[ERROR] 	at org.testng.xml.SuiteXmlParser.parse(SuiteXmlParser.java:9)
+[ERROR] 	at org.testng.xml.internal.Parser.parse(Parser.java:155)
+[ERROR] 	at org.testng.xml.internal.Parser.parse(Parser.java:241)
+[ERROR] 	at org.testng.TestNG.parseSuite(TestNG.java:326)
+[ERROR] 	at org.testng.TestNG.initializeSuitesAndJarFile(TestNG.java:392)
+[ERROR] 	at org.testng.TestNG.initializeEverything(TestNG.java:1040)
+[ERROR] 	at org.testng.TestNG.run(TestNG.java:1052)
+[ERROR] 	at org.apache.maven.surefire.testng.TestNGExecutor.run(TestNGExecutor.java:281)
+[ERROR] 	at org.apache.maven.surefire.testng.TestNGXmlTestSuite.execute(TestNGXmlTestSuite.java:75)
+[ERROR] 	at org.apache.maven.surefire.testng.TestNGProvider.invoke(TestNGProvider.java:121)
+[ERROR] 	at org.apache.maven.surefire.booter.ForkedBooter.invokeProviderInSameClassLoader(ForkedBooter.java:290)
+[ERROR] 	at org.apache.maven.surefire.booter.ForkedBooter.runSuitesInProcess(ForkedBooter.java:242)
+[ERROR] 	at org.apache.maven.surefire.booter.ForkedBooter.main(ForkedBooter.java:121)
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/PluginExecutionException

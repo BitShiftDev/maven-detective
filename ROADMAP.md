@@ -12,13 +12,14 @@ Version 0.1.7 is [released](CHANGELOG.md#017---2026-12-25). These changes are fi
 
 - **A broader measurement of the catalog:** 140 logs from Windows, failed releases and mixed CI runs. The catalog names the right cause for 85 of them (61 %), see the [report](docs/catalog-measurement.md).
 - **Logs copied from the Windows console, a quote or a Docker build** are read correctly, even with cut lines or a prefix before `[ERROR]`.
-- **Java programs that fail in `exec:java`** have their own card.
+- **Most gaps the measurement found are closed:** rejected credentials and deploys while publishing, failed Git commands and other programs, test JVMs that abort, and the errors of a Maven started by Maven. The [report](docs/catalog-measurement.md#what-is-still-missed) shows the state before; the rate above was measured without these changes.
+- **Java programs that fail in `exec:java` or `spring-boot:run`** have their own card.
 - **JDK does not fit** is recognised for more messages, also in German, Japanese and Chinese.
 
 ## Next
 
 - **Maven 4.0.0:** full support once the final version is out. Until then, CI also tries newer release candidates.
-- **Gaps the measurement found:** 401 and 403 while uploading, rejected deploys, programs started by the build, and tests that fail because of classes or the JDK. The report lists [what is still missed](docs/catalog-measurement.md#what-is-still-missed).
+- **Remaining gaps from the measurement:** old mocking libraries on a newer JDK, wrong toolchains, and programs such as `gcloud` or ProGuard that fail without a clear message. They get a rule where a general one is possible.
 - **More rules from real builds:** reports of [wrong or missing diagnoses](https://github.com/BitShiftDev/maven-detective/issues/new?template=misdiagnosis.yml) decide which ones come first.
 
 ## Later, still open

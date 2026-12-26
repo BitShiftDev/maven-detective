@@ -52,6 +52,13 @@ class LogPrefixTest {
         "[INFO]      | INFO    | ``",
         "[ERROR]x    | ERROR   | x",
         "[ERROR]  x  | ERROR   | ` x`",
+        "[INFO] [ERROR] x     | ERROR   | x",
+        "[INFO] [WARNING] x   | WARNING | x",
+        "[INFO] [INFO] x      | INFO    | x",
+        "[INFO] [ERROR]       | ERROR   | ``",
+        "[INFO] [main] x      | INFO    | [main] x",
+        "[INFO] a [ERROR] x   | INFO    | a [ERROR] x",
+        "[ERROR] [INFO] x     | ERROR   | [INFO] x",
     })
     void everyMavenLevelIsRecognised(String line, String level, String text) {
         LogPrefix p = LogPrefix.parse(line);
@@ -70,6 +77,8 @@ class LogPrefixTest {
         "a > [ERROR] x",
         "12.11.2026.1 [ERROR] x",
         "#a 1.5 [ERROR] x",
+        "Error [ERROR] x",
+        "Fehler: [ERROR] x",
     })
     void levelIsOnlyRecognisedAtTheStartOrBehindAShortPrefix(String line) {
         assertNull(LogPrefix.parse(line).getLevel(), line);
@@ -91,6 +100,7 @@ class LogPrefixTest {
         "[main] Downloading x                     | [main] Downloading x",
         "1234 Downloading x                       | 1234 Downloading x",
         "3 errors                                 | 3 errors",
+        "Error: Unable to access jarfile x        | Error: Unable to access jarfile x",
         "`\tat org.x.Y.z(Y.java:1)`              | `\tat org.x.Y.z(Y.java:1)`",
         "#12 18070.1 Downloading x                | Downloading x",
         "`#12 18070.1 `                           | ``",

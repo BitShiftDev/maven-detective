@@ -1,0 +1,79 @@
+Apache Maven 3.9.11 (3e54c93a704957b63ee3494413a2b544fd3d825b)
+Java version: 21.0.13.1, vendor: Ubuntu, runtime: /usr/lib/jvm/java-21
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] ---------------------< com.example.shop:shop-core >---------------------
+[INFO] Building shop-core 1.0.0-SNAPSHOT
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- release:3.1.1:prepare (default-cli) @ shop-core ---
+[INFO] starting prepare goal, composed of 17 phases: check-poms, scm-check-modifications, check-dependency-snapshots, create-backup-poms, map-release-versions, input-variables, map-development-versions, rewrite-poms-for-release, generate-release-poms, run-preparation-goals, scm-commit-release, scm-tag, rewrite-poms-for-development, remove-release-poms, run-completion-goals, scm-commit-development, end-release
+[INFO] 1/17 prepare:check-poms
+[INFO] 2/17 prepare:scm-check-modifications
+[INFO] Verifying that there are no local modifications...
+[INFO]   ignoring changes on: **/pom.xml.releaseBackup, **/pom.xml.next, **/pom.xml.tag, **/pom.xml.branch, **/release.properties, **/pom.xml.backup
+[INFO] Executing: /bin/sh -c cd '/home/dev/projects/shop' && 'git' 'rev-parse' '--show-prefix'
+[INFO] Working directory: /home/dev/projects/shop
+[INFO] Executing: /bin/sh -c cd '/home/dev/projects/shop' && 'git' 'status' '--porcelain' '.'
+[INFO] Working directory: /home/dev/projects/shop
+[INFO] 3/17 prepare:check-dependency-snapshots
+[INFO] Checking dependencies and plugins for snapshots ...
+[INFO] 4/17 prepare:create-backup-poms
+[INFO] Creating pom.xml backup with .releaseBackup suffix
+[INFO] 5/17 prepare:map-release-versions
+[INFO] 6/17 prepare:input-variables
+[INFO] 7/17 prepare:map-development-versions
+[INFO] 8/17 prepare:rewrite-poms-for-release
+[INFO] Transforming pom.xml shop-core 'shop-core'...
+[INFO] 9/17 prepare:generate-release-poms
+[INFO] Not generating release POMs
+[INFO] 10/17 prepare:run-preparation-goals
+[INFO] Executing goals 'validate'...
+[INFO] [INFO] Scanning for projects...
+[INFO] [INFO] 
+[INFO] [INFO] ---------------------< com.example.shop:shop-core >---------------------
+[INFO] [INFO] Building shop-core 1.0.0
+[INFO] [INFO]   from pom.xml
+[INFO] [INFO] --------------------------------[ jar ]---------------------------------
+[INFO] [INFO] ------------------------------------------------------------------------
+[INFO] [INFO] BUILD SUCCESS
+[INFO] [INFO] ------------------------------------------------------------------------
+[INFO] [INFO] Total time:  0.071 s
+[INFO] [INFO] Finished at: 2026-12-25T21:12:43Z
+[INFO] [INFO] ------------------------------------------------------------------------
+[INFO] 11/17 prepare:scm-commit-release
+[INFO] Checking in modified POMs...
+[INFO] Executing: /bin/sh -c cd '/home/dev/projects/shop' && 'git' 'add' '--' 'pom.xml'
+[INFO] Working directory: /home/dev/projects/shop
+[INFO] Executing: /bin/sh -c cd '/home/dev/projects/shop' && 'git' 'rev-parse' '--show-prefix'
+[INFO] Working directory: /home/dev/projects/shop
+[INFO] Executing: /bin/sh -c cd '/home/dev/projects/shop' && 'git' 'status' '--porcelain' '.'
+[INFO] Working directory: /home/dev/projects/shop
+[INFO] Executing: /bin/sh -c cd '/home/dev/projects/shop' && 'git' 'commit' '--verbose' '-F' '/tmp/maven-scm-1667323039.commit'
+[INFO] Working directory: /home/dev/projects/shop
+[INFO] Executing: /bin/sh -c cd '/home/dev/projects/shop' && 'git' 'symbolic-ref' 'HEAD'
+[INFO] Working directory: /home/dev/projects/shop
+[INFO] Executing: /bin/sh -c cd '/home/dev/projects/shop' && 'git' 'push' 'file:///srv/git/shop.git' 'refs/heads/main:refs/heads/main'
+[INFO] Working directory: /home/dev/projects/shop
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  6.314 s
+[INFO] Finished at: 2026-12-25T21:12:43Z
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-release-plugin:3.1.1:prepare (default-cli) on project shop-core: Unable to commit files
+[ERROR] Provider message:
+[ERROR] The git-push command failed.
+[ERROR] Command output:
+[ERROR] remote: remote: You are not allowed to push code to protected branches on this project.        
+[ERROR] To file:///srv/git/shop.git
+[ERROR]  ! [remote rejected] main -> main (pre-receive hook declined)
+[ERROR] error: failed to push some refs to 'file:///srv/git/shop.git'
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException

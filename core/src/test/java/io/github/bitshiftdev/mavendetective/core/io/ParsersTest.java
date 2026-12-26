@@ -3,6 +3,7 @@ package io.github.bitshiftdev.mavendetective.core.io;
 import io.github.bitshiftdev.mavendetective.core.catalog.RuleCatalog;
 import io.github.bitshiftdev.mavendetective.core.catalog.Template;
 import io.github.bitshiftdev.mavendetective.core.model.BuildFailure;
+import io.github.bitshiftdev.mavendetective.core.testkit.TestLogs;
 import org.junit.jupiter.api.Test;
 
 import java.io.StringReader;
@@ -136,6 +137,31 @@ class ParsersTest {
         assertTrue(f.searchableLines().contains("bad @ /p/pom.xml, line 6, column 17"));
     }
 
+    /** Surefire schreibt den Grund in die Zeile danach; erst zusammen lassen sie sich deuten. */
+    @Test
+    void reasonOfAForkErrorIsJoinedWithTheLineBefore() {
+        BuildFailure f = MavenLogParser.parse(TestLogs.log(
+                "[ERROR] There was an error in the forked process",
+                "[ERROR] ",
+                "[ERROR] org/testng/TestNG",
+                "[ERROR] \tat org.x.ForkStarter.fork(ForkStarter.java:733)"));
+        assertEquals(Arrays.asList("There was an error in the forked process",
+                "There was an error in the forked process: org/testng/TestNG", "org/testng/TestNG",
+                "at org.x.ForkStarter.fork(ForkStarter.java:733)"), f.searchableLines());
+    }
+
+    /** TestNG beginnt seine Meldung mit einem Zeilenumbruch. */
+    @Test
+    void reasonOfAForkErrorMayFollowTheExceptionName() {
+        BuildFailure f = MavenLogParser.parse(TestLogs.log(
+                "[ERROR] There was an error in the forked process",
+                "[ERROR] org.testng.TestNGException: ",
+                "[ERROR] ",
+                "[ERROR] Cannot find class in classpath: com.example.CheckoutTest"));
+        assertTrue(f.searchableLines().contains("There was an error in the forked process: org.testng.TestNGException: "
+                + "Cannot find class in classpath: com.example.CheckoutTest"), f.searchableLines().toString());
+    }
+
     @Test
     void templatesUseFallbacksAndAlternatives() {
         Map<String, String> vars = new HashMap<>();
@@ -194,9 +220,9 @@ class ParsersTest {
         assertEquals("3 errors", LogPrefix.parse("3 errors").getText());
         assertNull(LogPrefix.parse("3 errors").getLevel());
         assertEquals("Downloading from central: x", LogPrefix.parse("2026-11-12T06:48:01Z Downloading from central: x").getText());
-        // Ein Level im Text ist kein Präfix: "[INFO] [ERROR] x" bleibt INFO
-        assertEquals("INFO", LogPrefix.parse("[INFO] [ERROR] x").getLevel());
-        assertEquals("[ERROR] x", LogPrefix.parse("[INFO] [ERROR] x").getText());
+        // Ein Level im Text ist kein Präfix; direkt hinter [INFO] ist es die Ausgabe eines Maven im Maven
+        assertEquals("INFO", LogPrefix.parse("[INFO] Text [ERROR] x").getLevel());
+        assertEquals("ERROR", LogPrefix.parse("[INFO] [ERROR] x").getLevel());
         assertNull(LogPrefix.parse("some text [ERROR] x").getLevel());
         assertEquals("ERROR", LogPrefix.parse("[ERROR]").getLevel());
         assertEquals("", LogPrefix.parse("[ERROR]").getText());

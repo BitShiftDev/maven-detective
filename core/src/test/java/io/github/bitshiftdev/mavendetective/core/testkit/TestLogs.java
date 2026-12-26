@@ -31,6 +31,10 @@ public final class TestLogs {
         out.put("docker-build", "#12 18070.1 " + plain);
         out.put("docker-zusammenfassung", "18070.1 " + plain);
         out.put("docker-github-actions", "2026-11-12T06:48:01.1234567Z #12 0.532 " + plain);
+        out.put("github-actions-weboberflaeche", "Error: " + plain);
+        out.put("github-actions-weboberflaeche-zeit", "2026-11-12T06:48:01.1234567Z Error:  " + plain);
+        out.put("maven-in-maven", "[INFO] " + plain);
+        out.put("maven-in-maven-github-actions", "2026-11-12T06:48:01.1234567Z [INFO] " + plain);
         out.put("zitat", "> " + plain);
         out.put("zitat-doppelt", ">> " + plain);
         out.put("zitat-im-zitat", "> > " + plain);

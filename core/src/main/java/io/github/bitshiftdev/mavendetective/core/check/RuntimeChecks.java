@@ -127,10 +127,10 @@ final class RuntimeChecks {
     /** Datei und Zeile zur Meldung aus {@code message}: javac, Kotlin und Javadoc schreiben die Stelle verschieden. */
     static final class CompilerMessage implements Check {
         private static final int MAX_DETAILS = 3;
-        /** {@code A.java:[3,8]}, {@code A.kt: (3, 8)}, {@code file:///w/A.kt:3:8} und {@code A.java:3:}. */
+        /** {@code A.java:[3,8]}, {@code A.kt: (3, 8)}, {@code file:///w/A.kt:3:8}, {@code A.java:3:} und {@code A.groovy: 3: }. */
         private static final Pattern PLACE = Pattern.compile("(?<![^\\s:\\[(])(?:file://)?(?:/(?=[A-Za-z]:))?("
                 + Text.absolutePath("java|kt|groovy")
-                + "|[^\\s:\\[\\\\/][^\\s:\\[]*\\.(?:java|kt|groovy)):(?:\\[| ?\\()?(\\d{1,9})(?!\\d)");
+                + "|[^\\s:\\[\\\\/][^\\s:\\[]*\\.(?:java|kt|groovy)):(?:\\[| ?\\(| (?=\\d{1,9}: ))?(\\d{1,9})(?!\\d)");
         /** Erläuterung unter der Meldung in jeder Sprache: {@code required: int}, {@code Ursache: …}. */
         private static final Pattern DETAIL = Pattern.compile("^\\p{L}{1,20}: +\\S");
 

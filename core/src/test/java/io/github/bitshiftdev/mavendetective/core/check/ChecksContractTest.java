@@ -41,8 +41,8 @@ class ChecksContractTest {
 
     /** Variablen, die Prüfungen lesen (Namen aus den Regex-Gruppen des Katalogs). */
     private static final String[] VARS = {
-        "artifact", "class", "classVersion", "dir", "failedModule", "file", "member", "message", "module", "moduleType", "package",
-        "plugin", "pluginArtifact", "prefix", "project", "repoId", "repoUrl", "required", "rule", "runner",
+        "artifact", "class", "classVersion", "dir", "failedModule", "file", "forbidden", "member", "message", "module", "moduleType",
+        "package", "plugin", "pluginArtifact", "prefix", "project", "repoId", "repoUrl", "required", "rule", "runner",
         "runtimeClassVersion", "sourceFile", "status",
     };
 
