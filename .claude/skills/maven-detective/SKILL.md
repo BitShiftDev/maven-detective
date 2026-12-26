@@ -11,7 +11,7 @@ intellij-plugin: tool window "Maven Detective", MavenRunListener, FixRunner, ins
 fixtures/: one project per error category, triggers it on purpose
 language: code comments, commit messages, catalog base texts German; every Markdown published on GitHub (README, CHANGELOG, CONTRIBUTING, RELEASING, docs/) English
 local only, gitignored, never commit: `Maven Detective – *.md` (Plugin-Konzept = roadmap + gates, UI-Plan, Plan 0.1.3, Plan Maven-Versionen, Testplan, Abnahme 0.1.3), STATUS.local.md (state + Nächste Schritte; read before larger features)
-Gate 1 measured 2026-12-24: 28 of 30 fresh real logs right (docs/catalog-measurement.md)
+Gate 1: 2026-12-24 28 of 30 right (dependency updates only); 2026-12-25 85 of 140 (windows, release, mixed; catalog 9c54c641) (docs/catalog-measurement.md)
 open: plugin never clicked through in runIde (A1–A6, preflight, log navigator, U1–U6); English texts not proofread by native speaker; Gate 2 = verifyPlugin (network ⇒ CI only)
 
 [rules]

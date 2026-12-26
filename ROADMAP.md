@@ -6,20 +6,19 @@ change. What is already done is in the [changelog](CHANGELOG.md).
 **The goal stays the same:** know why your Maven build failed. One sentence of cause, backed by evidence from your own
 files, and the same diagnosis in the IDE, in the terminal and in CI.
 
-## Now: version 0.1.7
+## Now: version 0.1.8
 
-These changes make up version 0.1.7. The [changelog](CHANGELOG.md#017---2026-12-25) has the full list.
+Version 0.1.7 is [released](CHANGELOG.md#017---2026-12-25). These changes are finished and come with 0.1.8. The [changelog](CHANGELOG.md#unreleased) has the full list.
 
-- **28 instead of 15 kinds of failure**, among them ordinary compiler errors, rejected deploys, overloaded repositories, Lombok, Javadoc, quality checks and a full disk.
-- **Maven 4** supported from release candidate `4.0.0-rc-7`, including POM model 4.1.0.
-- **Diagnosis as JSON and SARIF**, so GitHub code scanning can show the cause on the pull request.
-- **Profiles count:** preflight, dependency views and checks evaluate active profiles like Maven does.
-- **Credentials masked** in every output.
+- **A broader measurement of the catalog:** 140 logs from Windows, failed releases and mixed CI runs. The catalog names the right cause for 85 of them (61 %), see the [report](docs/catalog-measurement.md).
+- **Logs copied from the Windows console, a quote or a Docker build** are read correctly, even with cut lines or a prefix before `[ERROR]`.
+- **Java programs that fail in `exec:java`** have their own card.
+- **JDK does not fit** is recognised for more messages, also in German, Japanese and Chinese.
 
 ## Next
 
 - **Maven 4.0.0:** full support once the final version is out. Until then, CI also tries newer release candidates.
-- **A broader measurement of the catalog:** more real logs from Windows, and more failures that do not come from a dependency update, such as rejected deploys, signing or a full disk. The [current measurement](docs/catalog-measurement.md#limits) hardly covers them.
+- **Gaps the measurement found:** 401 and 403 while uploading, rejected deploys, programs started by the build, and tests that fail because of classes or the JDK. The report lists [what is still missed](docs/catalog-measurement.md#what-is-still-missed).
 - **More rules from real builds:** reports of [wrong or missing diagnoses](https://github.com/BitShiftDev/maven-detective/issues/new?template=misdiagnosis.yml) decide which ones come first.
 
 ## Later, still open

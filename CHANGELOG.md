@@ -16,6 +16,7 @@
 ### Changed
 
 - CLI: `evaluate` counts wrong causes and "unknown" separately and prints the range the true hit rate most likely lies in. The new label `none` in `labels.properties` marks causes without a rule; they always count as missed.
+- The error catalog is measured on a broader sample: 140 logs of failed builds on Windows, failed releases and mixed CI runs, instead of 30 builds that broke after a dependency update. As of 2026-12-25 it names the right cause for 85 of them (61 %), version 0.1.7 for 84 (60 %). The [report](https://github.com/BitShiftDev/maven-detective/blob/main/docs/catalog-measurement.md) lists the results per group and what is still missed.
 
 ### Fixed
 
