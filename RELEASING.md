@@ -1,10 +1,11 @@
 # Releasing
 
-A release consists of three artifacts built from the same commit: the IntelliJ plugin (`maven-detective-<v>.zip`), the command line tool (`maven-detective-cli-<v>.jar`) and the Maven extension (`maven-detective-extension-<v>.jar`). The command line tool and the extension are also published to Maven Central. The GitHub release, the JetBrains Marketplace and Maven Central are handled by two workflows:
+A release consists of three artifacts built from the same commit: the IntelliJ plugin (`maven-detective-<v>.zip`), the command line tool (`maven-detective-cli-<v>.jar`) and the Maven extension (`maven-detective-extension-<v>.jar`). The command line tool and the extension are also published to Maven Central. The GitHub release, the JetBrains Marketplace and Maven Central are handled by three workflows:
 
 | Workflow | Trigger | Result |
 | --- | --- | --- |
-| `release.yml` | Tag `v<version>` pushed | Tests, build, signed plugin, **draft** of a GitHub release with all artifacts, `SHA256SUMS` and the changelog section as text; builds the Central artifacts as a dry run (unsigned). Three jobs: `test` and `build` run with a read-only token, only `draft` may write and runs no build code |
+| `tag.yml` | Started by hand (*Run workflow* on `main`), also from a phone | Checks version, changelog, `neues.yml` and the build of `main`, then creates the tag `v<version>` and starts `release.yml` |
+| `release.yml` | Tag `v<version>` pushed, or started by `tag.yml` | Tests, build, signed plugin, **draft** of a GitHub release with all artifacts, `SHA256SUMS` and the changelog section as text; builds the Central artifacts as a dry run (unsigned). Three jobs: `test` and `build` run with a read-only token, only `draft` may write and runs no build code |
 | `publish.yml` | Draft published on GitHub (or manually with tag and target) | Job `marketplace`: upload to the Marketplace; pre-release versions (`0.2.0-beta.1`) → channel `eap`. Job `maven-central`: signed bundle to the Central Portal |
 
 Published to Maven Central:
@@ -88,12 +89,16 @@ Without a signature `centralBundle` fails; it does not accept `-SNAPSHOT` versio
    ```
 
    `releaseNotes` fails if the changelog section is missing. The Plugin Verifier (Gate 2) runs in `build.yml` on `main` – wait for it to be green before tagging.
-4. Commit, then create and push the tag:
+4. Merge the changes into `main` and wait for `build.yml` to be green. Then create the tag in one of two ways:
 
-   ```bash
-   git tag -a vx.y.z -m "Maven Detective x.y.z"
-   git push origin main vx.y.z
-   ```
+   - **On GitHub, also from a phone:** open [Actions → tag](https://github.com/BitShiftDev/maven-detective/actions/workflows/tag.yml), tap *Run workflow*, keep the branch `main` and confirm. The workflow takes the version from `gradle.properties` and stops with a message if something is missing, before the tag exists.
+   - **In the terminal:**
+
+     ```bash
+     git fetch origin main
+     git tag -a vx.y.z -m "Maven Detective x.y.z" origin/main
+     git push origin vx.y.z
+     ```
 
 5. `release.yml` creates the draft. Check the text and the attachments, install the ZIP once via *Install Plugin from Disk…*, then click **Publish release** → `publish.yml` uploads to the Marketplace and the Central Portal.
    With `USER_MANAGED`: review the validated deployment in the portal under *Deployments* and click **Publish**. After 10–30 minutes the version is available on Maven Central (`https://repo1.maven.org/maven2/io/github/bitshiftdev/mavendetective/`).

@@ -1,0 +1,93 @@
+name: tag
+
+# Setzt den Release-Tag ohne Git, auch vom Handy: Actions → tag → Run workflow (Branch main).
+# Die Version kommt aus gradle.properties, der Tag zeigt auf den neuesten Commit von main, dessen Build grün sein muss.
+# Danach läuft release.yml wie nach einem Tag aus dem Terminal und legt den Entwurf an.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tag
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Schreibrechte, deshalb ohne Checkout und ohne Code aus dem Repository
+    permissions:
+      contents: write   # Tag anlegen
+      actions: write    # Build prüfen, release.yml starten
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Nur von main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Bitte mit dem Branch main starten, nicht mit $GITHUB_REF_NAME"
+          exit 1
+
+      # Was release.yml am Tag prüft, schon hier prüfen: Ein falscher Tag müsste erst wieder gelöscht werden
+      - name: Version prüfen
+        run: |
+          datei() { gh api -H "Accept: application/vnd.github.raw+json" "repos/$GH_REPO/contents/$1?ref=$GITHUB_SHA"; }
+          datei gradle.properties > gradle.properties
+          datei CHANGELOG.md > CHANGELOG.md
+          datei .github/neues.yml > neues.yml
+
+          version=$(sed -n 's/^version=//p' gradle.properties)
+          if [[ "$version" == *-SNAPSHOT ]]; then
+            echo "::error::Auf main steht $version. Zuerst den Pull Request mit der Release-Version mergen"
+            exit 1
+          fi
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::Unerwartete Version in gradle.properties: $version"
+            exit 1
+          fi
+          if ! grep -qF -- "## [$version]" CHANGELOG.md; then
+            echo "::error::In CHANGELOG.md fehlt der Abschnitt für $version"
+            exit 1
+          fi
+          if [[ "$version" != *-* ]] && ! grep -qxF -- "- version: \"$version\"" neues.yml; then
+            echo "::error::In .github/neues.yml fehlt ein Eintrag für $version"
+            exit 1
+          fi
+          # matching-refs antwortet auch ohne Treffer mit 200, ein Fehler der API bricht hier also ab
+          vorhanden=$(gh api "repos/$GH_REPO/git/matching-refs/tags/v$version" --jq ".[] | select(.ref == \"refs/tags/v$version\") | .ref")
+          if [ -n "$vorhanden" ]; then
+            echo "::error::Den Tag v$version gibt es schon. Fehlt nur der Entwurf: Actions → release → Run workflow, dort den Tag v$version wählen"
+            exit 1
+          fi
+          echo "TAG=v$version" >> "$GITHUB_ENV"
+
+      - name: Build von main ist grün
+        run: |
+          ergebnis=$(gh api "repos/$GH_REPO/actions/workflows/build.yml/runs?head_sha=$GITHUB_SHA&event=push&per_page=1" \
+            --jq '.workflow_runs[0] | if . == null then "fehlt" elif .status != "completed" then "läuft noch" else .conclusion end')
+          if [ "$ergebnis" != success ]; then
+            echo "::error::Der Build von main ist nicht grün ($ergebnis). Abwarten oder wiederholen, dann noch einmal starten"
+            exit 1
+          fi
+
+      - name: Tag anlegen
+        run: |
+          objekt=$(gh api "repos/$GH_REPO/git/tags" \
+            -f tag="$TAG" -f message="Maven Detective ${TAG#v}" -f object="$GITHUB_SHA" -f type=commit \
+            -f "tagger[name]=$GITHUB_ACTOR" -f "tagger[email]=$GITHUB_ACTOR_ID+$GITHUB_ACTOR@users.noreply.github.com" \
+            --jq .sha)
+          gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$objekt" --silent
+
+      # Ein Tag, den das GITHUB_TOKEN anlegt, löst „on: push“ nicht aus, ein Start über workflow_dispatch geht
+      - name: release.yml starten
+        run: |
+          gh workflow run release.yml --ref "$TAG"
+          url="$GITHUB_SERVER_URL/$GH_REPO"
+          {
+            echo "Tag \`$TAG\` zeigt auf \`${GITHUB_SHA::8}\`."
+            echo
+            echo "1. [release]($url/actions/workflows/release.yml) baut jetzt den Entwurf."
+            echo "2. Ist der Lauf grün: [Entwurf prüfen und veröffentlichen]($url/releases)."
+          } >> "$GITHUB_STEP_SUMMARY"
