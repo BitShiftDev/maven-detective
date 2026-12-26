@@ -1,6 +1,10 @@
 # Ein Satz je Release für die Website, das neueste zuerst. bitshiftdev.de liest die Datei am Tag des
 # Releases, der Eintrag gehört also vor den Tag. Texte in Anführungszeichen, auf Deutsch und Englisch.
 
+- version: "0.1.8"
+  de: "Findet die Ursache auch in Logs aus der Windows-Konsole, aus Docker-Builds und aus Zitaten. Erklärt gescheiterte Veröffentlichungen genauer und erkennt als 29. Fehlerart Java-Programme, die in exec:java abbrechen."
+  en: "Finds the cause in logs from the Windows console, from Docker builds and from quotes, too. Explains failed releases in more detail and recognizes Java programs that fail in exec:java as the 29th kind of failure."
+
 - version: "0.1.7"
   de: "Erkennt 28 statt 15 Fehlerarten, unterstützt Maven 4 ab 4.0.0-rc-7 und gibt die Diagnose auch als JSON oder SARIF aus. Zugangsdaten erscheinen jetzt maskiert."
   en: "Recognizes 28 instead of 15 kinds of failure, supports Maven 4 from 4.0.0-rc-7 and also outputs the diagnosis as JSON or SARIF. Credentials now show up masked."

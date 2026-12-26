@@ -8,7 +8,7 @@ files, and the same diagnosis in the IDE, in the terminal and in CI.
 
 ## Now: version 0.1.8
 
-Version 0.1.7 is [released](CHANGELOG.md#017---2026-12-25). These changes are finished and come with 0.1.8. The [changelog](CHANGELOG.md#unreleased) has the full list.
+These changes make up version 0.1.8. The [changelog](CHANGELOG.md#018---2026-12-26) has the full list.
 
 - **A broader measurement of the catalog:** 140 logs from Windows, failed releases and mixed CI runs. The catalog names the right cause for 85 of them (61 %), see the [report](docs/catalog-measurement.md).
 - **Logs copied from the Windows console, a quote or a Docker build** are read correctly, even with cut lines or a prefix before `[ERROR]`.
