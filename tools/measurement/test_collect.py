@@ -1,5 +1,6 @@
 """Tests für collect.py, ohne Netz. Aufruf: python3 tools/measurement/test_collect.py"""
 
+import collections
 import contextlib
 import functools
 import http.server
@@ -92,6 +93,22 @@ class GroupTest(unittest.TestCase):
         self.assertEqual([full], self.usable("disk-full", full, f"No space left on device?\n```\n{COMPILER}```"))
 
 
+class SimilarTest(unittest.TestCase):
+
+    def test_same_message_is_found_despite_other_project_path_and_version(self):
+        message = "[ERROR] Failed to execute goal a:check:{} on project {}: {}App.java: Name 'Percent' is wrong\n"
+        logs = {"a-01": message.format("3.1", "one", "C:\\one\\"), "a-02": message.format("3.2", "two", "/home/two/"),
+                "a-03": COMPILER + "[ERROR] There are test failures in this module\n", "a-04": COMPILER.replace("app", "b")}
+        with tempfile.TemporaryDirectory() as folder:
+            for name, text in logs.items():
+                (Path(folder) / f"{name}.log").write_text(text, encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                collect.similar(Path(folder))
+        lines = out.getvalue().splitlines()
+        self.assertEqual(["a-01, a-02", "a-03, a-04"], [line.split(":")[0] for line in lines[:-1]])
+        self.assertIn("Name 'Percent' is wrong", lines[0])
+
+
 class SearchTest(unittest.TestCase):
 
     def test_period_is_split_until_the_search_returns_everything(self):
@@ -119,7 +136,9 @@ class DrawTest(unittest.TestCase):
         self.folder = Path(folder.name)
         excluded = self.folder / "excluded.txt"
         excluded.write_text("# Kommentar\n\nknown/project\n", encoding="utf-8")
-        for name, value in (("EXCLUDED", excluded), ("fetch", self.no_network)):
+        self.repeated = self.folder / "repeated.txt"
+        self.repeated.write_text("", encoding="utf-8")
+        for name, value in (("EXCLUDED", excluded), ("REPEATED", self.repeated), ("fetch", self.no_network)):
             patch = mock.patch.object(collect, name, value)
             patch.start()
             self.addCleanup(patch.stop)
@@ -172,6 +191,28 @@ class DrawTest(unittest.TestCase):
         projects += [r.split("/")[1] for r in rows if r.startswith("mixed,")]
         self.assertEqual(len(projects), len(set(projects)))
         self.assertNotIn("known/project", [p.lower() for p in projects])
+
+    def links(self, files):
+        rows = [row.split(",") for row in files["sources.csv"].decode().splitlines()[1:]]
+        return {file.removesuffix(".log"): link for _, file, link in rows}
+
+    def test_repeated_failures_are_replaced_and_the_others_keep_their_number(self):
+        before = self.links(self.draw(1, self.candidates))
+        removed = {"windows-02", "windows-60", "mixed-05"}
+        self.repeated.write_text("# Kommentar\n" + "\n".join(before[name] for name in removed), encoding="utf-8")
+        after = self.links(self.draw(2, self.candidates))
+        self.assertEqual({n: link for n, link in before.items() if n not in removed},
+                         {n: link for n, link in after.items() if n in before})
+        self.assertEqual({"windows": 2, "mixed": 1}, collections.Counter(n.split("-")[0] for n in after.keys() - before))
+        self.assertEqual(len(after), len(set(after.values())))
+
+    def test_replacement_repeats_nothing_and_takes_no_project_of_another_group(self):
+        drawn = [(1, issue("a/first", 1, "")), (2, issue("a/copy", 1, ""))]
+        rest = iter([(3, issue("a/copy2", 1, "")), (4, issue("B/Other-Group", 1, "")), (5, issue("a/next", 1, "")),
+                     (6, issue("a/late", 1, ""))])
+        repeated = {drawn[1][1]["link"], "https://github.com/a/copy2/issues/1"}
+        final = collect.without_repeated(drawn, rest, {"a/first", "a/copy", "b/other-group"}, repeated)
+        self.assertEqual([(1, "a/first"), (4, "a/next")], [(number, c["project"]) for number, c in final])
 
     def test_existing_logs_are_never_overwritten(self):
         self.draw(1, self.candidates)

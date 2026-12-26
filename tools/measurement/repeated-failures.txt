@@ -1,0 +1,30 @@
+# Logs, die denselben Fehler zeigen wie ein früher gezogenes Log aus einem anderen Projekt: `draw` lässt sie aus.
+# Ein Link je Zeile, wie in sources.csv.
+
+# Messung vom 2026-12-25, wie windows-01: Kopien derselben Kursaufgabe, Checkstyle beanstandet die Variable „Percent“
+https://github.com/AndreiZotov/JavaQAmvn4.1/issues/1
+https://github.com/AlexPanasko/javaqa3maven/issues/1
+https://github.com/alexander2602qa/JHW04/issues/1
+https://github.com/Nuuchcha/MAVEN1/issues/1
+https://github.com/NikitkaGordeev/BonusServiceMaven/issues/1
+https://github.com/Slava-82/JavaQaMVNbonusServDZ1/issues/1
+https://github.com/AleksandraMakarova/Homework4_Task1/issues/1
+https://github.com/ElenaBairamova/homeworkjava4/issues/1
+https://github.com/RusKir/mymvn/issues/1
+https://github.com/Jukbxxx/MVN_Homework_BonusServiceTest/issues/1
+https://github.com/Kocherg1nVA/hwMvnBonusServiceTest/issues/1
+https://github.com/AsaulkaKsenia/Bonusmaven/issues/1
+https://github.com/Mikhail-IS/bonusprogram/issues/1
+https://github.com/lissichka123/homeworkmaven1/issues/1
+https://github.com/Curnosov/BonusServiceTest/issues/1
+https://github.com/Jane-Popova/javaqaHW4/issues/1
+https://github.com/ShibaevFntk/HW_MAVEN_01/issues/1
+https://github.com/krab0775/mnv_hw1/issues/1
+https://github.com/Edem-Ablayev/mvneki/issues/1
+https://github.com/Lgvju/javaqamvn/issues/1
+https://github.com/IMayskiy/javaqaMaven51/issues/1
+https://github.com/Yodamaru-rus/HW-JAVA-4.1/issues/1
+https://github.com/ValeryGil/mavenproject/issues/1
+
+# Messung vom 2026-12-25, wie windows-19: expath-Plugin baut unter Windows einen falschen Pfad
+https://github.com/eXist-db/xquery-versioning-module/issues/4
