@@ -5,6 +5,7 @@
 <p align="center">
   <a href="https://github.com/BitShiftDev/maven-detective/actions/workflows/build.yml"><img src="https://github.com/BitShiftDev/maven-detective/actions/workflows/build.yml/badge.svg" alt="Build"></a>
   <a href="https://github.com/BitShiftDev/maven-detective/releases"><img src="https://img.shields.io/github/v/release/BitShiftDev/maven-detective?label=release&color=7C8BFB" alt="Latest release"></a>
+  <a href="https://plugins.jetbrains.com/plugin/36131"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fbitshiftdev.de%2Fdownloads%2Fmaven-detective.json" alt="Downloads"></a>
   <img src="https://img.shields.io/badge/IntelliJ%20IDEA-2025.3%2B-5EA1FE?logo=intellijidea&logoColor=white" alt="IntelliJ IDEA 2025.3+">
   <img src="https://img.shields.io/badge/Maven-3.8%2B-9D75F8?logo=apachemaven&logoColor=white" alt="Maven 3.8+">
   <img src="https://img.shields.io/badge/Java-8%2B-orange" alt="Java 8+">
