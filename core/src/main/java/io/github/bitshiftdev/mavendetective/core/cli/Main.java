@@ -26,6 +26,7 @@ import java.util.Set;
  * java -jar maven-detective-core.jar validate-catalog extra.yaml
  * java -jar maven-detective-core.jar changes [--project DIR]
  * java -jar maven-detective-core.jar why groupId:artifactId [--project DIR] [--module DIR] [--tree tree.txt | -] [--markdown]
+ * java -jar maven-detective-core.jar conflicts [--project DIR] [--module DIR] [--tree tree.txt | -] [--all] [--markdown]
  * java -jar maven-detective-core.jar matrix [--project DIR] [--tree tree.txt | -] [--all] [--markdown] [--pin groupId:artifactId[:version]]
  * java -jar maven-detective-core.jar exclusions [--project DIR] [--tree tree.txt | -] [--all] [--markdown] [--remove]
  * java -jar maven-detective-core.jar duplicates [--project DIR] [--tree tree.txt | -] [--all] [--markdown] [--exclude]
@@ -43,7 +44,7 @@ import java.util.Set;
 public final class Main {
 
     private static final Set<String> COMMANDS = new HashSet<String>(Arrays.asList("diagnose", "evaluate", "validate-catalog",
-            "changes", "why", "matrix", "exclusions", "duplicates", "analyze", "upgrade", "preflight", "outline"));
+            "changes", "why", "conflicts", "matrix", "exclusions", "duplicates", "analyze", "upgrade", "preflight", "outline"));
     /** Befehle, die ein Ziel brauchen (Datei, Ordner, Koordinate, Spezifikation). */
     private static final Set<String> NEEDS_TARGET = new HashSet<String>(Arrays.asList("diagnose", "evaluate",
             "validate-catalog", "why", "upgrade", "outline"));
@@ -119,6 +120,9 @@ public final class Main {
             }
             if ("why".equals(command)) {
                 return DependencyCommands.why(o, out, err, stdin);
+            }
+            if ("conflicts".equals(command)) {
+                return DependencyCommands.conflicts(o, out, err, stdin);
             }
             if ("matrix".equals(command)) {
                 return DependencyCommands.matrix(o, out, err, stdin);

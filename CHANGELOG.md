@@ -7,6 +7,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- CLI: `conflicts` lists, per module, the artifacts that are requested in different versions: which version applies and where it is set (file and line), who requests the others, and how risky that is. *Risky* means a higher version was displaced. *Set by the project* means `dependencyManagement` replaced a requested version, with a warning if it pushes the version below the requested one, which the dependency tree does not show at first glance. Works from the local POMs without network, or with `--tree` from the output of `mvn dependency:tree -Dverbose`; prints text or Markdown and names missing POMs. The exit code is 3 if there is a risky conflict.
+
 ## [0.1.8] - 2026-12-26
 
 ### Added

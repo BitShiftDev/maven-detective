@@ -39,6 +39,14 @@ cell per module from tree (INCLUDED, BFS); no tree ⇒ direct deps only (isParti
 divergent row ⇒ Pin in nearest common parent inside project, version = MavenVersion.max; Blocker = direct <version> or management closer to module (BOM imports never block)
 columns without cells for packaging pom dropped
 
+[A2 ModuleConflicts + ConflictReport]
+per module over whole DepNode tree; key g:a:extension:classifier (test-jar = jar:tests; Maven's tree text says test-jar:tests), NEVER DepNode.findAll (g:a only)
+requested = premanagedVersion or version; conflict = displaced (version != applying) or replaced by management; DUPLICATE + cycles + paths back to module never
+RISKY = displaced occurrence requests higher; MANAGED = management replaced one (isBelowRequested ⇒ hint, invisible in UpgradeSimulator.risks); else HARMLESS
+of(tree) and resolve(POMs) must agree: ModuleConflictsDifferentialTest (scenarios + seeds vs MavenReference); own missing parent/BOM added to getMissing (DependencyResolver reports only those of dependencies)
+Origin file null ⇒ declaration does not fit tree; ConflictReport: "Keine Versionskonflikte." only if isComplete (missing POMs, truncated, tree without -Dverbose, reactor cut)
+core/src/test/resources/trees/conflicts-verbose.txt = real mvn output for CliProjects.State.CONFLICTS (project changed ⇒ record again)
+
 [PomEditor]
 own tag scanner, NEVER DOM round trip (keeps indentation + line endings); only paths directly under project (profiles untouched); returns Edit (offset/length/text/line): plugin applies to Document (undo), FixExecutor to file
 pinManagedVersion: existing entry ⇒ change version, or the ${prop} if defined in same POM

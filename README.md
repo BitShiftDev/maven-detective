@@ -360,6 +360,7 @@ java -jar maven-detective-cli.jar diagnose build.log --format sarif > diagnosis.
 | `preflight` | Can this build run at all? (`--network` also checks the repositories, `--nexus URL` routes them through your own repository manager) |
 | `outline <log\|->` | Modules, failed step, first real error (`--strip` drops download noise) |
 | `why <g:a>` | Why this version? |
+| `conflicts` | Which versions are requested within a module, which one applies, and is that risky? (`--module DIR`, `--all`; exit code 3 if a higher version was displaced) |
 | `matrix` | Which module uses which version? (`--pin <g:a>` pins it in the parent) |
 | `duplicates` | Which classes live in more than one JAR? (`--exclude` adds exclusions) |
 | `exclusions` | Which exclusions exclude nothing? (`--remove`) |

@@ -2,6 +2,7 @@ package io.github.bitshiftdev.mavendetective.core.cli;
 
 import io.github.bitshiftdev.mavendetective.core.Texts;
 import io.github.bitshiftdev.mavendetective.core.deps.ConflictMatrix;
+import io.github.bitshiftdev.mavendetective.core.deps.ConflictReport;
 import io.github.bitshiftdev.mavendetective.core.deps.DepNode;
 import io.github.bitshiftdev.mavendetective.core.deps.DependencyTreeParser;
 import io.github.bitshiftdev.mavendetective.core.deps.DependencyUsage;
@@ -37,8 +38,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Befehle von Modul A: {@code why}, {@code matrix}, {@code exclusions}, {@code duplicates}, {@code analyze},
- * {@code upgrade}. Lesen POMs nur lokal; {@code --remove}, {@code --exclude}, {@code --declare}, {@code --pin} und
+ * Befehle von Modul A: {@code why}, {@code conflicts}, {@code matrix}, {@code exclusions}, {@code duplicates},
+ * {@code analyze}, {@code upgrade}. Lesen POMs nur lokal; {@code --remove}, {@code --exclude}, {@code --declare}, {@code --pin} und
  * {@code --apply} ändern POMs über den {@code FixExecutor}.
  */
 final class DependencyCommands {
@@ -149,6 +150,44 @@ final class DependencyCommands {
             err.println(Texts.t("cli.no.tree", o.tree));
         }
         return trees;
+    }
+
+    /**
+     * Modul A2: Versionskonflikte innerhalb der Module, mit geltender Version, Herkunft und allen, die eine andere
+     * verlangen. {@code --module} beschränkt auf ein Modul. Exit-Code 3, wenn irgendwo eine höhere Version verdrängt
+     * wurde (für CI).
+     */
+    static int conflicts(CliOptions o, PrintStream out, PrintStream err, InputStream stdin) throws IOException {
+        if (o.target != null) {
+            err.println(Texts.t("cli.unexpected.argument", o.target));
+            return 2;
+        }
+        Path root = projectRoot(o);
+        Map<String, DepNode> trees = trees(o, err, stdin);
+        PomLocator locator = locator(root, localRepository(o, root));
+        List<PomFile> modules;
+        if (o.module != null) {
+            PomFile m = locator.load(root.resolve(o.module));
+            if (m == null) {
+                err.println(Texts.t("cli.no.readable.pom", root.resolve(o.module)));
+                return 1;
+            }
+            modules = Collections.singletonList(m);
+        } else {
+            modules = locator.reactorPoms(); // eine Kürzung nennt der Bericht selbst
+            if (modules.isEmpty()) {
+                return noPom(root, err);
+            }
+        }
+        ConflictReport report = ConflictReport.build(locator, root, modules, trees);
+        if (o.markdown) {
+            out.print(report.markdown(o.all));
+        } else {
+            for (String line : report.lines(o.all)) {
+                out.println(line);
+            }
+        }
+        return report.hasRisks() ? 3 : 0;
     }
 
     /**

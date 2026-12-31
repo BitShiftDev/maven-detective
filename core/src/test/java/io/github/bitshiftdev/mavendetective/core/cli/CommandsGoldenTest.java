@@ -76,7 +76,36 @@ class CommandsGoldenTest {
             "upgrade-downgrade | 3 | upgrade com.google.guava:guava:32.1.3-jre",
     })
     void dependencyCommand(String name, int code, String command) {
-        Path project = CliProjects.create(tmp.resolve("project"), State.FINDING);
+        check(State.FINDING, name, code, command);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+            "conflicts       | 3 | conflicts",
+            "conflicts-all   | 3 | conflicts --all",
+            "conflicts-markdown | 3 | conflicts --markdown",
+            "conflicts-markdown-all | 3 | conflicts --markdown --all",
+            "conflicts-module | 0 | conflicts --module b",
+            "conflicts-incomplete | 0 | conflicts --module gap",
+            "conflicts-incomplete-markdown | 0 | conflicts --module gap --markdown",
+    })
+    void conflictsCommand(String name, int code, String command) {
+        check(State.CONFLICTS, name, code, command);
+    }
+
+    /** Dieselbe Ausgabe aus der aufgezeichneten Ausgabe von {@code mvn dependency:tree -Dverbose} für dieses Projekt. */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+            "conflicts-all   | conflicts --all",
+            "conflicts-markdown-all | conflicts --markdown --all",
+    })
+    void conflictsFromMavensTree(String name, String command) throws IOException {
+        Path tree = copy("/trees/conflicts-verbose.txt");
+        check(State.CONFLICTS, name, 3, command.trim() + " --tree " + tree);
+    }
+
+    private void check(State state, String name, int code, String command) {
+        Path project = CliProjects.create(tmp.resolve("project"), state);
         List<String> args = new ArrayList<String>(Arrays.asList(command.trim().split(" +")));
         args.addAll(Arrays.asList("--project", project.toString(), "--local-repo", project.resolve("repo").toString()));
         Golden.both("cli/" + name, command.contains("--markdown") ? "md" : "txt",

@@ -1,0 +1,34 @@
+exit 3
+Versionskonflikte: 3 Module – 1 riskant, 2 vom Projekt festgelegt, 2 harmlos
+
+Modul a – 1 riskant, 2 vom Projekt festgelegt, 1 harmlos
+  [riskant] org.util:util – es gilt 2.0
+      Herkunft: direkt angegeben, a/pom.xml:24
+      3.0 (höher) verlangt von
+        org.web:server:1.0 (compile)
+      2.0 verlangt von
+        dem Modul selbst (compile)
+        org.db:db:1.0 (compile)
+  [vom Projekt festgelegt] org.log:log-api – es gilt 1.7
+      Herkunft: dependencyManagement, pom.xml:17
+      ! Achtung: dependencyManagement legt 1.7 fest, weniger als die verlangte 2.0 – Code, der die neuere braucht, findet womöglich Klassen oder Methoden nicht
+      2.0 (höher) verlangt von
+        org.web:server:1.0 (compile) – dependencyManagement setzt 1.7
+  [vom Projekt festgelegt] org.json:json – es gilt 2.15
+      Herkunft: BOM org.bom:bom:1.0, repo/org/bom/bom/1.0/bom-1.0.pom:13
+      2.14 verlangt von
+        org.db:db:1.0 (compile) – dependencyManagement setzt 2.15
+  [harmlos] org.io:io – es gilt 1.1
+      Herkunft: direkt angegeben, a/pom.xml:29
+      1.1 verlangt von
+        dem Modul selbst (compile)
+      1.0 verlangt von
+        org.db:db:1.0 (compile)
+
+Modul b – 0 riskant, 0 vom Projekt festgelegt, 1 harmlos
+  [harmlos] org.io:io – es gilt 1.1
+      Herkunft: direkt angegeben, b/pom.xml:19
+      1.1 verlangt von
+        dem Modul selbst (runtime)
+      1.0 verlangt von
+        org.batch:batch:1.0 (compile)

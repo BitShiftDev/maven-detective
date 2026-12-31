@@ -22,10 +22,13 @@ import org.eclipse.aether.graph.DependencyNode;
 import org.eclipse.aether.graph.Exclusion;
 import org.eclipse.aether.impl.DefaultServiceLocator;
 import org.eclipse.aether.repository.LocalRepository;
+import org.eclipse.aether.util.graph.manager.DependencyManagerUtils;
+import org.eclipse.aether.util.graph.transformer.ConflictResolver;
 
 import java.io.File;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Properties;
 
@@ -87,7 +90,92 @@ public final class MavenReference {
      * einer Abweichung.
      */
     public static List<String> tree(Path pom, Path repository, boolean verbose) {
+        List<String> out = new ArrayList<String>();
+        for (DependencyNode child : collect(effectiveModel(pom, repository), repository, verbose).getChildren()) {
+            print(child, 0, verbose, out);
+        }
+        return out;
+    }
+
+    /**
+     * Derselbe Baum als Text wie von {@code mvn dependency:tree -Dverbose} (maven-dependency-plugin 3.x), mit der Zeile
+     * des Moduls.
+     */
+    public static String pluginTree(Path pom, Path repository) {
         Model model = effectiveModel(pom, repository);
+        StringBuilder out = new StringBuilder(model.getGroupId() + ":" + model.getArtifactId() + ":" + model.getPackaging() + ":"
+                + model.getVersion() + "\n");
+        printPluginTree(collect(model, repository, true), "", out);
+        return out.toString();
+    }
+
+    private static void printPluginTree(DependencyNode parent, String indent, StringBuilder out) {
+        List<DependencyNode> children = parent.getChildren();
+        for (int i = 0; i < children.size(); i++) {
+            boolean last = i == children.size() - 1;
+            DependencyNode n = children.get(i);
+            out.append(indent).append(last ? "\\- " : "+- ").append(pluginNode(n)).append('\n');
+            printPluginTree(n, indent + (last ? "   " : "|  "), out);
+        }
+    }
+
+    private static String pluginNode(DependencyNode node) {
+        org.eclipse.aether.artifact.Artifact a = node.getArtifact();
+        String coordinates = a.getGroupId() + ":" + a.getArtifactId() + ":" + a.getProperty("type", a.getExtension())
+                + (a.getClassifier().isEmpty() ? "" : ":" + a.getClassifier()) + ":" + a.getVersion() + ":" + node.getDependency().getScope();
+        List<String> notes = new ArrayList<String>();
+        String version = DependencyManagerUtils.getPremanagedVersion(node);
+        if (version != null) {
+            notes.add("version managed from " + version);
+        }
+        String scope = DependencyManagerUtils.getPremanagedScope(node);
+        if (scope != null) {
+            notes.add("scope managed from " + scope);
+        }
+        String winner = winnerVersion(node);
+        if (winner == null) {
+            return coordinates + (notes.isEmpty() ? "" : " (" + String.join("; ", notes) + ")");
+        }
+        notes.add(winner.equals(a.getVersion()) ? "omitted for duplicate" : "omitted for conflict with " + winner);
+        return "(" + coordinates + " - " + String.join("; ", notes) + ")";
+    }
+
+    /**
+     * Verdrängte Vorkommen ({@code Pfad, verdrängt von Version}) und ersetzte Versionen ({@code Pfad, ersetzt: verlangte
+     * Version}), sortiert. Der Pfad nennt je Knoten {@code g:a:version}.
+     */
+    public static List<String> conflicts(Path pom, Path repository) {
+        List<String> out = new ArrayList<String>();
+        for (DependencyNode child : collect(effectiveModel(pom, repository), repository, true).getChildren()) {
+            addConflicts(child, "", out);
+        }
+        Collections.sort(out);
+        return out;
+    }
+
+    private static void addConflicts(DependencyNode node, String parentPath, List<String> out) {
+        org.eclipse.aether.artifact.Artifact a = node.getArtifact();
+        String path = parentPath + (parentPath.isEmpty() ? "" : " → ") + a.getGroupId() + ":" + a.getArtifactId() + ":" + a.getVersion();
+        String winner = winnerVersion(node);
+        if (winner != null && !winner.equals(a.getVersion())) {
+            out.add(path + ", verdrängt von " + winner);
+        }
+        String requested = DependencyManagerUtils.getPremanagedVersion(node);
+        if (requested != null && !requested.equals(a.getVersion())) {
+            out.add(path + ", ersetzt: " + requested);
+        }
+        for (DependencyNode child : node.getChildren()) {
+            addConflicts(child, path, out);
+        }
+    }
+
+    /** Version des Gewinners oder {@code null}, wenn der Knoten selbst gewonnen hat. */
+    private static String winnerVersion(DependencyNode node) {
+        Object winner = node.getData().get(ConflictResolver.NODE_DATA_WINNER);
+        return winner instanceof DependencyNode ? ((DependencyNode) winner).getArtifact().getVersion() : null;
+    }
+
+    private static DependencyNode collect(Model model, Path repository, boolean verbose) {
         DefaultServiceLocator locator = MavenRepositorySystemUtils.newServiceLocator();
         locator.setErrorHandler(new DefaultServiceLocator.ErrorHandler() {
             @Override
@@ -98,7 +186,9 @@ public final class MavenReference {
         RepositorySystem system = locator.getService(RepositorySystem.class);
         DefaultRepositorySystemSession session = MavenRepositorySystemUtils.newSession();
         session.setOffline(true);
-        session.setConfigProperty(org.eclipse.aether.util.graph.transformer.ConflictResolver.CONFIG_PROP_VERBOSE, verbose);
+        session.setConfigProperty(ConflictResolver.CONFIG_PROP_VERBOSE, verbose);
+        // ohne diese Einstellung bleiben Version und Scope vor dem Management unbekannt
+        session.setConfigProperty(DependencyManagerUtils.CONFIG_PROP_VERBOSE, verbose);
         session.setLocalRepositoryManager(system.newLocalRepositoryManager(session,
                 new LocalRepository(repository.toFile(), "simple")));
 
@@ -116,12 +206,7 @@ public final class MavenReference {
             }
         }
         try {
-            DependencyNode root = system.collectDependencies(session, request).getRoot();
-            List<String> out = new ArrayList<String>();
-            for (DependencyNode child : root.getChildren()) {
-                print(child, 0, verbose, out);
-            }
-            return out;
+            return system.collectDependencies(session, request).getRoot();
         } catch (Exception e) {
             throw new IllegalStateException("Maven Resolver kann den Baum nicht sammeln: " + e.getMessage(), e);
         }
@@ -138,14 +223,14 @@ public final class MavenReference {
             sb.append(':').append(a.getClassifier());
         }
         sb.append(':').append(a.getVersion()).append(':').append(node.getDependency().getScope());
-        Object winner = node.getData().get(org.eclipse.aether.util.graph.transformer.ConflictResolver.NODE_DATA_WINNER);
+        Object winner = node.getData().get(ConflictResolver.NODE_DATA_WINNER);
         if (winner instanceof DependencyNode) {
             sb.append(" (omitted for ").append(((DependencyNode) winner).getArtifact()).append(')');
         }
         if (verbose && node.getManagedBits() != 0) {
             sb.append(" [managed ").append(node.getManagedBits()).append(" from ")
-                    .append(org.eclipse.aether.util.graph.manager.DependencyManagerUtils.getPremanagedVersion(node)).append('/')
-                    .append(org.eclipse.aether.util.graph.manager.DependencyManagerUtils.getPremanagedScope(node)).append(']');
+                    .append(DependencyManagerUtils.getPremanagedVersion(node)).append('/')
+                    .append(DependencyManagerUtils.getPremanagedScope(node)).append(']');
         }
         out.add(sb.toString());
         for (DependencyNode child : node.getChildren()) {
