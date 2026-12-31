@@ -1,0 +1,24 @@
+exit 3
+Version conflicts: 3 modules – 1 risky, 2 set by the project, 2 harmless
+
+Module a – 1 risky, 2 set by the project, 1 harmless
+  [risky] org.util:util – version 2.0 applies
+      Origin: declared directly, a/pom.xml:24
+      3.0 (higher) requested by
+        org.web:server:1.0 (compile)
+      2.0 requested by
+        the module itself (compile)
+        1 more place (--all)
+  [set by the project] org.log:log-api – version 1.7 applies
+      Origin: dependencyManagement, pom.xml:17
+      ! Caution: dependencyManagement sets 1.7, below the requested 2.0 – code that needs the newer version may miss classes or methods
+      2.0 (higher) requested by
+        org.web:server:1.0 (compile) – dependencyManagement sets 1.7
+  [set by the project] org.json:json – version 2.15 applies
+      Origin: BOM org.bom:bom:1.0, repo/org/bom/bom/1.0/bom-1.0.pom:13
+      2.14 requested by
+        org.db:db:1.0 (compile) – dependencyManagement sets 2.15
+
+Module b – 0 risky, 0 set by the project, 1 harmless
+
+2 harmless not listed: only lower versions were displaced (--all shows them)

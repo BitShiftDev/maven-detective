@@ -1,0 +1,6 @@
+exit 0
+Version conflicts: 1 module – 0 risky, 0 set by the project, 1 harmless
+
+Module b – 0 risky, 0 set by the project, 1 harmless
+
+1 harmless not listed: only lower versions were displaced (--all shows them)

@@ -77,6 +77,13 @@ class CliMatrixTest {
                 Arguments.of(why, State.BROKEN, 1, brokenPom),
                 Arguments.of(why, State.CLEAN, 0, "Warum com.google.guava:guava 32.1.3-jre in com.acme:app:1.0?"),
                 Arguments.of(why, State.FINDING, 0, "Warum com.google.guava:guava 33.3.1-jre in com.acme:a:1.0?"),
+                Arguments.of("conflicts", State.NONE, 1, noPom),
+                Arguments.of("conflicts", State.BROKEN, 1, brokenPom),
+                Arguments.of("conflicts", State.CLEAN, 0, "Versionskonflikte: 1 Modul – 0 riskant, 0 vom Projekt festgelegt, 0 harmlos"),
+                Arguments.of("conflicts", State.FINDING, 0, "Versionskonflikte: 3 Module – 0 riskant, 0 vom Projekt festgelegt, 0 harmlos"),
+                Arguments.of("conflicts", State.CONFLICTS, 3, "Versionskonflikte: 3 Module – 1 riskant, 2 vom Projekt festgelegt, 2 harmlos"),
+                Arguments.of("conflicts --module b", State.CONFLICTS, 0, "Versionskonflikte: 1 Modul – 0 riskant, 0 vom Projekt festgelegt, 1 harmlos"),
+                Arguments.of("conflicts --module c", State.CONFLICTS, 1, "Keine lesbare POM unter "),
                 Arguments.of("matrix", State.NONE, 1, noPom),
                 Arguments.of("matrix", State.BROKEN, 1, brokenPom),
                 Arguments.of("matrix", State.CLEAN, 0, "Konflikt-Matrix: 1 Modul, 2 Artifacts, 0 mit abweichenden Versionen"),
@@ -122,6 +129,17 @@ class CliMatrixTest {
             assertEquals(3, r.code, command + "\n" + r);
             assertTrue(r.out.startsWith("#"), command + "\n" + r);
         }
+    }
+
+    /** „Vom Projekt festgelegt“ allein ist kein Grund, eine CI abzubrechen – auch nicht unter der verlangten Version. */
+    @Test
+    void managedVersionsAloneKeepConflictsAtZero() throws IOException {
+        Path dir = CliProjects.create(tmp.resolve("p"), State.CONFLICTS);
+        Path pom = dir.resolve("a/pom.xml");
+        Files.writeString(pom, Files.readString(pom).replace("<version>2.0</version>", "<version>3.0</version>"));
+        Result r = CliProjects.run("", "conflicts", "--project", dir.toString(), "--local-repo", dir.resolve("repo").toString());
+        assertRun(r, 0, "Versionskonflikte: 3 Module – 0 riskant, 2 vom Projekt festgelegt, 3 harmlos");
+        assertTrue(r.out.contains("! Achtung: dependencyManagement legt 1.7 fest"), r.toString());
     }
 
     @Test
@@ -300,6 +318,10 @@ class CliMatrixTest {
             "why guava                       | 2 | Erwartet groupId:artifactId",
             "why g:                          | 2 | Erwartet groupId:artifactId",
             "why :a                          | 2 | Erwartet groupId:artifactId",
+            "conflicts org.x:x               | 2 | Unerwartetes Argument: org.x:x",
+            "conflicts --bogus               | 2 | Unbekannte Option: --bogus",
+            "conflicts --module              | 2 | Option --module braucht einen Wert",
+            "conflicts --format json         | 2 | --format json gibt es nur bei diagnose",
             "matrix --bogus                  | 2 | Unbekannte Option: --bogus",
             "matrix --bogus=1                | 2 | Unbekannte Option: --bogus",
             "matrix -x                       | 2 | Unbekannte Option: -x",

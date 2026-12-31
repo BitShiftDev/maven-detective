@@ -1,5 +1,6 @@
 package io.github.bitshiftdev.mavendetective.core.cli;
 
+import io.github.bitshiftdev.mavendetective.core.testkit.TestPom;
 import io.github.bitshiftdev.mavendetective.core.testkit.TestRepository;
 
 import java.io.ByteArrayInputStream;
@@ -19,12 +20,15 @@ import java.nio.file.Path;
  *   <li>{@link State#CLEAN}: ein Modul, jede Dependency wird genutzt, nichts doppelt, keine Exclusion,</li>
  *   <li>{@link State#FINDING}: Parent mit zwei Modulen – Guava in zwei Versionen (A2), veraltete Exclusion (A4),
  *       {@code Log} aus commons-logging und jcl-over-slf4j (A3), slf4j-api nur transitiv und eine ungenutzte
- *       Bibliothek (A5).</li>
+ *       Bibliothek (A5),</li>
+ *   <li>{@link State#CONFLICTS}: Parent mit Management und BOM; Modul {@code a} mit einem riskanten, zwei festgelegten
+ *       und einem harmlosen Versionskonflikt, Modul {@code b} nur mit einem harmlosen; {@code gap} gehört nicht
+ *       zum Parent und verlangt eine Bibliothek, deren POM lokal fehlt.</li>
  * </ul>
  */
 final class CliProjects {
 
-    enum State { NONE, BROKEN, CLEAN, FINDING }
+    enum State { NONE, BROKEN, CLEAN, FINDING, CONFLICTS }
 
     static final String GUAVA = "com.google.guava:guava";
 
@@ -44,6 +48,9 @@ final class CliProjects {
                     break;
                 case CLEAN:
                     clean(dir);
+                    break;
+                case CONFLICTS:
+                    conflicts(dir, TestRepository.at(dir.resolve("repo")));
                     break;
                 default:
                     finding(dir);
@@ -114,6 +121,27 @@ final class CliProjects {
         source(dir.resolve("a"), "com/acme/a/A.java", "package com.acme.a;\nimport org.web.Web;\nimport org.slf4j.Logger;\n"
                 + "import org.apache.commons.logging.Log;\nimport com.google.common.base.Strings;\nclass A {}\n");
         source(dir.resolve("b"), "com/acme/b/B.java", "package com.acme.b;\nimport com.google.common.base.Strings;\nclass B {}\n");
+    }
+
+    private static void conflicts(Path dir, TestRepository repo) throws IOException {
+        repo.pom(TestPom.of("org.web", "server", "1.0").dependency("org.util", "util", "3.0").dependency("org.log", "log-api", "2.0"));
+        repo.pom(TestPom.of("org.db", "db", "1.0").dependency("org.json", "json", "2.14").dependency("org.io", "io", "1.0")
+                .dependency("org.util", "util", "2.0"));
+        repo.pom(TestPom.of("org.batch", "batch", "1.0").dependency("org.io", "io", "1.0"));
+        repo.pom(TestPom.of("org.bom", "bom", "1.0").packaging("pom").managed("org.json", "json", "2.15"));
+        for (String[] ga : new String[][] {{"org.util", "util", "2.0"}, {"org.util", "util", "3.0"}, {"org.log", "log-api", "1.7"},
+                {"org.log", "log-api", "2.0"}, {"org.json", "json", "2.14"}, {"org.json", "json", "2.15"}, {"org.io", "io", "1.0"},
+                {"org.io", "io", "1.1"}}) {
+            repo.pom(ga[0], ga[1], ga[2]);
+        }
+        write(dir.resolve("pom.xml"), TestPom.of("com.acme", "parent", "1.0").packaging("pom").module("a").module("b")
+                .managed("org.log", "log-api", "1.7").bom("org.bom", "bom", "1.0").xml());
+        write(dir.resolve("a/pom.xml"), TestPom.of(null, "a", null).parent("com.acme", "parent", "1.0")
+                .dependency("org.web", "server", "1.0").dependency("org.db", "db", "1.0").dependency("org.util", "util", "2.0")
+                .dependency("org.io", "io", "1.1").xml());
+        write(dir.resolve("b/pom.xml"), TestPom.of(null, "b", null).parent("com.acme", "parent", "1.0")
+                .dependency("org.batch", "batch", "1.0").dependency("org.io", "io", "1.1", "<scope>runtime</scope>").xml());
+        write(dir.resolve("gap/pom.xml"), TestPom.of("com.acme", "gap", "1.0").dependency("org.gone", "gone", "1.0").xml());
     }
 
     private static String pom(String g, String a, String v, String deps) {

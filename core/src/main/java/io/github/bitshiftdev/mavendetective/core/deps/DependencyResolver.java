@@ -32,7 +32,7 @@ import java.util.Set;
  */
 public final class DependencyResolver {
 
-    private static final int MAX_NODES = 20000;
+    static final int MAX_NODES = 20000;
 
     /** Ergebnis: Baum (Wurzel = Modul) und was lokal fehlte. */
     public static final class Tree {
