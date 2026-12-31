@@ -24,6 +24,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * Ansicht „Baum“: der ganze Dependency-Baum des Moduls. Verdrängte, doppelte und festgelegte Einträge sagen es in
@@ -31,29 +32,31 @@ import java.util.function.Consumer;
  */
 final class DependencyTreeView implements DependencyView {
 
-    private static final SimpleTextAttributes SECONDARY =
+    static final SimpleTextAttributes SECONDARY =
             new SimpleTextAttributes(SimpleTextAttributes.STYLE_PLAIN, DetectiveColors.SECONDARY);
-    private static final SimpleTextAttributes SECONDARY_ITALIC =
+    static final SimpleTextAttributes SECONDARY_ITALIC =
             new SimpleTextAttributes(SimpleTextAttributes.STYLE_ITALIC, DetectiveColors.SECONDARY);
     private static final SimpleTextAttributes STRIKEOUT =
             new SimpleTextAttributes(SimpleTextAttributes.STYLE_STRIKEOUT, DetectiveColors.SECONDARY);
 
     private final Tree tree = new Tree(new LazyTreeModel(new Object(), n -> List.of(), n -> true));
-    /** Vom Nutzer aufgeklappte Knoten ({@link #pathKey}); überdauert Suche und Neuladen desselben Moduls. */
-    private final Set<String> expanded = new HashSet<>();
+    private final OpenBranches branches = new OpenBranches();
+    private final Function<DepNode, @Nls String> size;
+    private @Nullable VisibleDependencies shown;
     private @Nullable DepNode root;
     private @Nullable DependencyTreeSearch search;
     /** Auf- und Zuklappen und Auswahl kommen aus dem Code. */
     private boolean filling;
 
-    DependencyTreeView(@NotNull Consumer<DepNode> onSelect) {
+    DependencyTreeView(@NotNull Consumer<DepNode> onSelect, @NotNull Function<DepNode, @Nls String> size) {
+        this.size = size;
         tree.setRootVisible(false);
         tree.setShowsRootHandles(true);
         tree.getSelectionModel().setSelectionMode(TreeSelectionModel.SINGLE_TREE_SELECTION);
         tree.setCellRenderer(new Renderer());
         tree.getAccessibleContext().setAccessibleName(MavenDetectiveBundle.message("views.tree"));
         tree.addTreeSelectionListener(e -> {
-            DepNode n = selected();
+            DepNode n = selection();
             if (!filling && n != null) {
                 onSelect.accept(n);
             }
@@ -74,15 +77,8 @@ final class DependencyTreeView implements DependencyView {
     }
 
     private void remember(TreePath path, boolean open) {
-        // Was eine Suche aufklappt, soll danach nicht offen bleiben
-        if (filling || search == null || search.isActive()
-                || !(path.getLastPathComponent() instanceof DepNode n) || n == root) {
-            return;
-        }
-        if (open) {
-            expanded.add(pathKey(n));
-        } else {
-            expanded.remove(pathKey(n));
+        if (!filling && path.getLastPathComponent() instanceof DepNode n && n != root) {
+            branches.remember(pathKey(n), open);
         }
     }
 
@@ -92,46 +88,40 @@ final class DependencyTreeView implements DependencyView {
     }
 
     @Override
-    public void show(@NotNull ModuleDependencies data, @NotNull String query) {
-        DepNode before = root;
-        root = data.tree();
-        if (root != null && before != null && !root.ga().equals(before.ga())) {
-            expanded.clear();
-        }
+    public void show(@NotNull VisibleDependencies data, @NotNull String query) {
+        shown = data;
+        root = data.data().tree();
         filling = true;
         try {
             if (root == null) {
                 search = null;
-                root = before;   // beim Neuladen bleibt bekannt, wozu die aufgeklappten Knoten gehören
                 tree.setModel(new LazyTreeModel(new Object(), n -> List.of(), n -> true));
                 return;
             }
-            DependencyTreeSearch s = new DependencyTreeSearch(root, query);
+            DependencyTreeSearch s = new DependencyTreeSearch(data, query);
             search = s;
-            tree.setModel(new LazyTreeModel(root, n -> s.children((DepNode) n), n -> s.isLeaf((DepNode) n)));
-            if (s.isActive()) {
-                for (DepNode hit : s.opened()) {
-                    tree.expandPath(treePath(hit).getParentPath());
+            Set<String> opened = new HashSet<>();
+            for (DepNode hit : s.opened()) {
+                for (DepNode p = hit.getParent(); p != root && opened.add(pathKey(p)); p = p.getParent()) {
+                    // ab dem ersten bekannten Knoten sind auch alle darüber bekannt
                 }
-            } else {
-                restore(new TreePath(root), root, "");
             }
+            branches.begin(root.ga(), query, opened);
+            tree.setModel(new LazyTreeModel(root, n -> s.children((DepNode) n), n -> s.isLeaf((DepNode) n)));
+            restore(new TreePath(root), "");
         } finally {
             filling = false;
         }
     }
 
     /** Klappt die gemerkten Knoten wieder auf; berührt nur offene Zweige. */
-    private void restore(TreePath path, DepNode node, String key) {
-        if (expanded.isEmpty()) {
-            return;
-        }
-        for (DepNode c : node.getChildren()) {
-            String k = key + "/" + ModuleConflicts.key(c);
-            if (expanded.contains(k)) {
-                TreePath p = path.pathByAddingChild(c);
+    private void restore(TreePath path, String prefix) {
+        for (Object child : ((LazyTreeModel) tree.getModel()).children(path.getLastPathComponent())) {
+            String key = prefix + "/" + ModuleConflicts.key((DepNode) child);
+            if (branches.isOpen(key)) {
+                TreePath p = path.pathByAddingChild(child);
                 tree.expandPath(p);
-                restore(p, c, k);
+                restore(p, key);
             }
         }
     }
@@ -168,14 +158,15 @@ final class DependencyTreeView implements DependencyView {
         }
     }
 
-    private @Nullable DepNode selected() {
+    @Override
+    public @Nullable DepNode selection() {
         TreePath path = tree.getSelectionPath();
         return path != null && path.getLastPathComponent() instanceof DepNode n ? n : null;
     }
 
     @Override
     public @Nullable String text() {
-        DepNode n = selected();
+        DepNode n = selection();
         return n == null ? null : n.gav();
     }
 
@@ -194,15 +185,16 @@ final class DependencyTreeView implements DependencyView {
             }
             boolean applies = n.getState() == DepNode.State.INCLUDED;
             setIcon(applies ? AllIcons.Nodes.PpLib : IconLoader.getDisabledIcon(AllIcons.Nodes.PpLib));
-            append(ModuleConflicts.label(n), search != null && search.isHit(n) ? SimpleTextAttributes.REGULAR_BOLD_ATTRIBUTES
-                    : applies ? SimpleTextAttributes.REGULAR_ATTRIBUTES : SECONDARY);
-            if (n.getVersion() != null) {
-                append("  ");
-                append(n.getVersion(), n.getState() == DepNode.State.CONFLICT ? STRIKEOUT : SECONDARY);
+            // Nur noch da, weil darunter etwas Sichtbares hängt: Der Scope sagt, warum
+            boolean parentOnly = shown != null && !shown.shows(n);
+            append(shown == null ? ModuleConflicts.label(n) : shown.name(n), search != null && search.isHit(n) ? SimpleTextAttributes.REGULAR_BOLD_ATTRIBUTES
+                    : applies && !parentOnly ? SimpleTextAttributes.REGULAR_ATTRIBUTES : SECONDARY);
+            appendVersion(this, n);
+            DependencyScope scope = DependencyScope.of(n);
+            if (parentOnly || scope != DependencyScope.COMPILE) {
+                append("  " + scope.mavenName(), SECONDARY_ITALIC);
             }
-            if (n.getScope() != null && !"compile".equals(n.getScope())) {
-                append("  " + n.getScope(), SECONDARY_ITALIC);
-            }
+            appendSize(this, size.apply(n));
             String state = stateText(n);
             if (state != null) {
                 append("  " + state, n.getState() == DepNode.State.CONFLICT ? SimpleTextAttributes.ERROR_ATTRIBUTES
@@ -211,6 +203,19 @@ final class DependencyTreeView implements DependencyView {
             if (isReplaced(n)) {
                 append("  " + MavenDetectiveBundle.message("views.tree.managed", n.getPremanagedVersion()), SECONDARY);
             }
+        }
+    }
+
+    static void appendVersion(@NotNull ColoredTreeCellRenderer target, @NotNull DepNode n) {
+        if (n.getVersion() != null) {
+            target.append("  ");
+            target.append(n.getVersion(), n.getState() == DepNode.State.CONFLICT ? STRIKEOUT : SECONDARY);
+        }
+    }
+
+    static void appendSize(@NotNull ColoredTreeCellRenderer target, @Nls @Nullable String size) {
+        if (size != null) {
+            target.append("  " + size, SECONDARY);
         }
     }
 

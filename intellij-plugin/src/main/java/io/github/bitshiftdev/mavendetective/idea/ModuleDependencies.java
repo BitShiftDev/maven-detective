@@ -48,18 +48,29 @@ final class ModuleDependencies {
     private final List<Entry> entries;
     /** Je {@link ModuleConflicts#key} der Knoten im Classpath, sonst der erste. */
     private final Map<String, DepNode> byKey;
+    /** Je Schlüssel alle Stellen im Baum, die nächste am Modul zuerst; ausgeschlossene fehlen. */
+    private final Map<String, List<DepNode>> occurrences;
+    /** Je {@code groupId:artifactId} die Einträge im Classpath, der nächste am Modul zuerst; mehrere bei Classifiern. */
+    private final Map<String, List<DepNode>> variants;
+    private final List<DepNode> artifacts;
 
     private ModuleDependencies(@NotNull State state, @Nullable DepNode tree, @Nullable ModuleConflicts conflicts,
-                               @NotNull List<Entry> entries, @NotNull Map<String, DepNode> byKey) {
+                               @NotNull Map<String, List<DepNode>> variants, @NotNull List<Entry> entries,
+                               @NotNull Map<String, DepNode> byKey, @NotNull Map<String, List<DepNode>> occurrences) {
         this.state = state;
         this.tree = tree;
         this.conflicts = conflicts;
         this.entries = Collections.unmodifiableList(entries);
         this.byKey = byKey;
+        this.occurrences = occurrences;
+        this.variants = variants;
+        List<DepNode> all = new ArrayList<>(byKey.values());
+        all.sort(Comparator.comparing(ModuleConflicts::label));
+        this.artifacts = Collections.unmodifiableList(all);
     }
 
     static @NotNull ModuleDependencies without(@NotNull State state) {
-        return new ModuleDependencies(state, null, null, List.of(), Map.of());
+        return new ModuleDependencies(state, null, null, Map.of(), List.of(), Map.of(), Map.of());
     }
 
     /** Lädt und wertet aus (Hintergrund-Thread; liest nur Dateien). */
@@ -86,7 +97,8 @@ final class ModuleDependencies {
         }
         ModuleConflicts conflicts = module == null ? null : ModuleConflicts.of(locator, module, tree, cancellation);
         Map<String, DepNode> byKey = new HashMap<>();
-        Map<String, DepNode> included = new LinkedHashMap<>();
+        Map<String, List<DepNode>> occurrences = new HashMap<>();
+        Map<String, List<DepNode>> included = new LinkedHashMap<>();
         Map<String, Integer> displaced = new HashMap<>();
         Deque<DepNode> queue = new ArrayDeque<>(tree.getChildren());
         while (!queue.isEmpty()) {
@@ -97,19 +109,23 @@ final class ModuleDependencies {
             if (known == null || !isIncluded(known) && isIncluded(n)) {
                 byKey.put(key, n);
             }
+            if (n.getState() != DepNode.State.EXCLUDED) {
+                occurrences.computeIfAbsent(key, k -> new ArrayList<>()).add(n);
+            }
             if (isIncluded(n)) {
-                included.putIfAbsent(n.ga(), n);
+                included.computeIfAbsent(n.ga(), k -> new ArrayList<>(1)).add(n);
             } else if (n.getState() == DepNode.State.CONFLICT) {
                 displaced.merge(n.ga(), 1, Integer::sum);
             }
             queue.addAll(n.getChildren());
         }
         List<Entry> entries = new ArrayList<>();
-        for (DepNode n : included.values()) {
+        for (List<DepNode> variants : included.values()) {
+            DepNode n = variants.get(0);
             entries.add(new Entry(n, displaced.getOrDefault(n.ga(), 0)));
         }
         entries.sort(Comparator.comparing((Entry e) -> e.node().ga()));
-        return new ModuleDependencies(State.LOADED, tree, conflicts, entries, byKey);
+        return new ModuleDependencies(State.LOADED, tree, conflicts, included, entries, byKey, occurrences);
     }
 
     private static boolean isIncluded(DepNode n) {
@@ -135,9 +151,24 @@ final class ModuleDependencies {
         return entries;
     }
 
+    /** Einträge von {@code groupId:artifactId} im Classpath, je Typ und Classifier einer. */
+    @NotNull List<DepNode> variants(@NotNull String ga) {
+        return variants.getOrDefault(ga, List.of());
+    }
+
     /** Knoten im Classpath zu {@code key}, ersatzweise der erste im Baum; {@code null}, wenn es das Artefakt nicht gibt. */
     @Nullable DepNode byKey(@NotNull String key) {
         return byKey.get(key);
+    }
+
+    /** Jedes Artefakt des Baums einmal ({@link #byKey}), je Typ und Classifier getrennt, alphabetisch. */
+    @NotNull List<DepNode> artifacts() {
+        return artifacts;
+    }
+
+    /** Alle Stellen, an denen jemand {@code key} mitbringt oder verlangt, auch doppelte und verdrängte. */
+    @NotNull List<DepNode> occurrences(@NotNull String key) {
+        return occurrences.getOrDefault(key, List.of());
     }
 
     /** Knoten zu {@code groupId:artifactId}: das normale JAR, sonst die Variante mit Typ oder Classifier aus der Liste. */
