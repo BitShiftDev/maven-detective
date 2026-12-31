@@ -77,9 +77,15 @@ final class DependencyListView implements DependencyView {
     }
 
     @Override
-    public @Nullable String text() {
+    public @Nullable DepNode selection() {
         ModuleDependencies.Entry entry = list.getSelectedValue();
-        return entry == null ? null : entry.node().gav();
+        return entry == null ? null : entry.node();
+    }
+
+    @Override
+    public @Nullable String text() {
+        DepNode n = selection();
+        return n == null ? null : n.gav();
     }
 
     private static final class Renderer extends ColoredListCellRenderer<ModuleDependencies.Entry> {

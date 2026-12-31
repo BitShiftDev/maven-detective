@@ -40,6 +40,7 @@ import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Supplier;
 
 /**
@@ -51,6 +52,10 @@ public final class DependenciesPanel extends DetectivePanel {
 
     /** Wovon die Erklärung handelt; {@code node} fehlt, wenn der Baum die Dependency nicht enthält. */
     private record Topic(@NotNull String groupId, @NotNull String artifactId, @Nullable DepNode node) {
+    }
+
+    /** Ziel von F4: woher die Version von {@code node} kommt oder, bei {@code request}, wo genau diese Stelle sie verlangt. */
+    private record Target(@NotNull DepNode node, boolean request) {
     }
 
     private static final String SPLIT_KEY = "MavenDetective.Dependencies.split";
@@ -73,8 +78,8 @@ public final class DependenciesPanel extends DetectivePanel {
     private @Nullable VersionExplanation shown;
     /** Modul, dessen Stand die Ansichten zeigen oder gerade laden. */
     private @Nullable Path shownPom;
-    /** Zu welchem Knoten {@link #place} gehört. */
-    private @Nullable DepNode placeOf;
+    /** Wohin F4 führen soll, und das Ergebnis, sobald es feststeht. */
+    private @Nullable Target target;
     private @Nullable String place;
     /** Der Grund für den Abbruch steht schon in der Statuszeile und soll dort bleiben. */
     private boolean aborting;
@@ -102,6 +107,8 @@ public final class DependenciesPanel extends DetectivePanel {
         DefaultActionGroup actions = new DefaultActionGroup();
         actions.add(registered("MavenDetective.Refresh"));
         actions.add(registered("MavenDetective.CopyMarkdown"));
+        actions.addSeparator();
+        actions.addAll(views.settings());
         installToolbar(modules, actions, search);
 
         details = new VersionTimeline(project);
@@ -135,8 +142,23 @@ public final class DependenciesPanel extends DetectivePanel {
         }
 
         @Override
-        public @Nullable String location(@NotNull DepNode node) {
-            return node == placeOf ? place : null;
+        public void locate(@Nullable DepNode node) {
+            findPlace(node == null ? null : new Target(node, false));
+        }
+
+        @Override
+        public void locateRequest(@NotNull DepNode occurrence) {
+            findPlace(new Target(occurrence, true));
+        }
+
+        @Override
+        public @Nullable String location() {
+            return place;
+        }
+
+        @Override
+        public void clearSearch() {
+            search.setText("");
         }
 
         @Override
@@ -270,7 +292,8 @@ public final class DependenciesPanel extends DetectivePanel {
         places.cancel();
         topic = null;
         shown = null;
-        placeOf = null;
+        target = null;
+        place = null;
         details.showMessage(MavenDetectiveBundle.message("why.start"));
     }
 
@@ -287,6 +310,9 @@ public final class DependenciesPanel extends DetectivePanel {
         }
         if (shown == null && !explanations.isRunning()) {
             clearExplanation();
+        }
+        if (place == null && !places.isRunning()) {
+            target = null;   // die nächste Auswahl sucht den Ort neu, auch für dieselbe Zeile
         }
     }
 
@@ -320,22 +346,27 @@ public final class DependenciesPanel extends DetectivePanel {
                 details.addNote(MavenDetectiveBundle.message("why.note.variant", node.ga(), ModuleConflicts.label(node)));
             }
         });
-        findPlace(pom, next.node());
     }
 
     /**
      * Ort für F4 zur Auswahl: woher die geltende Version eines Konflikts stammt, sonst wo die Dependency verlangt wird.
      * Im Hintergrund, weil er POMs aus dem lokalen Repository liest.
      */
-    private void findPlace(@NotNull Path pom, @Nullable DepNode node) {
-        placeOf = null;
-        places.cancel();
-        if (node == null) {
+    private void findPlace(@Nullable Target next) {
+        if (Objects.equals(next, target)) {
             return;
         }
+        target = next;
+        place = null;
+        places.cancel();
+        Path pom = shownPom;
+        if (next == null || pom == null) {
+            return;
+        }
+        DepNode node = next.node();
         ModuleDependencies data = views.data();
         places.run(c -> {
-            ModuleConflicts.Origin origin = data.conflictOrigin(node);
+            ModuleConflicts.Origin origin = next.request() ? null : data.conflictOrigin(node);
             if (origin == null) {
                 PomLocator locator = locator(project, IdeMaven.reactorRoot(project), IdeCaches.POMS, c);
                 PomFile module = locator.load(pom);
@@ -347,10 +378,7 @@ public final class DependenciesPanel extends DetectivePanel {
             // F4 findet nur Dateien, die die IDE kennt; POMs im lokalen Repository kennt sie oft noch nicht
             LocalFileSystem.getInstance().refreshAndFindFileByNioFile(origin.getFile());
             return Locations.of(origin.getFile(), origin.getLine());
-        }, found -> {
-            placeOf = node;
-            place = found;
-        });
+        }, found -> place = found);
     }
 
     /**

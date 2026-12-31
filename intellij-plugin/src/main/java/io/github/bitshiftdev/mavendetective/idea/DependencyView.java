@@ -22,6 +22,14 @@ interface DependencyView {
     /** Wählt {@code node} oder hebt die Auswahl auf, wenn er hier nicht vorkommt; meldet das nicht. */
     void select(@Nullable DepNode node);
 
+    /** Gewählter Eintrag; {@code null} ohne Auswahl. */
+    @Nullable DepNode selection();
+
+    /** Sagt der Seite, wohin F4 aus der Auswahl führt. */
+    default void locate(@NotNull DependencyViews.Page page) {
+        page.locate(selection());
+    }
+
     /** Text für Strg+C; {@code null} ohne Auswahl. */
     @Nullable String text();
 

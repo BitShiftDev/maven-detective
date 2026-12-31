@@ -52,6 +52,7 @@ public class DependencyViewsTest extends BasePlatformTestCase {
         IdeMaven.useForTests(new IdeMaven.TestModel(files.root, files.repo, files.pom("app"), new ArrayList<>()), getTestRootDisposable());
         IdeMaven.useTreesForTests(new IdeMaven.TestTrees(modules, this::load), getTestRootDisposable());
         PropertiesComponent.getInstance(getProject()).unsetValue("MavenDetective.Dependencies.view");
+        PropertiesComponent.getInstance(getProject()).unsetValue("MavenDetective.Dependencies.reversed");
     }
 
     @Override
@@ -370,6 +371,98 @@ public class DependencyViewsTest extends BasePlatformTestCase {
         assertTrue(rows(tree(page, Kind.TREE)).get(0).startsWith("org.lib:client"));
     }
 
+    // ---- Umgekehrter Baum -------------------------------------------------------------------
+
+    public void testUmgekehrterBaumNenntAlleDieEsMitbringen() {
+        Tree tree = tree(page(), Kind.REVERSE);
+        List<String> top = rows(tree);
+        assertEquals("je Artefakt und Classifier eine Zeile: " + top, 5, top.size());
+        expand(tree, "org.lib:core  1.0");
+        expand(tree, "org.lib:json");
+        List<String> rows = rows(tree);
+        assertTrue(rows.toString(), rows.contains("org.lib:client  1.0  verlangt 2.0, verdrängt, es gilt 1.0"));
+        assertTrue(rows.toString(), rows.contains("org.example:app  dieses Modul"));
+        assertTrue(rows.toString(), rows.contains("org.lib:client  1.0  verlangt 3.0, dependencyManagement setzt 2.5"));
+        assertTrue("auch über die doppelte Stelle: " + rows,
+                rows.contains("org.lib:util  5.0  verlangt 3.0, dependencyManagement setzt 2.5"));
+    }
+
+    private static void expand(Tree tree, String start) {
+        List<String> rows = rows(tree);
+        for (int i = 0; i < rows.size(); i++) {
+            if (rows.get(i).startsWith(start)) {
+                tree.expandRow(i);
+                return;
+            }
+        }
+        fail(start + " nicht in " + rows);
+    }
+
+    public void testWerBringtDasMitSpringtAusJederAnsichtUndKlapptAuf() {
+        for (Kind kind : Kind.values()) {
+            DependenciesPanel page = page();
+            page.views().search("json");
+            page.views().switchTo(kind);
+            page.views().showWhoBrings(page.views().data().find("org.lib", "json"));
+            assertEquals(Kind.REVERSE, page.views().current());
+            Tree tree = (Tree) page.views().view(Kind.REVERSE).view();
+            assertTrue(tree.isExpanded(tree.getSelectionPath()));
+            assertEquals(2, tree.getModel().getChildCount(tree.getSelectionPath().getLastPathComponent()));
+        }
+    }
+
+    public void testZeileTiefImZweigBleibtGewaehltUndF4FuehrtZurForderung() {
+        HeadlessDataManager.fallbackToProductionDataManager(getTestRootDisposable());
+        DependenciesPanel page = page();
+        Tree tree = tree(page, Kind.REVERSE);
+        expand(tree, "org.lib:json");
+        selectRow(tree, "org.lib:client  1.0  verlangt 3.0");
+        settle(page);
+        assertTrue(explained(page), explained(page).contains("org.lib:client"));
+        Navigatable target = CommonDataKeys.NAVIGATABLE.getData(DataManager.getInstance().getDataContext(tree));
+        assertTrue("" + target, target instanceof OpenFileDescriptor d && d.getFile().getName().equals("client-1.0.pom"));
+
+        trees.put(files.pom("app"), DependencyViewsSample.tree());
+        AnalysisResults.getInstance(getProject()).imported();
+        settle(page);
+        assertEquals("dieselbe Zeile unter json, nicht client ganz oben", 3, tree.getSelectionPath().getPathCount());
+    }
+
+    public void testModulzeileLaesstDieErklaerungStehen() {
+        DependenciesPanel page = page();
+        page.show(files.pom("app"), "org.lib", "client");
+        settle(page);
+        page.views().showWhoBrings(page.views().selection());
+        selectRow((Tree) page.views().view(Kind.REVERSE).view(), "org.example:app");
+        settle(page);
+        assertTrue(explained(page), explained(page).contains("org.lib:client"));
+        assertEquals("client", page.views().selection().getArtifactId());
+    }
+
+    public void testRichtungWirdGemerktUndGiltBeimWechselDesReiters() {
+        DependenciesPanel page = page();
+        page.views().switchTo(Kind.REVERSE);
+        page.views().switchTo(Kind.LIST);
+        UIUtil.findComponentOfType(page, JTabbedPane.class).setSelectedIndex(2);
+        assertEquals(Kind.REVERSE, page.views().current());
+        assertEquals(Kind.REVERSE, page().views().current());
+    }
+
+    public void testSucheImUmgekehrtenBaumNenntDieObergrenze() {
+        DepNode root = tree("app");
+        for (int i = 0; i < 300; i++) {
+            root.add(new DepNode("org.big", "a" + i, "jar", null, "1", "compile"));
+        }
+        trees.put(files.pom("app"), root);
+        DependenciesPanel page = page();
+        Tree tree = tree(page, Kind.REVERSE);
+        assertEquals(300, tree.getRowCount());
+        page.views().search("org.big");
+        assertEquals("200 Treffer zeigen, wer sie mitbringt", 500, tree.getRowCount());
+        String status = page.views().view(Kind.REVERSE).status();
+        assertTrue(status, status.contains("200") && status.contains("300"));
+    }
+
     // ---- Sprünge und Bedienung --------------------------------------------------------------
 
     public void testSprungErklaertInJederAnsichtAuchOhneEintragImBaum() {
@@ -426,8 +519,8 @@ public class DependencyViewsTest extends BasePlatformTestCase {
         assertTrue(tabs.isFocusable());
         assertEquals("Konflikte (3)", tabs.getTitleAt(0));
         assertTrue(tabs.getToolTipTextAt(0).contains("innerhalb des gewählten Moduls"));
-        for (Kind kind : Kind.values()) {
-            assertNotNull(kind.name(), tabs.getToolTipTextAt(kind.ordinal()));
+        for (int i = 0; i < tabs.getTabCount(); i++) {
+            assertNotNull(tabs.getTitleAt(i), tabs.getToolTipTextAt(i));
         }
     }
 }
