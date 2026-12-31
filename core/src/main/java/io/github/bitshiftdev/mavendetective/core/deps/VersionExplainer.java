@@ -201,6 +201,9 @@ public final class VersionExplainer {
             if (n.getState() != DepNode.State.CONFLICT && !(n.getState() == DepNode.State.INCLUDED && n != winner)) {
                 continue;
             }
+            if (winner != null && !ModuleConflicts.key(n).equals(ModuleConflicts.key(winner))) {
+                continue; // eigenes Artefakt (anderer Typ oder Classifier), verdrängt nichts und wird nicht verdrängt
+            }
             String requested = n.getPremanagedVersion() != null ? n.getPremanagedVersion() : n.getVersion();
             if (!seen.add(requested + "|" + n.pathText())) {
                 continue;

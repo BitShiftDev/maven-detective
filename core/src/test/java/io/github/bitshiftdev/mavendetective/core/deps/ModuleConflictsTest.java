@@ -106,6 +106,18 @@ class ModuleConflictsTest {
     }
 
     @Test
+    void everyOccurrenceKnowsWhereItIsRequested() throws IOException {
+        ModuleConflicts conflicts = resolve(app().dependency("org.needs", "x2", "1").dependency("org.x", "x", "1.0"));
+        PomLocator locator = new PomLocator(tmp.resolve("project"), repo.root());
+        List<Occurrence> occurrences = only(conflicts).getOccurrences();
+
+        assertOrigin(Origin.Type.DIRECT, appPom(), "<version>1.0<",
+                ModuleConflicts.requestedAt(locator, read(appPom()), occurrences.get(0).getNode()));
+        assertOrigin(Origin.Type.TRANSITIVE, repo.dir("org.needs", "x2", "1").resolve("x2-1.pom"), "<version>2.0<",
+                ModuleConflicts.requestedAt(locator, read(appPom()), occurrences.get(1).getNode()));
+    }
+
+    @Test
     void lowerVersionDisplacedIsHarmless() {
         Conflict c = only(resolve(app().dependency("org.needs", "x1", "1").dependency("org.x", "x", "2.0")));
 

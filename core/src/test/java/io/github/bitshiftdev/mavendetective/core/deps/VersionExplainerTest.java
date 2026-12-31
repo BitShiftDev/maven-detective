@@ -223,6 +223,15 @@ class VersionExplainerTest {
     }
 
     @Test
+    void otherClassifierIsNotDisplaced() {
+        DepNode tree = new DepNode("org.example", "app", "jar", null, "1.0", null);
+        tree.add(new DepNode("org.lib", "lib-direct", "jar", null, "7.0", "compile"));
+        tree.add(new DepNode("org.lib", "lib-direct", "test-jar", null, "7.0", "test"));
+        VersionExplanation x = explainer.explain(app, "org.lib", "lib-direct", tree);
+        assertNull(first(x, Station.Kind.CONFLICT), x.lines().toString());
+    }
+
+    @Test
     void managedInParent() {
         VersionExplanation x = explainer.explain(app, "org.lib", "lib-b", null);
         assertEquals(Source.MANAGED, x.getSource());
