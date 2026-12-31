@@ -35,12 +35,12 @@ which lacks ObjectNode.withObjectProperty() … loses against 2.15.4 (nearest wi
    Expand the sections *Evidence* and *Since the last green build*.
 
 **02 Why This Version?**
-1. First open *Dependencies → Conflicts* once (fills the code vision in the editor).
+1. First open *Dependencies → Conflict Matrix* once (fills the code vision in the editor).
 2. Open `order-service/pom.xml`: inlays after `jackson-databind`, `slf4j-api`, `jcl-over-slf4j`, `commons`.
 3. Put the caret on `jackson-databind`, **Alt+Enter → Why This Version?** The popup shows the BOM import, `${jackson.version}` and
    the version displaced by `jjwt-jackson`.
 
-**03 Conflict matrix** – *Dependencies → Conflicts*: 3 divergences (jackson-databind, guava, snakeyaml). Select the row
+**03 Conflict matrix** – *Dependencies → Conflict Matrix*: 3 divergences (jackson-databind, guava, snakeyaml). Select the row
 `jackson-databind` so that the suggestion "Pin 2.18.2 in shop-platform" appears below.
 
 **04 Upgrade simulator** – `billing/pom.xml`, right-click the `guava` dependency → *Simulate Upgrade…* → `33.3.1-jre`

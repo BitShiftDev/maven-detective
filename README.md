@@ -190,6 +190,8 @@ Notes
 It follows Maven's own model-builder rules – inheritance, interpolation, BOM imports, nearest wins – and tells you
 when a property you set has *no* effect.
 
+In the IDE, the page shows the dependencies of a module as *Conflicts*, *List* or *Tree*. *Conflicts* names every artifact that is requested in different versions, the risky ones first; one click explains the version or leads to the place in the tree.
+
 ![The Why This Version? page in IntelliJ IDEA: a module's dependencies and the decision chain behind the selected version](docs/images/screenshots/why-this-version.webp)
 
 ### Conflict matrix

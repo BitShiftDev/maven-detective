@@ -204,7 +204,7 @@ public class PomEditorProvidersTest extends PomFixtureTestCase {
 
     // --- Code Vision „2 Module · 2 Versionen“ ---
 
-    /** Reactor mit {@code app} (lib 1.0) und {@code svc} (lib 2.0, common gleich): Matrix wie aus der Seite „Konflikte“. */
+    /** Reactor mit {@code app} (lib 1.0) und {@code svc} (lib 2.0, common gleich): Matrix wie aus der Seite „Konflikt-Matrix“. */
     private ModelProject reactor() throws Exception {
         return new ModelProject(root).parent("", "app", "svc")
                 .module("app", dep("org.lib:lib:1.0") + dep("org.lib:common:1.0"))

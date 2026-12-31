@@ -106,6 +106,12 @@ final class VersionTimeline extends TrackingPanel {
         refresh();
     }
 
+    /** Hinweis der Oberfläche unter der Erklärung, die {@link #show} gerade gezeigt hat. */
+    void addNote(@Nls @NotNull String text) {
+        add(row(AllIcons.General.Information, small(text), null));
+        refresh();
+    }
+
     /** Hauptstationen (Ebene 0) mit ihren Details (Ebene 1) darunter. */
     static @NotNull List<List<Station>> group(@NotNull List<Station> stations) {
         List<List<Station>> out = new ArrayList<>();

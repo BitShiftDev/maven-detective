@@ -111,7 +111,7 @@ public final class PomInsights implements Disposable {
         changed();   // Editoren neu hervorheben – sie rechnen die Matrix dann neu an
     }
 
-    /** Neue Matrix aus der Seite „Konflikte“ – spart die eigene Rechnung. */
+    /** Neue Matrix aus der Seite „Konflikt-Matrix“ – spart die eigene Rechnung. */
     void setConflicts(@Nullable ConflictMatrix matrix) {
         conflicts = matrix;
         conflictsValid = true;

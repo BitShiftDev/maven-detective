@@ -10,6 +10,15 @@
 ### Added
 
 - CLI: `conflicts` lists, per module, the artifacts that are requested in different versions: which version applies and where it is set (file and line), who requests the others, and how risky that is. *Risky* means a higher version was displaced. *Set by the project* means `dependencyManagement` replaced a requested version, with a warning if it pushes the version below the requested one, which the dependency tree does not show at first glance. Works from the local POMs without network, or with `--tree` from the output of `mvn dependency:tree -Dverbose`; prints text or Markdown and names missing POMs. The exit code is 3 if there is a risky conflict.
+- *Why This Version?* shows the dependencies of a module in three views. **Conflicts** lists the version conflicts of the module, the risky ones first, with the version that applies and everyone who requests another one, rated like the CLI command `conflicts`. **List** is the previous view. **Tree** shows the complete dependency tree and says which entries are displaced, duplicate or set by `dependencyManagement`. Search, selection, *Jump to Source* and *Copy* work in all three, and the explanation of the selected version stays next to them.
+
+### Changed
+
+- The page *Conflicts*, which compares the modules of the project with each other, is now called *Conflict Matrix*.
+
+### Fixed
+
+- *Why This Version?* no longer lists an artifact with another type or classifier, such as a test JAR, as a displaced version.
 
 ## [0.1.8] - 2026-12-26
 

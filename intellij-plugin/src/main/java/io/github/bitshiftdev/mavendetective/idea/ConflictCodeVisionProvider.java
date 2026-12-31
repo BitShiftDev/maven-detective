@@ -24,7 +24,7 @@ import java.util.List;
 
 /**
  * Code Vision über einer {@code <dependency>}, deren Version über die Module abweicht: „3 Module ·
- * 2 Versionen“; Klick öffnet die Seite „Konflikte“ mit dieser Zeile. Grundlage ist die Konflikt-Matrix
+ * 2 Versionen“; Klick öffnet die Seite „Konflikt-Matrix“ mit dieser Zeile. Grundlage ist die Konflikt-Matrix
  * des letzten Maven-Imports ({@link PomInsights}); sie rechnet im Hintergrund, der Highlighting-Lauf
  * liest nur. Abschaltbar unter <i>Settings | Editor | Inlay Hints | Code vision</i>.
  */

@@ -31,7 +31,10 @@ UndeclaredDependencyInspection: Java imports; classpath cached on ProjectRootMan
 plugin depends on com.intellij.java (PSI usages)
 
 [dependency views]
-A1 DependenciesPanel + VersionTimeline (timeline, breadcrumb)
+A1 DependenciesPanel (loading, explanation, jumps) + DependencyViews (tabs Conflicts/List/Tree, shared search + selection; knows only its Page interface, reusable outside the tool window) + VersionTimeline (timeline, breadcrumb)
+A1 data = ModuleDependencies (Swing-free, immutable, built in background; State NO_PROJECT/LOADING/NOT_LOADED/EMPTY/LOADED; empty tree + POM with dependencies ⇒ NOT_LOADED, never "no conflicts"); rating only from core ModuleConflicts, texts from ConflictReport; identity = ModuleConflicts.key (type + classifier), list only g:a
+A1 trees = ui/LazyTreeModel (children asked on expand; new data ⇒ new model, NEVER DefaultMutableTreeNode for whole trees); search = DependencyTreeSearch (MAX_OPENED hits expanded, status line says so)
+tests: IdeMaven.useTreesForTests(modules, trees) + useForTests(root, repo)
 A2 ConflictMatrixPanel: row-header JBTable + DetectiveColors.versionBackground; cell context menu via DetectivePanel.rows(scroll, popupOn, extraActions, …); double-click → DependenciesPanel.show; after pin IdeMaven.reimport
 A2 state = ConflictMatrixService (project service, EDT): owns compute(project, cancel) + matrix + AnalysisResults/PomInsights updates; one run per open/click/import (import only if a view listens); views = Listener (loading/matrixChanged/failed), ensureLoaded() on create; filters/selection per view
 A2 editor tab: ConflictMatrixEditor (fileEditorProvider, MatrixFile extends LightVirtualFile, max one per project found via FileEditorManager.getOpenFiles) holds own ConflictMatrixPanel(project, Place.EDITOR) ⇒ details beside matrix via Responsive.splitter (key MavenDetective.Matrix.editor.split); action MavenDetective.OpenMatrixInEditor (only in tool window, carries selected g:a)
