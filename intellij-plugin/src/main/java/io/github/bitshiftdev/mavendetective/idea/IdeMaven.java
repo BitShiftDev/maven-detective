@@ -16,6 +16,7 @@ import com.intellij.openapi.projectRoots.Sdk;
 import com.intellij.openapi.util.Computable;
 import com.intellij.openapi.util.Disposer;
 import com.intellij.openapi.vfs.VirtualFile;
+import io.github.bitshiftdev.mavendetective.core.Cancellation;
 import io.github.bitshiftdev.mavendetective.core.deps.DepNode;
 import io.github.bitshiftdev.mavendetective.core.env.BuildSetup;
 import io.github.bitshiftdev.mavendetective.core.env.RunArguments;
@@ -58,6 +59,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -90,6 +92,18 @@ final class IdeMaven {
     static void useForTests(@NotNull TestModel model, @NotNull Disposable parent) {
         testModel = model;
         Disposer.register(parent, () -> testModel = null);
+    }
+
+    /** Nur für Plattform-Tests: Module und ihre Bäume; {@code trees} läuft auf dem Hintergrund-Thread und darf warten. */
+    record TestTrees(@NotNull List<ModuleRef> modules, @NotNull Function<Path, @Nullable DepNode> trees) {
+    }
+
+    private static volatile @Nullable TestTrees testTrees;
+
+    @TestOnly
+    static void useTreesForTests(@NotNull TestTrees model, @NotNull Disposable parent) {
+        testTrees = model;
+        Disposer.register(parent, () -> testTrees = null);
     }
 
     /**
@@ -416,6 +430,10 @@ final class IdeMaven {
 
     /** Alle Maven-Module, die IntelliJ importiert hat. */
     static List<ModuleRef> modules(@NotNull Project project) {
+        TestTrees t = testTrees;
+        if (t != null) {
+            return t.modules();
+        }
         List<ModuleRef> out = new ArrayList<>();
         try {
             for (MavenProject p : read(() -> MavenProjectsManager.getInstance(project).getProjects())) {
@@ -517,24 +535,36 @@ final class IdeMaven {
 
     /**
      * Aufgelöster Dependency-Baum eines Moduls aus dem IDE-Modell (Stand des letzten Imports), als
-     * Kern-Modell. {@code null}, wenn das Modul unbekannt ist.
+     * Kern-Modell. {@code null}, wenn das Modul unbekannt oder sein Baum nicht aufgelöst ist.
      */
     static @Nullable DepNode dependencyTree(@NotNull Project project, @NotNull Path pom) {
+        return dependencyTree(project, pom, Cancellation.NONE);
+    }
+
+    /** Wie oben; {@code cancellation} wird je Knoten gefragt. */
+    static @Nullable DepNode dependencyTree(@NotNull Project project, @NotNull Path pom, @NotNull Cancellation cancellation) {
+        TestTrees t = testTrees;
+        if (t != null) {
+            return t.trees().apply(pom);
+        }
         try {
-            return read(() -> {
-                for (MavenProject p : MavenProjectsManager.getInstance(project).getProjects()) {
-                    if (!Paths.get(p.getPath()).equals(pom)) {
-                        continue;
-                    }
-                    MavenId id = p.getMavenId();
-                    DepNode root = new DepNode(id.getGroupId(), id.getArtifactId(), p.getPackaging(), null, id.getVersion(), null);
-                    for (MavenArtifactNode n : p.getDependencyTree()) {
-                        convert(root, n, 0);
-                    }
-                    return root;
+            for (MavenProject p : read(() -> MavenProjectsManager.getInstance(project).getProjects())) {
+                if (!Paths.get(p.getPath()).equals(pom)) {
+                    continue;
                 }
-                return null;
-            });
+                List<MavenArtifactNode> nodes = p.getDependencyTree();
+                if (nodes.isEmpty() && !p.getDependencies().isEmpty()) {
+                    return null;
+                }
+                // Außerhalb der Read-Action: Ein großer Baum hielte sonst jede Eingabe auf
+                MavenId id = p.getMavenId();
+                DepNode root = new DepNode(id.getGroupId(), id.getArtifactId(), p.getPackaging(), null, id.getVersion(), null);
+                for (MavenArtifactNode n : nodes) {
+                    convert(root, n, 0, cancellation);
+                }
+                return root;
+            }
+            return null;
         } catch (ProcessCanceledException e) {
             throw e;
         } catch (RuntimeException e) {
@@ -556,7 +586,7 @@ final class IdeMaven {
                     }
                     DepNode root = new DepNode(id.getGroupId(), id.getArtifactId(), p.getPackaging(), null, id.getVersion(), null);
                     for (MavenArtifactNode n : nodes) {
-                        convert(root, n, 0);
+                        convert(root, n, 0, Cancellation.NONE);
                     }
                     out.put(root.ga(), root);
                 }
@@ -713,7 +743,8 @@ final class IdeMaven {
         }
     }
 
-    private static void convert(DepNode parent, MavenArtifactNode n, int depth) {
+    private static void convert(DepNode parent, MavenArtifactNode n, int depth, Cancellation cancellation) {
+        cancellation.check();
         MavenArtifact a = n.getArtifact();
         DepNode node = parent.add(new DepNode(a.getGroupId(), a.getArtifactId(), a.getType(), a.getClassifier(),
                 a.getVersion(), a.getScope()));
@@ -733,7 +764,7 @@ final class IdeMaven {
         }
         if (depth < 40) {
             for (MavenArtifactNode child : n.getDependencies()) {
-                convert(node, child, depth + 1);
+                convert(node, child, depth + 1, cancellation);
             }
         }
     }

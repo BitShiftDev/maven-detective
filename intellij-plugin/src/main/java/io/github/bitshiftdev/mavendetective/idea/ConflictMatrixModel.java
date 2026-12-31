@@ -10,7 +10,7 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * Rechenlogik der Seite „Konflikte“ (A2) ohne Swing: Filter, Sortierung, Spalten, Auswahl über Neuberechnungen,
+ * Rechenlogik der Seite „Konflikt-Matrix“ (A2) ohne Swing: Filter, Sortierung, Spalten, Auswahl über Neuberechnungen,
  * Versionen zum Festlegen.
  */
 final class ConflictMatrixModel {

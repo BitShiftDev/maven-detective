@@ -57,7 +57,7 @@ import java.util.Map;
 import static io.github.bitshiftdev.mavendetective.idea.ui.Html.esc;
 
 /**
- * Seite „Konflikte“ im Tab „Dependencies“ (Modul A2): Zeile = Artifact, Spalte = Modul, Zelle = aufgelöste Version.
+ * Seite „Konflikt-Matrix“ im Tab „Dependencies“ (Modul A2): Zeile = Artifact, Spalte = Modul, Zelle = aufgelöste Version.
  * Abweichende Zellen sind markiert. Unten der Vorschlag, die Version im gemeinsamen Parent unter
  * {@code dependencyManagement} festzulegen, samt den Stellen, die das überstimmen würden.
  * Doppelklick (oder Enter) auf eine Zelle öffnet „Warum diese Version?“ für Modul und Artifact, das Kontextmenü legt

@@ -1,5 +1,6 @@
 package io.github.bitshiftdev.mavendetective.core.deps;
 
+import io.github.bitshiftdev.mavendetective.core.Cancellation;
 import io.github.bitshiftdev.mavendetective.core.base.MavenVersion;
 import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel;
 import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel.Declared;
@@ -22,6 +23,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 
 /**
  * Versionskonflikte eines Moduls: Artefakte, bei denen im Baum verschiedene Versionen verlangt werden, mit der
@@ -106,6 +108,7 @@ public final class ModuleConflicts {
 
     /** Ein Artefakt mit verschiedenen verlangten Versionen. */
     public static final class Conflict {
+        private final String key;
         private final String label;
         private final DepNode node;
         private final String version;
@@ -114,9 +117,10 @@ public final class ModuleConflicts {
         private final Kind kind;
         private final boolean belowRequested;
 
-        Conflict(String label, String version, List<Occurrence> occurrences, Origin origin) {
-            this.label = label;
+        Conflict(String key, String version, List<Occurrence> occurrences, Origin origin) {
+            this.key = key;
             this.node = occurrences.get(0).node;
+            this.label = label(node);
             this.version = version;
             this.occurrences = Collections.unmodifiableList(occurrences);
             this.origin = origin;
@@ -135,7 +139,9 @@ public final class ModuleConflicts {
 
         public String getGroupId() { return node.getGroupId(); }
         public String getArtifactId() { return node.getArtifactId(); }
-        /** {@code groupId:artifactId}, bei anderer Endung als {@code jar} oder mit Classifier samt beidem. */
+        /** Schlüssel wie {@link ModuleConflicts#key(DepNode)}, gleich für alle Vorkommen. */
+        public String getKey() { return key; }
+        /** Wie {@link ModuleConflicts#label(DepNode)}. */
         public String getLabel() { return label; }
         /** Die Version, die gilt. */
         public String getVersion() { return version; }
@@ -152,6 +158,21 @@ public final class ModuleConflicts {
             return o.getRequested() != null && MavenVersion.compare(o.getRequested(), version) > 0;
         }
 
+        /** Vorkommen je verlangter Version, die höchste zuerst; Schlüssel leer = Version unbekannt. */
+        public Map<String, List<Occurrence>> byRequestedVersion() {
+            Map<String, List<Occurrence>> out = new TreeMap<String, List<Occurrence>>(HIGHEST_FIRST);
+            for (Occurrence o : occurrences) {
+                String requested = o.getRequested() == null ? "" : o.getRequested();
+                List<Occurrence> same = out.get(requested);
+                if (same == null) {
+                    same = new ArrayList<Occurrence>();
+                    out.put(requested, same);
+                }
+                same.add(o);
+            }
+            return out;
+        }
+
         private int rank() {
             if (kind == Kind.MANAGED) {
                 return belowRequested ? 1 : 2;
@@ -159,6 +180,15 @@ public final class ModuleConflicts {
             return kind == Kind.RISKY ? 0 : 3;
         }
     }
+
+    /** Absteigend; gleichwertige Schreibweisen ({@code 1.0}, {@code 1.0.0}) bleiben getrennt. */
+    private static final Comparator<String> HIGHEST_FIRST = new Comparator<String>() {
+        @Override
+        public int compare(String a, String b) {
+            int c = MavenVersion.compare(b, a);
+            return c != 0 ? c : b.compareTo(a);
+        }
+    };
 
     /** Riskante zuerst, dann festgelegte unter der verlangten Version, übrige festgelegte und harmlose. */
     private static final Comparator<Conflict> BY_URGENCY = new Comparator<Conflict>() {
@@ -182,7 +212,12 @@ public final class ModuleConflicts {
 
     /** Konflikte in einem fertigen Baum (Wurzel = Modul), z. B. aus {@code mvn dependency:tree -Dverbose}. */
     public static ModuleConflicts of(PomLocator locator, PomFile module, DepNode tree) {
-        return new ModuleConflicts(module, find(locator, module, tree), Collections.<String>emptyList(), false);
+        return of(locator, module, tree, Cancellation.NONE);
+    }
+
+    /** Wie oben; {@code cancellation} wird je Knoten und je Konflikt gefragt. */
+    public static ModuleConflicts of(PomLocator locator, PomFile module, DepNode tree, Cancellation cancellation) {
+        return new ModuleConflicts(module, find(locator, module, tree, cancellation), Collections.<String>emptyList(), false);
     }
 
     /** Konflikte im Baum, den {@link DependencyResolver} aus lokalen POMs nachbaut. */
@@ -190,7 +225,7 @@ public final class ModuleConflicts {
         DependencyResolver.Tree tree = DependencyResolver.resolve(locator, module);
         Set<String> missing = ownGaps(locator, locator.model(module));
         missing.addAll(tree.getMissing());
-        return new ModuleConflicts(module, find(locator, module, tree.getRoot()), missing, tree.isTruncated());
+        return new ModuleConflicts(module, find(locator, module, tree.getRoot(), Cancellation.NONE), missing, tree.isTruncated());
     }
 
     public PomFile getModule() { return module; }
@@ -209,6 +244,23 @@ public final class ModuleConflicts {
             n += c.kind == kind ? 1 : 0;
         }
         return n;
+    }
+
+    /**
+     * Wo dieses Vorkommen verlangt wird: die {@code <dependency>} im Modul (oder dessen Parent) bzw. in der POM der
+     * Dependency darüber. Ohne {@link Origin#getFile()}, wenn die POM lokal fehlt oder nicht zum Baum passt.
+     */
+    public static Origin requestedAt(PomLocator locator, PomFile module, DepNode node) {
+        EffectiveModel model = locator.model(module);
+        if (!direct(node)) {
+            return OriginFinder.transitive(locator, key(node), node.getParent());
+        }
+        for (Declared d : model.getDependencies().values()) {
+            if (key(d.dep).equals(key(node))) {
+                return new Origin(Origin.Type.DIRECT, null, d.declaredIn.getFile(), d.dep.getVersionLine());
+            }
+        }
+        return OriginFinder.unknownPlace(Origin.Type.DIRECT);
     }
 
     /** Fehlende Parents und BOMs des Moduls selbst; {@link DependencyResolver} meldet nur die der Dependencies. */
@@ -247,10 +299,11 @@ public final class ModuleConflicts {
         }
     }
 
-    private static List<Conflict> find(PomLocator locator, PomFile module, DepNode root) {
+    private static List<Conflict> find(PomLocator locator, PomFile module, DepNode root, Cancellation cancellation) {
         List<Conflict> out = new ArrayList<Conflict>();
         OriginFinder origins = new OriginFinder(locator, locator.model(module));
-        for (Map.Entry<String, Group> e : groups(root).entrySet()) {
+        for (Map.Entry<String, Group> e : groups(root, cancellation).entrySet()) {
+            cancellation.check();
             Group g = e.getValue();
             String version = g.version();
             if (version == null) {
@@ -264,7 +317,7 @@ public final class ModuleConflicts {
                 occurrences.add(o);
             }
             if (conflict) {
-                out.add(new Conflict(label(g.nodes.get(0)), version, occurrences, origins.find(e.getKey(), g.winner, version)));
+                out.add(new Conflict(e.getKey(), version, occurrences, origins.find(e.getKey(), g.winner, version)));
             }
         }
         Collections.sort(out, BY_URGENCY);
@@ -272,10 +325,11 @@ public final class ModuleConflicts {
     }
 
     /** Vorkommen je Artefakt, ohne ausgeschlossene, Zyklen und Wege zurück zum Modul. */
-    private static Map<String, Group> groups(DepNode root) {
+    private static Map<String, Group> groups(DepNode root, Cancellation cancellation) {
         Map<String, Group> groups = new LinkedHashMap<String, Group>();
         Deque<DepNode> queue = new ArrayDeque<DepNode>(root.getChildren());
         while (!queue.isEmpty()) {
+            cancellation.check();
             DepNode n = queue.poll();
             if (n.getState() == DepNode.State.EXCLUDED || n.ga().equals(root.ga()) || isCycle(n)) {
                 continue;
@@ -332,7 +386,8 @@ public final class ModuleConflicts {
         return ga + ":" + archive[0] + ":" + archive[1];
     }
 
-    private static String key(DepNode n) {
+    /** Schlüssel des Artefakts ohne Version, z. B. um dasselbe Artefakt in einem anderen Baum wiederzufinden. */
+    public static String key(DepNode n) {
         return key(n.ga(), n.getType(), n.getClassifier());
     }
 
@@ -340,7 +395,8 @@ public final class ModuleConflicts {
         return key(d.ga(), d.getType(), d.getClassifier());
     }
 
-    private static String label(DepNode n) {
+    /** {@code groupId:artifactId}, bei anderer Endung als {@code jar} oder mit Classifier samt beidem. */
+    public static String label(DepNode n) {
         String[] archive = archive(n.getType(), n.getClassifier());
         if (!archive[1].isEmpty()) {
             return n.ga() + ":" + archive[0] + ":" + archive[1];
@@ -411,7 +467,7 @@ public final class ModuleConflicts {
             if (direct(winner)) {
                 return unknownPlace(Origin.Type.DIRECT); // z. B. aus einem Profil, das nur im Lauf von Maven aktiv war
             }
-            return replaced(winner) ? unknownPlace(Origin.Type.MANAGED) : transitive(key, winner.getParent());
+            return replaced(winner) ? unknownPlace(Origin.Type.MANAGED) : transitive(locator, key, winner.getParent());
         }
 
         private static Origin unknownPlace(Origin.Type type) {
@@ -434,7 +490,7 @@ public final class ModuleConflicts {
         }
 
         /** Die Angabe in der POM von {@code via}, bei fehlender Version dort in deren Management. */
-        private Origin transitive(String key, DepNode via) {
+        private static Origin transitive(PomLocator locator, String key, DepNode via) {
             PomFile pom = locator.byCoordinates(via.getGroupId(), via.getArtifactId(), via.getVersion());
             if (pom != null) {
                 EffectiveModel owner = locator.model(pom);

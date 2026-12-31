@@ -1,21 +1,21 @@
 package io.github.bitshiftdev.mavendetective.idea;
 
+import com.intellij.openapi.actionSystem.AnAction;
 import com.intellij.openapi.actionSystem.DefaultActionGroup;
 import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.fileEditor.FileDocumentManager;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.ComboBox;
+import com.intellij.openapi.vfs.LocalFileSystem;
 import com.intellij.openapi.vfs.VirtualFile;
-import com.intellij.ui.ColoredListCellRenderer;
 import com.intellij.ui.JBSplitter;
-import com.intellij.ui.ListSpeedSearch;
 import com.intellij.ui.SearchTextField;
-import com.intellij.ui.SimpleTextAttributes;
-import com.intellij.ui.components.JBList;
 import com.intellij.ui.components.JBScrollPane;
+import com.intellij.util.ui.ComponentWithEmptyText;
 import com.intellij.util.ui.JBUI;
 import io.github.bitshiftdev.mavendetective.core.Cancellation;
 import io.github.bitshiftdev.mavendetective.core.deps.DepNode;
+import io.github.bitshiftdev.mavendetective.core.deps.ModuleConflicts;
 import io.github.bitshiftdev.mavendetective.core.deps.VersionExplainer;
 import io.github.bitshiftdev.mavendetective.core.deps.VersionExplanation;
 import io.github.bitshiftdev.mavendetective.core.env.Environment;
@@ -26,63 +26,77 @@ import io.github.bitshiftdev.mavendetective.core.pom.PomLocator;
 import io.github.bitshiftdev.mavendetective.core.pom.ProfileContext;
 import io.github.bitshiftdev.mavendetective.core.pom.ProjectPoms;
 import io.github.bitshiftdev.mavendetective.idea.ui.DetectivePanel;
+import io.github.bitshiftdev.mavendetective.idea.ui.Locations;
 import io.github.bitshiftdev.mavendetective.idea.ui.Mascot;
 import io.github.bitshiftdev.mavendetective.idea.ui.Responsive;
+import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import javax.swing.DefaultListModel;
-import javax.swing.JList;
-import javax.swing.ListSelectionModel;
+import javax.swing.AbstractAction;
+import javax.swing.JComponent;
+import javax.swing.KeyStroke;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
+import java.util.function.Supplier;
 
 /**
- * Seite „Warum diese Version?“ im Tab „Dependencies“ (Modul A1): links die aufgelösten Dependencies eines Moduls, rechts die
- * Antwort als Zeitleiste ({@link VersionTimeline}) mit klickbaren Stationen bis in Parent-POMs und BOMs und dem Pfad im
- * Baum als Breadcrumb.
+ * Seite „Warum diese Version?“ im Tab „Dependencies“ (Modul A1): links die Dependencies eines Moduls als Konflikte, Liste
+ * oder Baum ({@link DependencyViews}), rechts die Antwort als Zeitleiste ({@link VersionTimeline}) mit klickbaren
+ * Stationen bis in Parent-POMs und BOMs und dem Pfad im Baum als Breadcrumb.
  */
 public final class DependenciesPanel extends DetectivePanel {
 
-    /** Ein Eintrag der Liste: die Dependency, die im Classpath landet, und wie viele Versionen sie verdrängt hat. */
-    private record Entry(DepNode node, int conflicts) {
-    }
-
-    /** Ergebnis des Ladens: Baum des Moduls und die Einträge der Liste. */
-    private record Loaded(@Nullable DepNode tree, List<Entry> entries) {
+    /** Wovon die Erklärung handelt; {@code node} fehlt, wenn der Baum die Dependency nicht enthält. */
+    private record Topic(@NotNull String groupId, @NotNull String artifactId, @Nullable DepNode node) {
     }
 
     private static final String SPLIT_KEY = "MavenDetective.Dependencies.split";
+    /** Anteil der Ansichten neben bzw. über der Erklärung, solange der Nutzer nichts verschoben hat. */
+    private static final float SPLIT_WIDE = 0.45f;
+    private static final float SPLIT_NARROW = 0.45f;
 
     private final ComboBox<IdeMaven.ModuleRef> modules = new ComboBox<>();
     private final SearchTextField search;
-    private final DefaultListModel<Entry> listModel = new DefaultListModel<>();
-    private final JBList<Entry> list = new JBList<>(listModel);
+    private final DependencyViews views;
     private final VersionTimeline details;
-    /** Breit: Liste links, Erklärung rechts; schmal übereinander. */
-    private final JBSplitter splitter = new JBSplitter(false, SPLIT_KEY, 0.35f);
+    /** Breit: Ansichten links, Erklärung rechts; schmal übereinander. */
+    private final JBSplitter splitter = new JBSplitter(false, SPLIT_KEY, SPLIT_WIDE);
     private final Background trees = background(MavenDetectiveBundle.message("loading.tree"));
     private final Background explanations = background(null);
-    private List<Entry> all = new ArrayList<>();
-    private DepNode tree;
-    private VersionExplanation shown;
-    private boolean loading;
-    /** Auswahl kommt aus dem Code (Sprung, Neuladen): der Listener erklärt dann nicht noch einmal. */
-    private boolean selecting;
+    private final Background places = background(null);
+    /** Sprung, dessen Modul noch lädt; ein Import dazwischen darf ihn nicht verschlucken. */
+    private @Nullable Topic jump;
+    private @Nullable Topic topic;
+    private @Nullable VersionExplanation shown;
+    /** Modul, dessen Stand die Ansichten zeigen oder gerade laden. */
+    private @Nullable Path shownPom;
+    /** Zu welchem Knoten {@link #place} gehört. */
+    private @Nullable DepNode placeOf;
+    private @Nullable String place;
+    /** Der Grund für den Abbruch steht schon in der Statuszeile und soll dort bleiben. */
+    private boolean aborting;
+    /** Die Auswahlliste der Module wird gerade befüllt. */
+    private boolean filling;
 
     public DependenciesPanel(@NotNull Project project) {
         super(project);
-
-        search = searchField(MavenDetectiveBundle.message("search.dependencies"), this::applyFilter);
+        views = new DependencyViews(project, new ViewsPage());
+        search = searchField(MavenDetectiveBundle.message("search.dependencies"), this::applySearch);
+        search.getTextEditor().getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_DOWN, 0), "md.results");
+        search.getTextEditor().getActionMap().put("md.results", new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                views.focus();
+            }
+        });
         modules.setToolTipText(MavenDetectiveBundle.message("dependencies.module.tooltip"));
         modules.addActionListener(e -> {
-            if (!loading) {
-                loadTree(null, null);
+            if (!filling) {
+                jump = null;
+                load();
             }
         });
         DefaultActionGroup actions = new DefaultActionGroup();
@@ -90,38 +104,12 @@ public final class DependenciesPanel extends DetectivePanel {
         actions.add(registered("MavenDetective.CopyMarkdown"));
         installToolbar(modules, actions, search);
 
-        list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        list.setCellRenderer(new ColoredListCellRenderer<>() {
-            @Override
-            protected void customizeCellRenderer(@NotNull JList<? extends Entry> l, Entry value, int index, boolean selected, boolean focus) {
-                DepNode n = value.node();
-                append(n.ga());
-                append("  " + n.getVersion(), SimpleTextAttributes.GRAYED_ATTRIBUTES);
-                if (n.getScope() != null && !"compile".equals(n.getScope())) {
-                    append("  " + n.getScope(), SimpleTextAttributes.GRAYED_ITALIC_ATTRIBUTES);
-                }
-                if (n.depth() > 1) {
-                    append("  " + MavenDetectiveBundle.message("matrix.source.transitive"), SimpleTextAttributes.GRAYED_SMALL_ATTRIBUTES);
-                }
-                if (value.conflicts() > 0) {
-                    append("  " + MavenDetectiveBundle.message("dependencies.displaced", value.conflicts()), SimpleTextAttributes.ERROR_ATTRIBUTES);
-                }
-            }
-        });
-        list.addListSelectionListener(e -> {
-            if (!e.getValueIsAdjusting() && !selecting && list.getSelectedValue() != null) {
-                DepNode n = list.getSelectedValue().node();
-                explain(n.getGroupId(), n.getArtifactId());
-            }
-        });
-        ListSpeedSearch.installOn(list, e -> e.node().ga());
-
         details = new VersionTimeline(project);
         details.showMessage(MavenDetectiveBundle.message("why.start"));
         JBScrollPane detailScroll = new JBScrollPane(details);
         detailScroll.setBorder(JBUI.Borders.empty());
 
-        splitter.setFirstComponent(rows(list, () -> null, () -> list.getSelectedValue() == null ? null : list.getSelectedValue().node().gav()));
+        splitter.setFirstComponent(views.component());
         splitter.setSecondComponent(detailScroll);
         setBody(splitter);
 
@@ -133,21 +121,50 @@ public final class DependenciesPanel extends DetectivePanel {
             /** Günstig: Baum und gezeigte Erklärung nach jedem Import neu, damit keine alte Version stehen bleibt. */
             @Override
             public void mavenImported() {
-                IdeMaven.ModuleRef module = (IdeMaven.ModuleRef) modules.getSelectedItem();
-                VersionExplanation x = shown;
-                if (module != null && x != null) {
-                    show(module.pom(), x.getGroupId(), x.getArtifactId());
-                } else {
-                    reloadModules(null);
-                }
+                refresh();
             }
         }, this);
-        reloadModules(null);
+        refresh();
+    }
+
+    /** Was die Ansichten von dieser Seite brauchen. */
+    private final class ViewsPage implements DependencyViews.Page {
+        @Override
+        public void selected(@NotNull DepNode node) {
+            explain(new Topic(node.getGroupId(), node.getArtifactId(), node));
+        }
+
+        @Override
+        public @Nullable String location(@NotNull DepNode node) {
+            return node == placeOf ? place : null;
+        }
+
+        @Override
+        public @NotNull JComponent rows(@NotNull JComponent view, @NotNull Supplier<List<AnAction>> extra,
+                                        @NotNull Supplier<@Nullable String> location, @NotNull Supplier<@Nullable String> text) {
+            JBScrollPane scroll = new JBScrollPane(view);
+            scroll.setBorder(JBUI.Borders.empty());
+            return DependenciesPanel.this.rows(scroll, List.of(view), extra, location, text);
+        }
+
+        @Override
+        public <C extends JComponent & ComponentWithEmptyText> void empty(@NotNull C owner, @NotNull Mascot pose,
+                                                                          @Nls @NotNull String text, boolean reload) {
+            intro(owner, pose, text, reload ? MavenDetectiveBundle.message("empty.reload.maven") : null,
+                    reload ? () -> IdeMaven.reimport(project) : null);
+        }
+
+        @Override
+        public void status(@Nls @Nullable String text) {
+            if (!aborting) {
+                setStatus(text);
+            }
+        }
     }
 
     @Override
     protected void layoutFor(@NotNull Responsive.Mode mode) {
-        Responsive.splitter(splitter, SPLIT_KEY, 0.35f, 0.35f, mode);
+        Responsive.splitter(splitter, SPLIT_KEY, SPLIT_WIDE, SPLIT_NARROW, mode);
     }
 
     @Override
@@ -157,7 +174,8 @@ public final class DependenciesPanel extends DetectivePanel {
 
     @Override
     public void refresh() {
-        reloadModules(null);
+        fillModules(null);
+        load();
     }
 
     @Override
@@ -170,16 +188,22 @@ public final class DependenciesPanel extends DetectivePanel {
         return shown == null ? null : shown.markdown();
     }
 
-    /** Einstieg aus der Editor-Aktion: Modul wählen und die Erklärung zeigen. */
-    void show(@NotNull Path pom, @NotNull String groupId, @NotNull String artifactId) {
-        reloadModules(pom);
-        loadTree(groupId, artifactId);
+    @NotNull DependencyViews views() {
+        return views;
     }
 
-    private void reloadModules(@Nullable Path select) {
+    /** Einstieg aus Editor, Maven-Tool-Window und Konflikt-Matrix: Modul wählen und die Erklärung zeigen. */
+    void show(@NotNull Path pom, @NotNull String groupId, @NotNull String artifactId) {
+        jump = new Topic(groupId, artifactId, null);
+        fillModules(pom);
+        load();
+    }
+
+    /** Module neu lesen; gewählt bleibt {@code select}, ohne Angabe das bisherige. */
+    private void fillModules(@Nullable Path select) {
         IdeMaven.ModuleRef before = (IdeMaven.ModuleRef) modules.getSelectedItem();
         Path wanted = select != null ? select : before == null ? null : before.pom();
-        loading = true;
+        filling = true;
         try {
             modules.removeAllItems();
             for (IdeMaven.ModuleRef m : IdeMaven.modules(project)) {
@@ -189,140 +213,143 @@ public final class DependenciesPanel extends DetectivePanel {
                 }
             }
         } finally {
-            loading = false;
-        }
-        if (select == null) {
-            loadTree(null, null);
+            filling = false;
         }
     }
 
-    /** Baum des gewählten Moduls laden; danach optional eine Dependency erklären. */
-    private void loadTree(@Nullable String groupId, @Nullable String artifactId) {
+    /** Stand des gewählten Moduls laden; danach den offenen Sprung oder die bisherige Auswahl erklären. */
+    private void load() {
         IdeMaven.ModuleRef module = (IdeMaven.ModuleRef) modules.getSelectedItem();
         if (module == null) {
-            listModel.clear();
-            all = new ArrayList<>();
-            intro(list, Mascot.ASLEEP, MavenDetectiveBundle.message("empty.no.maven.project"),
-                    MavenDetectiveBundle.message("empty.reload.maven"), () -> IdeMaven.reimport(project));
+            trees.cancel();
+            shownPom = null;
+            jump = null;
+            clearExplanation();
+            views.show(ModuleDependencies.without(ModuleDependencies.State.NO_PROJECT));
             return;
+        }
+        boolean sameModule = module.pom().equals(shownPom);
+        if (!sameModule) {
+            // Nichts vom vorigen Modul stehen lassen, auch wenn das Laden abgebrochen wird
+            shownPom = module.pom();
+            clearExplanation();
+            views.show(ModuleDependencies.without(ModuleDependencies.State.LOADING));
         }
         // Nicht ModalityState.any(): explain() speichert Dokumente, und das verlangt einen
         // write-safe Kontext (TransactionGuard), den any() nie bietet – Background nutzt defaultModalityState()
-        trees.run(c -> {
-            DepNode t = IdeMaven.dependencyTree(project, module.pom());
-            return new Loaded(t, entries(t));
-        }, r -> {
-            List<Entry> entries = r.entries();
-            tree = r.tree();
-            all = entries;
-            if (entries.isEmpty()) {
-                emptyText(list.getEmptyText(), MavenDetectiveBundle.message("empty.no.tree"),
-                        MavenDetectiveBundle.message("empty.reload.maven"), () -> IdeMaven.reimport(project));
-            } else {
-                noMatch(list, MavenDetectiveBundle.message("empty.no.match"));
-            }
-            applyFilter();
-            VersionExplanation before = shown;
-            if (groupId != null) {
-                selectInList(groupId, artifactId);
-                explain(groupId, artifactId);
-            } else if (before != null && contains(before.getGroupId(), before.getArtifactId())) {
-                // anderes Modul oder neu geladen: dieselbe Dependency dort erklären, falls es sie gibt
-                selectInList(before.getGroupId(), before.getArtifactId());
-                explain(before.getGroupId(), before.getArtifactId());
-            } else {
-                // keine alte Erklärung (aus einem anderen Modul) stehen lassen – auch nicht im Markdown
-                shown = null;
-                details.showMessage(MavenDetectiveBundle.message("why.start"));
-            }
-        });
+        trees.cancel();   // sonst stünde die Ladeanzeige, bis auch die verworfene Rechnung endet
+        trees.run(c -> ModuleDependencies.load(project, module.pom(), c), this::loaded);
     }
 
-    /** Jede Dependency einmal (der Knoten im Classpath), sortiert; dazu, wie oft andere Versionen verdrängt wurden. */
-    private static List<Entry> entries(@Nullable DepNode tree) {
-        List<Entry> out = new ArrayList<>();
-        if (tree == null) {
-            return out;
-        }
-        Map<String, DepNode> included = new LinkedHashMap<>();
-        Map<String, Integer> conflicts = new LinkedHashMap<>();
-        List<DepNode> queue = new ArrayList<>(tree.getChildren());
-        for (int i = 0; i < queue.size() && i < 20_000; i++) {
-            DepNode n = queue.get(i);
-            if (n.getState() == DepNode.State.INCLUDED) {
-                included.putIfAbsent(n.ga(), n);
-            } else if (n.getState() == DepNode.State.CONFLICT) {
-                conflicts.merge(n.ga(), 1, Integer::sum);
-            }
-            queue.addAll(n.getChildren());
-        }
-        for (DepNode n : included.values()) {
-            out.add(new Entry(n, conflicts.getOrDefault(n.ga(), 0)));
-        }
-        out.sort(Comparator.comparing((Entry e) -> e.node().ga()));
-        return out;
-    }
-
-    private void applyFilter() {
-        String q = search.getText().trim().toLowerCase(Locale.ROOT);
-        Entry selected = list.getSelectedValue();
-        listModel.clear();
-        for (Entry e : all) {
-            if (q.isEmpty() || e.node().ga().toLowerCase(Locale.ROOT).contains(q)) {
-                listModel.addElement(e);
-            }
-        }
-        if (selected != null) {
-            list.setSelectedValue(selected, true);
-        }
-    }
-
-    private boolean contains(String groupId, String artifactId) {
-        for (Entry e : all) {
-            if (e.node().getGroupId().equals(groupId) && e.node().getArtifactId().equals(artifactId)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** Wählt die Dependency in der Liste, ohne dass der Listener eine zweite Erklärung startet. */
-    private void selectInList(String groupId, String artifactId) {
-        selecting = true;
-        try {
-            for (int i = 0; i < listModel.size(); i++) {
-                DepNode n = listModel.get(i).node();
-                if (n.getGroupId().equals(groupId) && n.getArtifactId().equals(artifactId)) {
-                    list.setSelectedIndex(i);
-                    list.ensureIndexIsVisible(i);
-                    return;
-                }
-            }
-            list.clearSelection();
-        } finally {
-            selecting = false;
-        }
-    }
-
-    private void explain(String groupId, String artifactId) {
-        IdeMaven.ModuleRef module = (IdeMaven.ModuleRef) modules.getSelectedItem();
-        if (module == null) {
+    private void loaded(@NotNull ModuleDependencies data) {
+        Topic before = topic;
+        views.show(data);
+        Topic wanted = jump;
+        jump = null;
+        if (wanted != null) {
+            DepNode node = data.find(wanted.groupId(), wanted.artifactId());
+            views.select(node);
+            explain(new Topic(wanted.groupId(), wanted.artifactId(), node));
             return;
         }
+        DepNode node = views.selection();
+        if (node != null) {
+            // anderes Modul oder neu geladen: dieselbe Dependency dort erklären, falls es sie gibt
+            explain(new Topic(node.getGroupId(), node.getArtifactId(), node));
+        } else if (before != null && before.node() == null) {
+            // Sprung zu etwas, das nicht im Baum steht, etwa einem Eintrag in dependencyManagement
+            explain(before);
+        } else {
+            // keine alte Erklärung stehen lassen – auch nicht im Markdown
+            clearExplanation();
+        }
+    }
+
+    private void clearExplanation() {
+        explanations.cancel();
+        places.cancel();
+        topic = null;
+        shown = null;
+        placeOf = null;
+        details.showMessage(MavenDetectiveBundle.message("why.start"));
+    }
+
+    /** Abbruch oder Fehler: nichts als „lädt“ stehen lassen, was nicht mehr lädt. */
+    @Override
+    protected void aborted() {
+        if (views.data().state() == ModuleDependencies.State.LOADING && !trees.isRunning()) {
+            aborting = true;
+            try {
+                views.show(ModuleDependencies.without(ModuleDependencies.State.NOT_LOADED));
+            } finally {
+                aborting = false;
+            }
+        }
+        if (shown == null && !explanations.isRunning()) {
+            clearExplanation();
+        }
+    }
+
+    private void applySearch() {
+        views.search(search.getText());
+    }
+
+    private void explain(@NotNull Topic next) {
+        Path pom = shownPom;
+        if (pom == null) {
+            return;
+        }
+        topic = next;
+        shown = null;
         // Ungespeicherte Änderungen an POMs sollen in die Erklärung eingehen
         saveUnsavedPoms();
-        DepNode t = tree;
-        details.showMessage(MavenDetectiveBundle.message("why.loading", groupId + ":" + artifactId));
-        explanations.run(c -> explainNow(project, module.pom(), groupId, artifactId, t), x -> {
+        DepNode tree = views.data().tree();
+        details.showMessage(MavenDetectiveBundle.message("why.loading", next.groupId() + ":" + next.artifactId()));
+        explanations.run(c -> explainNow(project, pom, next.groupId(), next.artifactId(), tree), x -> {
             shown = x;
             if (x == null) {
                 details.showMessage(MavenDetectiveBundle.message("popup.why.unreadable"));
-            } else {
-                details.show(x, t, n -> {
-                    selectInList(n.getGroupId(), n.getArtifactId());
-                    explain(n.getGroupId(), n.getArtifactId());
-                });
+                return;
             }
+            details.show(x, tree, n -> {
+                views.select(n);
+                explain(new Topic(n.getGroupId(), n.getArtifactId(), n));
+            });
+            DepNode node = next.node();
+            if (node != null && !ModuleConflicts.label(node).equals(node.ga())) {
+                details.addNote(MavenDetectiveBundle.message("why.note.variant", node.ga(), ModuleConflicts.label(node)));
+            }
+        });
+        findPlace(pom, next.node());
+    }
+
+    /**
+     * Ort für F4 zur Auswahl: woher die geltende Version eines Konflikts stammt, sonst wo die Dependency verlangt wird.
+     * Im Hintergrund, weil er POMs aus dem lokalen Repository liest.
+     */
+    private void findPlace(@NotNull Path pom, @Nullable DepNode node) {
+        placeOf = null;
+        places.cancel();
+        if (node == null) {
+            return;
+        }
+        ModuleDependencies data = views.data();
+        places.run(c -> {
+            ModuleConflicts.Origin origin = data.conflictOrigin(node);
+            if (origin == null) {
+                PomLocator locator = locator(project, IdeMaven.reactorRoot(project), IdeCaches.POMS, c);
+                PomFile module = locator.load(pom);
+                origin = module == null ? null : ModuleConflicts.requestedAt(locator, module, node);
+            }
+            if (origin == null || origin.getFile() == null) {
+                return null;
+            }
+            // F4 findet nur Dateien, die die IDE kennt; POMs im lokalen Repository kennt sie oft noch nicht
+            LocalFileSystem.getInstance().refreshAndFindFileByNioFile(origin.getFile());
+            return Locations.of(origin.getFile(), origin.getLine());
+        }, found -> {
+            placeOf = node;
+            place = found;
         });
     }
 

@@ -1,7 +1,6 @@
 package io.github.bitshiftdev.mavendetective.core.deps;
 
 import io.github.bitshiftdev.mavendetective.core.Texts;
-import io.github.bitshiftdev.mavendetective.core.base.MavenVersion;
 import io.github.bitshiftdev.mavendetective.core.deps.ModuleConflicts.Conflict;
 import io.github.bitshiftdev.mavendetective.core.deps.ModuleConflicts.Kind;
 import io.github.bitshiftdev.mavendetective.core.deps.ModuleConflicts.Occurrence;
@@ -14,13 +13,11 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.Deque;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
 
 /**
  * Bericht über die {@link ModuleConflicts} mehrerer Module, als Text für die Konsole und als Markdown. Nennt Lücken
@@ -30,15 +27,6 @@ public final class ConflictReport {
 
     /** So viele fehlende POMs nennt der Bericht ohne {@code all}. */
     private static final int SHOWN_MISSING = 8;
-
-    /** Absteigend; gleichwertige Schreibweisen ({@code 1.0}, {@code 1.0.0}) bleiben getrennt. */
-    private static final Comparator<String> HIGHEST_FIRST = new Comparator<String>() {
-        @Override
-        public int compare(String a, String b) {
-            int c = MavenVersion.compare(b, a);
-            return c != 0 ? c : b.compareTo(a);
-        }
-    };
 
     private final Path projectRoot;
     private final List<ModuleConflicts> modules = new ArrayList<ModuleConflicts>();
@@ -143,12 +131,12 @@ public final class ConflictReport {
     private void addLines(List<String> out, Conflict c, boolean all) {
         out.add("  " + Texts.t("conflicts.headline", kind(c.getKind()), c.getLabel(), c.getVersion()));
         out.add("      " + Texts.t("conflicts.origin", origin(c.getOrigin(), "")));
-        if (hasHint(c)) {
+        if (hint(c) != null) {
             out.add("      ! " + hint(c));
         }
-        for (Map.Entry<String, List<Occurrence>> e : byRequested(c).entrySet()) {
+        for (Map.Entry<String, List<Occurrence>> e : c.byRequestedVersion().entrySet()) {
             List<Occurrence> shown = shown(c, e.getKey(), e.getValue(), all);
-            out.add("      " + Texts.t("conflicts.requested", version(c, e.getKey(), e.getValue())));
+            out.add("      " + Texts.t("conflicts.requested", version(c, e.getValue().get(0))));
             for (Occurrence o : shown) {
                 out.add("        " + place(o));
             }
@@ -194,15 +182,15 @@ public final class ConflictReport {
     private void addRow(StringBuilder sb, Conflict c, boolean all) {
         String kind = kind(c.getKind());
         sb.append("| ").append(c.getKind() == Kind.RISKY ? "**" + kind + "**" : kind);
-        if (hasHint(c)) {
+        if (hint(c) != null) {
             sb.append("<br>⚠ ").append(cell(hint(c)));
         }
         sb.append(" | `").append(cell(c.getLabel())).append("` | ").append(cell(c.getVersion())).append(" | ")
                 .append(cell(origin(c.getOrigin(), "`"))).append(" | ");
         boolean first = true;
-        for (Map.Entry<String, List<Occurrence>> e : byRequested(c).entrySet()) {
+        for (Map.Entry<String, List<Occurrence>> e : c.byRequestedVersion().entrySet()) {
             List<Occurrence> shown = shown(c, e.getKey(), e.getValue(), all);
-            sb.append(first ? "" : "<br>").append("**").append(cell(version(c, e.getKey(), e.getValue()))).append("**");
+            sb.append(first ? "" : "<br>").append("**").append(cell(version(c, e.getValue().get(0)))).append("**");
             first = false;
             for (Occurrence o : shown) {
                 sb.append("<br>• ").append(cell(place(o)));
@@ -224,7 +212,8 @@ public final class ConflictReport {
         return Texts.t("conflicts.summary", modules.size(), count(Kind.RISKY), count(Kind.MANAGED), count(Kind.HARMLESS));
     }
 
-    private static String counts(ModuleConflicts m) {
+    /** Anzahl je Einteilung in einem Satz. */
+    public static String counts(ModuleConflicts m) {
         return Texts.t("conflicts.counts", m.count(Kind.RISKY), m.count(Kind.MANAGED), m.count(Kind.HARMLESS));
     }
 
@@ -297,7 +286,8 @@ public final class ConflictReport {
         return out;
     }
 
-    private static String kind(Kind kind) {
+    /** Name der Einteilung, z. B. „riskant“. */
+    public static String kind(Kind kind) {
         switch (kind) {
             case RISKY: return Texts.t("conflicts.kind.risky");
             case MANAGED: return Texts.t("conflicts.kind.managed");
@@ -305,12 +295,12 @@ public final class ConflictReport {
         }
     }
 
-    private static boolean hasHint(Conflict c) {
-        return c.getKind() == Kind.MANAGED && c.isBelowRequested();
-    }
-
-    private static String hint(Conflict c) {
-        return Texts.t("conflicts.hint.below", c.getVersion(), byRequested(c).keySet().iterator().next());
+    /** Hinweis, wenn das Projekt eine niedrigere Version festlegt als verlangt; sonst {@code null}. */
+    public static String hint(Conflict c) {
+        if (c.getKind() != Kind.MANAGED || !c.isBelowRequested()) {
+            return null;
+        }
+        return Texts.t("conflicts.hint.below", c.getVersion(), c.byRequestedVersion().keySet().iterator().next());
     }
 
     /** @param quote Zeichen um den Ort, im Markdown ein Backtick */
@@ -333,30 +323,17 @@ public final class ConflictReport {
         return f.startsWith(projectRoot) ? projectRoot.relativize(f).toString() : f.toString();
     }
 
-    private static String version(Conflict c, String requested, List<Occurrence> occurrences) {
-        String shown = requested.isEmpty() ? Texts.t("conflicts.version.unknown") : requested;
-        return c.isHigher(occurrences.get(0)) ? Texts.t("conflicts.higher", shown) : shown;
+    /** Verlangte Version; liegt sie über der geltenden, steht das dabei. */
+    public static String version(Conflict c, Occurrence o) {
+        String shown = o.getRequested() == null ? Texts.t("conflicts.version.unknown") : o.getRequested();
+        return c.isHigher(o) ? Texts.t("conflicts.higher", shown) : shown;
     }
 
-    private static String place(Occurrence o) {
+    /** Wer die Version verlangt: Pfad im Baum, Scope und ob {@code dependencyManagement} sie ersetzt. */
+    public static String place(Occurrence o) {
         String by = o.isDirect() ? Texts.t("conflicts.direct") : o.getNode().getParent().pathText();
         String scope = o.getScope() == null ? "" : " (" + o.getScope() + ")";
         return by + scope + (o.isReplaced() ? " – " + Texts.t("conflicts.replaced", o.getNode().getVersion()) : "");
-    }
-
-    /** Vorkommen je verlangter Version, die höchste zuerst; Schlüssel leer = Version unbekannt. */
-    private static Map<String, List<Occurrence>> byRequested(Conflict c) {
-        Map<String, List<Occurrence>> out = new TreeMap<String, List<Occurrence>>(HIGHEST_FIRST);
-        for (Occurrence o : c.getOccurrences()) {
-            String requested = o.getRequested() == null ? "" : o.getRequested();
-            List<Occurrence> same = out.get(requested);
-            if (same == null) {
-                same = new ArrayList<Occurrence>();
-                out.put(requested, same);
-            }
-            same.add(o);
-        }
-        return out;
     }
 
     /** Bei abweichenden Versionen jede Stelle; wer ohnehin die geltende verlangt, wird ohne {@code all} nur gezählt. */
