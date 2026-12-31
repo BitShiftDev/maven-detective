@@ -204,7 +204,7 @@ public abstract class DetectivePanel extends SimpleToolWindowPanel implements Di
     }
 
     /** Ein-/Ausschalter für das Filter-Menü; liest und schreibt den Zustand im Panel (EDT). */
-    protected static @NotNull ToggleAction toggle(@Nls @NotNull String text, @Nls @Nullable String description,
+    public static @NotNull ToggleAction toggle(@Nls @NotNull String text, @Nls @Nullable String description,
                                                   @NotNull BooleanSupplier get, @NotNull Consumer<Boolean> set) {
         return new DumbAwareToggleAction(text, description, null) {
             @Override
@@ -225,7 +225,7 @@ public abstract class DetectivePanel extends SimpleToolWindowPanel implements Di
     }
 
     /** Filter als ein Knopf mit Menü – spart Platz im schmalen Tool-Window. */
-    protected static @NotNull DefaultActionGroup filterGroup(@NotNull AnAction... toggles) {
+    public static @NotNull DefaultActionGroup filterGroup(@NotNull AnAction... toggles) {
         DefaultActionGroup group = DefaultActionGroup.createPopupGroup(() -> MavenDetectiveBundle.message("toolbar.filter"));
         group.getTemplatePresentation().setIcon(AllIcons.General.Filter);
         group.addAll(toggles);

@@ -9,9 +9,11 @@ import com.intellij.openapi.fileEditor.OpenFileDescriptor;
 import com.intellij.openapi.ide.CopyPasteManager;
 import com.intellij.openapi.util.Disposer;
 import com.intellij.openapi.util.io.FileUtil;
+import com.intellij.openapi.util.text.StringUtil;
 import com.intellij.pom.Navigatable;
 import com.intellij.testFramework.PlatformTestUtil;
 import com.intellij.testFramework.fixtures.BasePlatformTestCase;
+import com.intellij.ui.SearchTextField;
 import com.intellij.ui.SimpleColoredComponent;
 import com.intellij.ui.components.JBList;
 import com.intellij.ui.treeStructure.Tree;
@@ -26,11 +28,13 @@ import io.github.bitshiftdev.mavendetective.idea.ui.LazyTreeModel;
 import javax.swing.JTabbedPane;
 import java.awt.Component;
 import java.awt.datatransfer.DataFlavor;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -53,6 +57,7 @@ public class DependencyViewsTest extends BasePlatformTestCase {
         IdeMaven.useTreesForTests(new IdeMaven.TestTrees(modules, this::load), getTestRootDisposable());
         PropertiesComponent.getInstance(getProject()).unsetValue("MavenDetective.Dependencies.view");
         PropertiesComponent.getInstance(getProject()).unsetValue("MavenDetective.Dependencies.reversed");
+        DependencyViewOptions.DEFAULT.save(getProject());
     }
 
     @Override
@@ -380,7 +385,7 @@ public class DependencyViewsTest extends BasePlatformTestCase {
         expand(tree, "org.lib:core  1.0");
         expand(tree, "org.lib:json");
         List<String> rows = rows(tree);
-        assertTrue(rows.toString(), rows.contains("org.lib:client  1.0  verlangt 2.0, verdrängt, es gilt 1.0"));
+        assertTrue(rows.toString(), rows.contains("org.lib:client  1.0  verlangt 2.0, verdrängt"));
         assertTrue(rows.toString(), rows.contains("org.example:app  dieses Modul"));
         assertTrue(rows.toString(), rows.contains("org.lib:client  1.0  verlangt 3.0, dependencyManagement setzt 2.5"));
         assertTrue("auch über die doppelte Stelle: " + rows,
@@ -461,6 +466,200 @@ public class DependencyViewsTest extends BasePlatformTestCase {
         assertEquals("200 Treffer zeigen, wer sie mitbringt", 500, tree.getRowCount());
         String status = page.views().view(Kind.REVERSE).status();
         assertTrue(status, status.contains("200") && status.contains("300"));
+    }
+
+    // ---- Scope-Filter -----------------------------------------------------------------------
+
+    private static void only(DependenciesPanel page, DependencyScope... scopes) {
+        page.views().apply(new DependencyViewOptions(Set.of(scopes), page.views().options().groupIds(), page.views().options().sizes()));
+    }
+
+    private static String conflictsTitle(DependenciesPanel page) {
+        return UIUtil.findComponentOfType(page, JTabbedPane.class).getTitleAt(0);
+    }
+
+    /** {@code app → a (compile) → t (test)} und je ein Eintrag in den übrigen Scopes. */
+    private static DepNode scoped() {
+        DepNode root = tree("app", "org.s:a:1");
+        root.getChildren().get(0).add(new DepNode("org.s", "t", "jar", null, "1", "test"));
+        for (String scope : List.of("runtime", "provided", "system")) {
+            root.add(new DepNode("org.s", scope, "jar", null, "1", scope));
+        }
+        return root;
+    }
+
+    public void testFilterLaesstElternStehenUndNenntDieAnderenNicht() {
+        trees.put(files.pom("app"), scoped());
+        DependenciesPanel page = page();
+        only(page, DependencyScope.TEST);
+        Tree tree = tree(page, Kind.TREE);
+        assertEquals(List.of("org.s:a  1  compile"), rows(tree));
+        tree.expandRow(0);
+        assertEquals(List.of("org.s:a  1  compile", "org.s:t  1  test"), rows(tree));
+        page.views().switchTo(Kind.LIST);
+        assertEquals(1, ((JBList<?>) page.views().view(Kind.LIST).view()).getItemsCount());
+        assertEquals(List.of("org.s:t  1  test"), rows(tree(page, Kind.REVERSE)));
+
+        page.views().search("org.s:a");
+        assertEquals("nur als Elternteil da, also kein Treffer", 0, tree(page, Kind.TREE).getRowCount());
+        assertEquals("Der Scope-Filter blendet alle Einträge aus.", empty(page, Kind.TREE));
+    }
+
+    public void testKonfliktBleibtGanzSichtbarUndDerReiterZaehltBeides() {
+        DependenciesPanel page = page();
+        assertEquals("Konflikte (3)", conflictsTitle(page));
+        DepNode tree = DependencyViewsSample.tree();
+        // eine einzige Stelle im Scope test genügt: core bleibt mit allen Stellen
+        tree.getChildren().get(0).add(new DepNode("org.lib", "mid", "jar", null, "1", "test"))
+                .add(new DepNode("org.lib", "core", "jar", null, "0.9", "test").setState(DepNode.State.CONFLICT).setRelatedVersion("1.0"));
+        trees.put(files.pom("app"), tree);
+        page.refresh();
+        settle(page);
+        List<String> before = new ArrayList<>();
+        for (String row : rows(tree(page, Kind.CONFLICTS))) {
+            if (!row.startsWith("riskant") || row.contains("core")) {
+                before.add(row);
+            }
+        }
+        only(page, DependencyScope.TEST);
+        assertEquals("Konflikte (1 von 3)", conflictsTitle(page));
+        List<String> rows = rows(tree(page, Kind.CONFLICTS));
+        assertTrue(rows.toString(), rows.get(0).startsWith("riskant  org.lib:core  1.0"));
+        assertEquals("alle Stellen: " + rows, 4, rows.size());
+        assertTrue(before.containsAll(rows));
+        assertTrue(page.views().view(Kind.CONFLICTS).status().startsWith("Ohne Filter: "));
+    }
+
+    public void testAllesAusgeblendetIstNieKeineKonflikte() {
+        DependenciesPanel page = page();
+        page.views().apply(page.views().options().withScope(DependencyScope.TEST, false));
+        assertEquals("Filter zeigt nur: compile, runtime, provided, system", page.views().filterText());
+        only(page, DependencyScope.SYSTEM);
+        assertEquals("Konflikte (0 von 3)", conflictsTitle(page));
+        for (Kind kind : Kind.values()) {
+            assertEquals("Der Scope-Filter blendet alle Einträge aus.", empty(page, kind));
+            assertEquals("Filter zeigt nur: system", page.views().filterText());
+        }
+        only(page);
+        assertEquals("Im Filter ist kein Scope gewählt.", page.views().filterText());
+        page.views().search("gibt es nicht");
+        assertEquals("Nichts passt zur Suche.", empty(page, Kind.TREE));
+        page.views().resetFilter();
+        assertEquals("", page.views().filterText());
+        assertEquals("Konflikte (3)", conflictsTitle(page));
+    }
+
+    public void testSprungAufAusgeblendetesErklaertUndBietetZuruecksetzenAn() {
+        DependenciesPanel page = page();
+        for (Kind kind : Kind.values()) {
+            UIUtil.findComponentOfType(page, SearchTextField.class).setText("client");
+            only(page, DependencyScope.TEST);
+            page.views().switchTo(kind);
+            page.show(files.pom("app"), "org.lib", "json");
+            settle(page);
+            assertTrue(explained(page), explained(page).contains("org.lib:json"));
+            assertEquals("Der Filter verbirgt org.lib:json.", page.views().filterText());
+            page.views().resetFilter();
+            assertEquals("", page.views().filterText());
+            assertEquals(kind + ": nach dem Zurücksetzen auch zu sehen", "json", page.views().view(kind).selection().getArtifactId());
+        }
+    }
+
+    public void testWerBringtDasMitKlapptNachDemZuruecksetzenAuf() {
+        DependenciesPanel page = page();
+        only(page, DependencyScope.TEST);
+        page.views().showWhoBrings(page.views().data().find("org.lib", "json"));
+        assertEquals("Der Filter verbirgt org.lib:json.", page.views().filterText());
+        page.views().resetFilter();
+        Tree tree = (Tree) page.views().view(Kind.REVERSE).view();
+        assertTrue(tree.isExpanded(tree.getSelectionPath()));
+    }
+
+    public void testAuswahlUndOffeneZweigeBleibenBeiFilterGroupIdUndGroesse() {
+        DependenciesPanel page = page();
+        for (Kind kind : List.of(Kind.TREE, Kind.REVERSE)) {
+            Tree tree = tree(page, kind);
+            expand(tree, kind == Kind.TREE ? "org.lib:client" : "org.lib:json");
+            tree.setSelectionRow(kind == Kind.TREE ? 1 : tree.getRowCount() - 2);
+            settle(page);
+            List<String> rows = rows(tree);
+            int selected = tree.getLeadSelectionRow();
+            page.views().apply(page.views().options().withScope(DependencyScope.RUNTIME, false));
+            page.views().apply(page.views().options().withSizes(true));
+            settle(page);
+            assertEquals(rows.size(), tree.getRowCount());
+            page.views().apply(page.views().options().withSizes(false));
+            page.views().apply(page.views().options().withGroupIds(false));
+            assertEquals(rows.size(), tree.getRowCount());
+            only(page, DependencyScope.TEST);
+            page.views().apply(DependencyViewOptions.DEFAULT);
+            assertEquals(rows, rows(tree));
+            assertEquals(selected, tree.getLeadSelectionRow());
+        }
+    }
+
+    public void testEinstellungenUeberstehenEinenNeustart() {
+        page().views().apply(new DependencyViewOptions(Set.of(DependencyScope.COMPILE, DependencyScope.TEST), false, true));
+        DependencyViewOptions again = page().views().options();
+        assertEquals(Set.of(DependencyScope.COMPILE, DependencyScope.TEST), again.scopes());
+        assertFalse(again.groupIds());
+        assertTrue(again.sizes());
+    }
+
+    // ---- groupId und Größe ------------------------------------------------------------------
+
+    public void testOhneGroupIdBleibenGleicheNamenUnterscheidbar() {
+        trees.put(files.pom("app"), tree("app", "org.b:same:1", "org.a:same:1", "org.b:other:1"));
+        DependenciesPanel page = page();
+        page.views().apply(page.views().options().withGroupIds(false));
+        assertEquals(List.of("org.b:same  1", "org.a:same  1", "other  1"), rows(tree(page, Kind.TREE)));
+        assertEquals(List.of("org.a:same  1", "org.b:same  1", "other  1"), sorted(rows(tree(page, Kind.REVERSE))));
+
+        page.views().search("org.b:other");
+        Tree tree = tree(page, Kind.TREE);
+        assertEquals("Suche mit vollen Koordinaten", List.of("other  1"), rows(tree));
+        tree.setSelectionRow(0);
+        assertEquals("org.b:other:1", page.views().view(Kind.TREE).text());
+    }
+
+    private static List<String> sorted(List<String> rows) {
+        List<String> out = new ArrayList<>(rows);
+        out.sort(null);
+        return out;
+    }
+
+    public void testKonflikteOhneGroupIdNennenAuchDenWegKurz() {
+        DependenciesPanel page = page();
+        page.views().apply(page.views().options().withGroupIds(false));
+        List<String> rows = rows(tree(page, Kind.CONFLICTS));
+        assertTrue(rows.toString(), rows.get(0).startsWith("riskant  core  1.0"));
+        assertFalse(rows.toString(), String.join(" ", rows).contains("org.lib"));
+        assertTrue(rows.toString(), rows.get(1).contains("verlangt von client:1.0"));
+    }
+
+    public void testGroesseStehtNurAufWunschUndNieAlsNull() throws Exception {
+        Path jar = files.repo.resolve("org/lib/client/1.0/client-1.0.jar");
+        Files.createDirectories(jar.getParent());
+        Files.write(jar, new byte[2_000]);
+        DependenciesPanel page = page();
+        Tree tree = tree(page, Kind.TREE);
+        assertEquals("org.lib:client  1.0", rows(tree).get(0));
+        page.views().apply(page.views().options().withSizes(true));
+        assertTrue("im Hintergrund", page.isRunning());
+        int width = tree.getRowBounds(0).width;
+        settle(page);
+        assertTrue("die Zeile bekommt Platz für die Größe", tree.getRowBounds(0).width > width);
+        expand(tree, "org.lib:client");
+        List<String> rows = rows(tree);
+        assertEquals("org.lib:client  1.0  " + StringUtil.formatFileSize(2_000), rows.get(0));
+        assertTrue("verdrängt, also ohne Größe: " + rows, rows.contains("org.lib:core  2.0  verdrängt, es gilt 1.0"));
+        assertTrue(rows.toString(), rows.contains("org.lib:core  1.0  JAR fehlt lokal"));
+        assertTrue(rows(tree(page, Kind.REVERSE)).contains("org.lib:core  1.0  JAR fehlt lokal"));
+
+        page.views().apply(page.views().options().withSizes(true).withGroupIds(false));
+        page.views().apply(page.views().options().withSizes(false));
+        assertFalse("nichts läuft weiter", page.isRunning());
+        assertEquals("client  1.0", rows(tree(page, Kind.TREE)).get(0));
     }
 
     // ---- Sprünge und Bedienung --------------------------------------------------------------

@@ -23,6 +23,7 @@ import javax.swing.tree.TreeSelectionModel;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * Ansicht „Baum“ in umgekehrter Richtung ({@link ReverseDependencies}): zu jedem Artefakt, wer es mitbringt. Zeilen
@@ -36,6 +37,8 @@ final class ReverseTreeView implements DependencyView {
     private final Object root = new Object();
     private final Tree tree = new Tree(new LazyTreeModel(root, n -> List.of(), n -> true));
     private final OpenBranches branches = new OpenBranches();
+    private final Function<DepNode, @Nls String> size;
+    private @Nullable VisibleDependencies shown;
     private @Nullable ReverseDependencies items;
     private String query = "";
     /** Schlüssel der Zeilen bis zur gewählten; so bleibt eine Zeile tief im Zweig über ein neues Modell gewählt. */
@@ -45,7 +48,8 @@ final class ReverseTreeView implements DependencyView {
     /** Auf- und Zuklappen und Auswahl kommen aus dem Code. */
     private boolean filling;
 
-    ReverseTreeView(@NotNull Consumer<DepNode> onSelect) {
+    ReverseTreeView(@NotNull Consumer<DepNode> onSelect, @NotNull Function<DepNode, @Nls String> size) {
+        this.size = size;
         tree.setRootVisible(false);
         tree.setShowsRootHandles(true);
         tree.getSelectionModel().setSelectionMode(TreeSelectionModel.SINGLE_TREE_SELECTION);
@@ -105,11 +109,13 @@ final class ReverseTreeView implements DependencyView {
     }
 
     @Override
-    public void show(@NotNull ModuleDependencies data, @NotNull String query) {
+    public void show(@NotNull VisibleDependencies data, @NotNull String query) {
         this.query = query;
+        shown = data;
+        DepNode module = data.data().tree();
         filling = true;
         try {
-            if (data.tree() == null) {
+            if (module == null) {
                 items = null;
                 tree.setModel(new LazyTreeModel(root, n -> List.of(), n -> true));
                 return;
@@ -122,7 +128,7 @@ final class ReverseTreeView implements DependencyView {
                     opened.add(hit.key());
                 }
             }
-            branches.begin(data.tree().ga(), query, opened);
+            branches.begin(module.ga(), query, opened);
             tree.setModel(new LazyTreeModel(root, n -> n == root ? r.top() : r.children((Item) n),
                     n -> n == root ? r.top().isEmpty() : r.isLeaf((Item) n)));
             restore(new TreePath(root), "");
@@ -241,8 +247,7 @@ final class ReverseTreeView implements DependencyView {
     static @Nls @Nullable String requestText(@NotNull DepNode brought) {
         String requested = ReverseDependencies.requested(brought);
         if (brought.getState() == DepNode.State.CONFLICT) {
-            return brought.getRelatedVersion() == null ? MavenDetectiveBundle.message("views.reverse.displaced", requested)
-                    : MavenDetectiveBundle.message("views.reverse.displaced.by", requested, brought.getRelatedVersion());
+            return MavenDetectiveBundle.message("views.reverse.displaced", requested);   // die geltende steht darüber
         }
         return requested.equals(String.valueOf(brought.getVersion())) ? null
                 : MavenDetectiveBundle.message("views.reverse.managed", requested, brought.getVersion());
@@ -252,19 +257,19 @@ final class ReverseTreeView implements DependencyView {
         @Override
         public void customizeCellRenderer(@NotNull JTree t, Object value, boolean selected, boolean open,
                                           boolean leaf, int row, boolean focus) {
-            if (!(value instanceof Item item)) {
+            if (!(value instanceof Item item) || shown == null) {
                 return;
             }
             DepNode n = item.node();
             if (item.isModule()) {
                 setIcon(AllIcons.Nodes.Module);
-                append(n.ga());
+                append(shown.gaName(n));
                 append("  " + MavenDetectiveBundle.message("views.reverse.module"), DependencyTreeView.SECONDARY);
             } else {
                 boolean applies = n.getState() == DepNode.State.INCLUDED;
                 boolean hit = item.brought() == null && !query.isEmpty();
                 setIcon(applies ? AllIcons.Nodes.PpLib : IconLoader.getDisabledIcon(AllIcons.Nodes.PpLib));
-                append(ModuleConflicts.label(n), hit ? SimpleTextAttributes.REGULAR_BOLD_ATTRIBUTES
+                append(shown.name(n), hit ? SimpleTextAttributes.REGULAR_BOLD_ATTRIBUTES
                         : applies ? SimpleTextAttributes.REGULAR_ATTRIBUTES : DependencyTreeView.SECONDARY);
                 DependencyTreeView.appendVersion(this, n);
             }
@@ -274,9 +279,13 @@ final class ReverseTreeView implements DependencyView {
         private void appendRequest(Item item) {
             DepNode brought = item.brought();
             DepNode scoped = brought == null ? item.node() : brought;
-            if (scoped.getScope() != null && !"compile".equals(scoped.getScope())) {
-                append("  " + (brought == null ? scoped.getScope() : MavenDetectiveBundle.message("views.reverse.scope", scoped.getScope())),
+            DependencyScope scope = DependencyScope.of(scoped);
+            if (scope != DependencyScope.COMPILE) {
+                append("  " + (brought == null ? scope.mavenName() : MavenDetectiveBundle.message("views.reverse.scope", scope.mavenName())),
                         DependencyTreeView.SECONDARY_ITALIC);
+            }
+            if (brought == null) {
+                DependencyTreeView.appendSize(this, size.apply(item.node()));
             }
             String state = item.isModule() ? null : DependencyTreeView.stateText(item.node());
             if (state != null && item.node().getState() != DepNode.State.DUPLICATE) {

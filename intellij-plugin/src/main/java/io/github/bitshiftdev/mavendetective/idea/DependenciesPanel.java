@@ -15,6 +15,7 @@ import com.intellij.util.ui.ComponentWithEmptyText;
 import com.intellij.util.ui.JBUI;
 import io.github.bitshiftdev.mavendetective.core.Cancellation;
 import io.github.bitshiftdev.mavendetective.core.deps.DepNode;
+import io.github.bitshiftdev.mavendetective.core.deps.ModuleClasspath;
 import io.github.bitshiftdev.mavendetective.core.deps.ModuleConflicts;
 import io.github.bitshiftdev.mavendetective.core.deps.VersionExplainer;
 import io.github.bitshiftdev.mavendetective.core.deps.VersionExplanation;
@@ -39,8 +40,11 @@ import javax.swing.KeyStroke;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -72,6 +76,7 @@ public final class DependenciesPanel extends DetectivePanel {
     private final Background trees = background(MavenDetectiveBundle.message("loading.tree"));
     private final Background explanations = background(null);
     private final Background places = background(null);
+    private final Background sizes = background(null);
     /** Sprung, dessen Modul noch lädt; ein Import dazwischen darf ihn nicht verschlucken. */
     private @Nullable Topic jump;
     private @Nullable Topic topic;
@@ -171,9 +176,35 @@ public final class DependenciesPanel extends DetectivePanel {
 
         @Override
         public <C extends JComponent & ComponentWithEmptyText> void empty(@NotNull C owner, @NotNull Mascot pose,
-                                                                          @Nls @NotNull String text, boolean reload) {
-            intro(owner, pose, text, reload ? MavenDetectiveBundle.message("empty.reload.maven") : null,
-                    reload ? () -> IdeMaven.reimport(project) : null);
+                                                                          @Nls @NotNull String text, @Nullable DependencyViews.Link link) {
+            intro(owner, pose, text, link == null ? null : link.text(), link == null ? null : link.action());
+        }
+
+        @Override
+        public void reload() {
+            IdeMaven.reimport(project);
+        }
+
+        @Override
+        public void measure(@NotNull ModuleDependencies data, @NotNull Consumer<JarSizes> done) {
+            Path pom = shownPom;
+            if (pom != null) {
+                sizes.run(c -> readSizes(project, pom, data, c), read -> {
+                    if (read != null) {
+                        done.accept(read);
+                    }
+                });
+            }
+        }
+
+        @Override
+        public void stopMeasuring() {
+            sizes.cancel();
+        }
+
+        @Override
+        public boolean isMeasuring() {
+            return sizes.isRunning();
         }
 
         @Override
@@ -405,6 +436,26 @@ public final class DependenciesPanel extends DetectivePanel {
             return null;
         }
         return new VersionExplainer(locator, root).explain(module, groupId, artifactId, tree);
+    }
+
+    /** JAR-Größen des Moduls (Hintergrund-Thread; liest nur Dateien); {@code null}, wenn seine POM nicht lesbar ist. */
+    private static @Nullable JarSizes readSizes(Project project, Path pom, ModuleDependencies data, Cancellation cancellation) {
+        PomLocator locator = locator(project, IdeMaven.reactorRoot(project), IdeCaches.POMS, cancellation);
+        PomFile module = locator.load(pom);
+        return module == null ? null
+                : JarSizes.read(ModuleClasspath.of(locator, module, data.tree(), reactor(project, locator)), cancellation);
+    }
+
+    /** Module des Projekts je {@code groupId:artifactId}; ihre Klassen liegen in {@code target}, nicht im Repository. */
+    static @NotNull Map<String, PomFile> reactor(@NotNull Project project, @NotNull PomLocator locator) {
+        Map<String, PomFile> out = new HashMap<>();
+        for (IdeMaven.ModuleRef ref : IdeMaven.modules(project)) {
+            PomFile p = locator.load(ref.pom());
+            if (p != null) {
+                out.put(p.getGroupId() + ":" + p.getArtifactId(), p);
+            }
+        }
+        return out;
     }
 
     /**

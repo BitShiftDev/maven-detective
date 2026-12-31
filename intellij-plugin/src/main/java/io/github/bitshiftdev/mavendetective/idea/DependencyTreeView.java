@@ -24,6 +24,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * Ansicht „Baum“: der ganze Dependency-Baum des Moduls. Verdrängte, doppelte und festgelegte Einträge sagen es in
@@ -40,12 +41,15 @@ final class DependencyTreeView implements DependencyView {
 
     private final Tree tree = new Tree(new LazyTreeModel(new Object(), n -> List.of(), n -> true));
     private final OpenBranches branches = new OpenBranches();
+    private final Function<DepNode, @Nls String> size;
+    private @Nullable VisibleDependencies shown;
     private @Nullable DepNode root;
     private @Nullable DependencyTreeSearch search;
     /** Auf- und Zuklappen und Auswahl kommen aus dem Code. */
     private boolean filling;
 
-    DependencyTreeView(@NotNull Consumer<DepNode> onSelect) {
+    DependencyTreeView(@NotNull Consumer<DepNode> onSelect, @NotNull Function<DepNode, @Nls String> size) {
+        this.size = size;
         tree.setRootVisible(false);
         tree.setShowsRootHandles(true);
         tree.getSelectionModel().setSelectionMode(TreeSelectionModel.SINGLE_TREE_SELECTION);
@@ -84,8 +88,9 @@ final class DependencyTreeView implements DependencyView {
     }
 
     @Override
-    public void show(@NotNull ModuleDependencies data, @NotNull String query) {
-        root = data.tree();
+    public void show(@NotNull VisibleDependencies data, @NotNull String query) {
+        shown = data;
+        root = data.data().tree();
         filling = true;
         try {
             if (root == null) {
@@ -93,7 +98,7 @@ final class DependencyTreeView implements DependencyView {
                 tree.setModel(new LazyTreeModel(new Object(), n -> List.of(), n -> true));
                 return;
             }
-            DependencyTreeSearch s = new DependencyTreeSearch(root, query);
+            DependencyTreeSearch s = new DependencyTreeSearch(data, query);
             search = s;
             Set<String> opened = new HashSet<>();
             for (DepNode hit : s.opened()) {
@@ -180,12 +185,16 @@ final class DependencyTreeView implements DependencyView {
             }
             boolean applies = n.getState() == DepNode.State.INCLUDED;
             setIcon(applies ? AllIcons.Nodes.PpLib : IconLoader.getDisabledIcon(AllIcons.Nodes.PpLib));
-            append(ModuleConflicts.label(n), search != null && search.isHit(n) ? SimpleTextAttributes.REGULAR_BOLD_ATTRIBUTES
-                    : applies ? SimpleTextAttributes.REGULAR_ATTRIBUTES : SECONDARY);
+            // Nur noch da, weil darunter etwas Sichtbares hängt: Der Scope sagt, warum
+            boolean parentOnly = shown != null && !shown.shows(n);
+            append(shown == null ? ModuleConflicts.label(n) : shown.name(n), search != null && search.isHit(n) ? SimpleTextAttributes.REGULAR_BOLD_ATTRIBUTES
+                    : applies && !parentOnly ? SimpleTextAttributes.REGULAR_ATTRIBUTES : SECONDARY);
             appendVersion(this, n);
-            if (n.getScope() != null && !"compile".equals(n.getScope())) {
-                append("  " + n.getScope(), SECONDARY_ITALIC);
+            DependencyScope scope = DependencyScope.of(n);
+            if (parentOnly || scope != DependencyScope.COMPILE) {
+                append("  " + scope.mavenName(), SECONDARY_ITALIC);
             }
+            appendSize(this, size.apply(n));
             String state = stateText(n);
             if (state != null) {
                 append("  " + state, n.getState() == DepNode.State.CONFLICT ? SimpleTextAttributes.ERROR_ATTRIBUTES
@@ -201,6 +210,12 @@ final class DependencyTreeView implements DependencyView {
         if (n.getVersion() != null) {
             target.append("  ");
             target.append(n.getVersion(), n.getState() == DepNode.State.CONFLICT ? STRIKEOUT : SECONDARY);
+        }
+    }
+
+    static void appendSize(@NotNull ColoredTreeCellRenderer target, @Nls @Nullable String size) {
+        if (size != null) {
+            target.append("  " + size, SECONDARY);
         }
     }
 

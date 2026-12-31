@@ -16,6 +16,9 @@ import java.util.Set;
  * <p>Ein doppelter oder verdrängter Eintrag hat im Baum keine Kinder. Wer ein Artefakt mitbringt, steht deshalb nicht
  * nur über {@link DepNode#getParent()} fest: Es zählen die Eltern <i>aller</i> Stellen des Artefakts. Die Zahl der Wege
  * wächst dabei exponentiell, darum entstehen Zeilen nur auf Nachfrage.
+ *
+ * <p>Der Scope-Filter gilt für die Artefakte ganz oben und die Stellen, an denen sie jemand mitbringt. Der Weg von dort
+ * bis zum Modul bleibt vollständig, so wie im Baum die Eltern sichtbarer Einträge stehen bleiben.
  */
 final class ReverseDependencies {
 
@@ -62,11 +65,11 @@ final class ReverseDependencies {
         }
     }
 
-    private final ModuleDependencies data;
+    private final VisibleDependencies data;
     private final List<Item> top = new ArrayList<>();
 
     /** @param query klein geschrieben; leer zeigt alle Artefakte */
-    ReverseDependencies(@NotNull ModuleDependencies data, @NotNull String query) {
+    ReverseDependencies(@NotNull VisibleDependencies data, @NotNull String query) {
         this.data = data;
         for (DepNode n : data.artifacts()) {
             if (ModuleDependencies.matches(n, query)) {
@@ -87,7 +90,7 @@ final class ReverseDependencies {
             return out;
         }
         Set<List<String>> seen = new HashSet<>();
-        for (DepNode occurrence : data.occurrences(item.key)) {
+        for (DepNode occurrence : occurrences(item)) {
             DepNode by = occurrence.getParent();
             if (seen.add(List.of(ModuleConflicts.key(by), String.valueOf(by.getVersion()), requested(occurrence),
                     String.valueOf(occurrence.getVersion())))) {
@@ -98,7 +101,11 @@ final class ReverseDependencies {
     }
 
     boolean isLeaf(@NotNull Item item) {
-        return item.isModule() || item.isRepeated() || data.occurrences(item.key).isEmpty();
+        return item.isModule() || item.isRepeated() || occurrences(item).isEmpty();
+    }
+
+    private List<DepNode> occurrences(Item item) {
+        return item.brought == null ? data.requests(item.key) : data.data().occurrences(item.key);
     }
 
     /** Verlangte Version, bevor {@code dependencyManagement} sie ersetzt hat. */

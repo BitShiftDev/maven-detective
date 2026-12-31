@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -116,6 +117,29 @@ class ModuleDependenciesTest {
 
     // ---- Suche ------------------------------------------------------------------------------
 
+    private DependencyTreeSearch search(DepNode tree, String query, DependencyScope... scopes) {
+        DependencyViewOptions options = scopes.length == 0 ? DependencyViewOptions.DEFAULT
+                : new DependencyViewOptions(Set.of(scopes), true, false);
+        ModuleDependencies data = ModuleDependencies.of(new PomLocator(tmp, tmp), null, tree, Cancellation.NONE);
+        return new DependencyTreeSearch(new VisibleDependencies(data, options), query);
+    }
+
+    @Test
+    void searchFindsOnlyWhatTheFilterShows() {
+        DepNode tree = root();
+        DepNode parent = tree.add(node("org.a:hit-parent:1"));
+        DepNode shown = parent.add(new DepNode("org.b", "hit", "jar", null, "1", "test"));
+        DepNode hidden = parent.add(node("org.b:hit-hidden:1"));
+        DependencyTreeSearch search = search(tree, "hit", DependencyScope.TEST);
+
+        assertEquals(1, search.hits());
+        assertFalse(search.isHit(parent), "steht nur als Elternteil da");
+        assertEquals(List.of(parent), search.children(tree));
+        assertEquals(List.of(shown), search.children(parent));
+        assertFalse(search.isVisible(hidden));
+        assertTrue(search.isLeaf(shown));
+    }
+
     @Test
     void searchKeepsParentsOfHitsAndWhatAHitBrings() {
         DepNode tree = root();
@@ -124,7 +148,7 @@ class ModuleDependenciesTest {
         DepNode below = hit.add(node("org.c:c:1"));
         DepNode sibling = a.add(node("org.d:d:1"));
         DepNode other = tree.add(node("org.e:e:1"));
-        DependencyTreeSearch search = new DependencyTreeSearch(tree, "hit");
+        DependencyTreeSearch search = search(tree, "hit");
 
         assertEquals(1, search.hits());
         assertEquals(List.of(a), search.children(tree));
@@ -143,7 +167,7 @@ class ModuleDependenciesTest {
         for (int i = 0; i < 300; i++) {
             hits.add(a.add(node("org.b:hit" + i + ":1")));
         }
-        DependencyTreeSearch search = new DependencyTreeSearch(tree, "hit");
+        DependencyTreeSearch search = search(tree, "hit");
         assertEquals(300, search.hits());
         assertEquals(hits.subList(0, DependencyTreeSearch.MAX_OPENED), search.opened());
     }
@@ -153,7 +177,7 @@ class ModuleDependenciesTest {
         DepNode tree = root();
         DepNode a = tree.add(node("org.a:a:1"));
         a.add(node("org.b:b:1"));
-        DependencyTreeSearch all = new DependencyTreeSearch(tree, "");
+        DependencyTreeSearch all = search(tree, "");
         LazyTreeModel model = new LazyTreeModel(tree, n -> new ArrayList<>(all.children((DepNode) n)), n -> all.isLeaf((DepNode) n));
 
         assertFalse(model.isLeaf(a));

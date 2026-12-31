@@ -26,8 +26,10 @@ import javax.swing.tree.TreePath;
 import javax.swing.tree.TreeSelectionModel;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /**
@@ -61,7 +63,7 @@ final class ConflictsView implements DependencyView {
     private final Map<String, Boolean> open = new HashMap<>();
     private final Object root = new Object();
     private List<Head> heads = List.of();
-    private @Nullable ModuleDependencies data;
+    private @Nullable VisibleDependencies data;
     private @Nullable String moduleGa;
     /** Auf- und Zuklappen und Auswahl kommen aus dem Code. */
     private boolean filling;
@@ -125,27 +127,26 @@ final class ConflictsView implements DependencyView {
     }
 
     @Override
-    public void show(@NotNull ModuleDependencies data, @NotNull String query) {
+    public void show(@NotNull VisibleDependencies data, @NotNull String query) {
         this.data = data;
-        if (data.tree() != null && !data.tree().ga().equals(moduleGa)) {
+        DepNode module = data.data().tree();
+        if (module != null && !module.ga().equals(moduleGa)) {
             open.clear();
-            moduleGa = data.tree().ga();
+            moduleGa = module.ga();
         }
         List<Head> visible = new ArrayList<>();
-        if (data.conflicts() != null) {
-            for (Conflict c : data.conflicts().getConflicts()) {
-                if (ModuleDependencies.matches(c.getOccurrences().get(0).getNode(), query)) {
-                    visible.add(new Head(c));
-                }
+        for (Conflict c : data.conflicts()) {
+            if (ModuleDependencies.matches(c.getOccurrences().get(0).getNode(), query)) {
+                visible.add(new Head(c));
             }
         }
         heads = visible;
         filling = true;
         try {
             tree.setModel(model());
-            for (int i = 0; i < heads.size(); i++) {
-                Head h = heads.get(i);
-                if (open.getOrDefault(h.conflict().getKey(), i < OPEN_AT_START && openAtStart(h.conflict()))) {
+            Set<String> first = openAtStart(data.data(), query);
+            for (Head h : heads) {
+                if (open.getOrDefault(h.conflict().getKey(), first.contains(h.conflict().getKey()))) {
                     tree.expandPath(new TreePath(new Object[] {root, h}));
                 }
             }
@@ -154,8 +155,22 @@ final class ConflictsView implements DependencyView {
         }
     }
 
-    private static boolean openAtStart(Conflict c) {
-        return c.getKind() == Kind.RISKY || ConflictReport.hint(c) != null;
+    /** Zählt die Konflikte ohne Filter, damit er nichts auf- oder zuklappt. */
+    private static Set<String> openAtStart(ModuleDependencies all, String query) {
+        Set<String> out = new HashSet<>();
+        int position = 0;
+        for (Conflict c : all.conflicts() == null ? List.<Conflict>of() : all.conflicts().getConflicts()) {
+            if (position == OPEN_AT_START) {
+                break;
+            }
+            if (ModuleDependencies.matches(c.getOccurrences().get(0).getNode(), query)) {
+                position++;
+                if (c.getKind() == Kind.RISKY || ConflictReport.hint(c) != null) {
+                    out.add(c.getKey());
+                }
+            }
+        }
+        return out;
     }
 
     @Override
@@ -198,7 +213,7 @@ final class ConflictsView implements DependencyView {
         if (row instanceof Place p) {
             return p.occurrence().getNode();
         }
-        DepNode applies = data == null ? null : data.byKey(row.conflict().getKey());
+        DepNode applies = data == null ? null : data.data().byKey(row.conflict().getKey());
         return applies != null ? applies : row.conflict().getOccurrences().get(0).getNode();
     }
 
@@ -231,11 +246,15 @@ final class ConflictsView implements DependencyView {
 
     @Override
     public @Nls @Nullable String status() {
-        return data == null || data.conflicts() == null || data.conflicts().getConflicts().isEmpty() ? null
-                : ConflictReport.counts(data.conflicts());
+        ModuleConflicts all = data == null ? null : data.data().conflicts();
+        if (all == null || all.getConflicts().isEmpty()) {
+            return null;
+        }
+        return data.isFiltered() ? MavenDetectiveBundle.message("views.conflicts.unfiltered", ConflictReport.counts(all))
+                : ConflictReport.counts(all);
     }
 
-    private static final class Renderer extends ColoredTreeCellRenderer {
+    private final class Renderer extends ColoredTreeCellRenderer {
         @Override
         public void customizeCellRenderer(@NotNull JTree t, Object value, boolean selected, boolean expanded,
                                           boolean leaf, int row, boolean focus) {
@@ -244,7 +263,7 @@ final class ConflictsView implements DependencyView {
                 setIcon(icon(c.getKind()));
                 append(ConflictReport.kind(c.getKind()), c.getKind() == Kind.RISKY ? SimpleTextAttributes.ERROR_ATTRIBUTES
                         : SECONDARY);
-                append("  " + c.getLabel());
+                append("  " + (data == null ? c.getLabel() : data.name(c.getOccurrences().get(0).getNode())));
                 append("  " + c.getVersion(), SimpleTextAttributes.REGULAR_BOLD_ATTRIBUTES);
                 if (ConflictReport.hint(c) != null) {
                     append("  " + MavenDetectiveBundle.message("views.conflicts.below"), SimpleTextAttributes.ERROR_ATTRIBUTES);
@@ -256,7 +275,8 @@ final class ConflictsView implements DependencyView {
                 setIcon(AllIcons.Nodes.PpLib);
                 append(ConflictReport.version(p.conflict(), p.occurrence()), p.conflict().isHigher(p.occurrence())
                         ? SimpleTextAttributes.REGULAR_BOLD_ATTRIBUTES : SimpleTextAttributes.REGULAR_ATTRIBUTES);
-                append("  " + MavenDetectiveBundle.message("views.conflicts.requested.by", ConflictReport.place(p.occurrence())),
+                append("  " + MavenDetectiveBundle.message("views.conflicts.requested.by",
+                        data == null ? ConflictReport.place(p.occurrence()) : data.place(p.occurrence())),
                         SECONDARY);
             }
         }

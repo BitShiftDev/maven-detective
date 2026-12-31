@@ -29,7 +29,12 @@ class ReverseDependenciesTest {
     Path tmp;
 
     private ReverseDependencies reverse(DepNode tree) {
-        return new ReverseDependencies(ModuleDependencies.of(new PomLocator(tmp, tmp), null, tree, Cancellation.NONE), "");
+        return reverse(tree, DependencyViewOptions.DEFAULT);
+    }
+
+    private ReverseDependencies reverse(DepNode tree, DependencyViewOptions options) {
+        ModuleDependencies data = ModuleDependencies.of(new PomLocator(tmp, tmp), null, tree, Cancellation.NONE);
+        return new ReverseDependencies(new VisibleDependencies(data, options), "");
     }
 
     private static DepNode root() {
@@ -168,6 +173,20 @@ class ReverseDependenciesTest {
             }
             assertSameAsTree(tree);
         }
+    }
+
+    @Test
+    void filterHidesRequestsButKeepsTheWayUp() {
+        DepNode tree = root();
+        tree.add(node("a", "1")).add(new DepNode("org.x", "lib", "jar", null, "1", "runtime"));
+        tree.add(new DepNode("org.x", "t", "jar", null, "1", "test"))
+                .add(new DepNode("org.x", "lib", "jar", null, "1", "test").setState(DepNode.State.DUPLICATE));
+        DependencyViewOptions runtime = new DependencyViewOptions(Set.of(DependencyScope.RUNTIME), true, false);
+        ReverseDependencies reverse = reverse(tree, runtime);
+        assertEquals(List.of("lib"), names(reverse.top()));
+        List<Item> by = reverse.children(reverse.top().get(0));
+        assertEquals(List.of("a"), names(by), "die Stelle im Scope test ist ausgeblendet");
+        assertTrue(reverse.children(by.get(0)).get(0).isModule(), "der Weg bis zum Modul bleibt");
     }
 
     @Test

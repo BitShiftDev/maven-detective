@@ -19,24 +19,29 @@ final class DependencyTreeSearch {
     /** So viele Treffer klappt eine Suche höchstens auf; die übrigen bleiben im zugeklappten Teil erreichbar. */
     static final int MAX_OPENED = 200;
 
+    private final VisibleDependencies data;
     private final boolean active;
     private final Set<DepNode> hits = new HashSet<>();
     /** Treffer und alle ihre Eltern. */
     private final Set<DepNode> onPath = new HashSet<>();
     private final List<DepNode> opened = new ArrayList<>();
 
-    /** @param query klein geschrieben; leer zeigt den ganzen Baum */
-    DependencyTreeSearch(@NotNull DepNode root, @NotNull String query) {
+    /**
+     * @param data  mit Baum; Treffer sind nur Einträge, deren Scope der Filter zeigt
+     * @param query klein geschrieben; leer zeigt den ganzen Baum
+     */
+    DependencyTreeSearch(@NotNull VisibleDependencies data, @NotNull String query) {
+        this.data = data;
         active = !query.isEmpty();
         if (!active) {
             return;
         }
         // Tiefensuche in der Reihenfolge der Anzeige, damit „die ersten“ Treffer die obersten sind
         Deque<DepNode> stack = new ArrayDeque<>();
-        pushChildren(stack, root);
+        pushChildren(stack, data.data().tree());
         while (!stack.isEmpty()) {
             DepNode n = stack.pop();
-            if (ModuleDependencies.matches(n, query)) {
+            if (data.shows(n) && ModuleDependencies.matches(n, query)) {
                 hits.add(n);
                 if (opened.size() < MAX_OPENED) {
                     opened.add(n);
@@ -49,8 +54,8 @@ final class DependencyTreeSearch {
         }
     }
 
-    private static void pushChildren(Deque<DepNode> stack, DepNode n) {
-        List<DepNode> children = n.getChildren();
+    private void pushChildren(Deque<DepNode> stack, DepNode n) {
+        List<DepNode> children = data.children(n);
         for (int i = children.size() - 1; i >= 0; i--) {
             stack.push(children.get(i));
         }
@@ -75,15 +80,15 @@ final class DependencyTreeSearch {
     }
 
     boolean isVisible(@NotNull DepNode n) {
-        return !active || onPath.contains(n) || belowHit(n);
+        return data.isKept(n) && (!active || onPath.contains(n) || belowHit(n));
     }
 
     @NotNull List<DepNode> children(@NotNull DepNode n) {
         if (!active || belowHit(n)) {
-            return n.getChildren();
+            return data.children(n);
         }
         List<DepNode> out = new ArrayList<>();
-        for (DepNode c : n.getChildren()) {
+        for (DepNode c : data.children(n)) {
             if (onPath.contains(c)) {
                 out.add(c);
             }
@@ -92,7 +97,7 @@ final class DependencyTreeSearch {
     }
 
     boolean isLeaf(@NotNull DepNode n) {
-        if (n.getChildren().isEmpty()) {
+        if (data.children(n).isEmpty()) {
             return true;
         }
         // Was sichtbar ist und kein Treffer (oder darunter), liegt auf dem Weg zu einem Treffer und hat also Kinder

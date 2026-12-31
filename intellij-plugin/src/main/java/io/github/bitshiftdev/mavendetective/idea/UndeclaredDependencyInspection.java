@@ -156,14 +156,8 @@ public final class UndeclaredDependencyInspection extends LocalInspectionTool {
             if (pomFile == null) {
                 return null;
             }
-            Map<String, PomFile> reactor = new java.util.HashMap<>();
-            for (IdeMaven.ModuleRef ref : IdeMaven.modules(project)) {
-                PomFile p = locator.load(ref.pom());
-                if (p != null) {
-                    reactor.put(p.getGroupId() + ":" + p.getArtifactId(), p);
-                }
-            }
-            return ModuleClasspath.of(locator, pomFile, IdeMaven.dependencyTree(project, pom), reactor);
+            return ModuleClasspath.of(locator, pomFile, IdeMaven.dependencyTree(project, pom),
+                    DependenciesPanel.reactor(project, locator));
         } catch (ProcessCanceledException e) {
             throw e;
         } catch (RuntimeException e) {

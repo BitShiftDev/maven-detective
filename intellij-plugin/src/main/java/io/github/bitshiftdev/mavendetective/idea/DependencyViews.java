@@ -5,6 +5,7 @@ import com.intellij.ide.util.PropertiesComponent;
 import com.intellij.openapi.actionSystem.ActionUpdateThread;
 import com.intellij.openapi.actionSystem.AnAction;
 import com.intellij.openapi.actionSystem.AnActionEvent;
+import com.intellij.openapi.actionSystem.DefaultActionGroup;
 import com.intellij.openapi.actionSystem.Separator;
 import com.intellij.openapi.actionSystem.ex.ActionUtil;
 import com.intellij.openapi.project.DumbAwareAction;
@@ -17,6 +18,8 @@ import com.intellij.ui.treeStructure.Tree;
 import com.intellij.util.ui.ComponentWithEmptyText;
 import com.intellij.util.ui.JBUI;
 import io.github.bitshiftdev.mavendetective.core.deps.DepNode;
+import io.github.bitshiftdev.mavendetective.core.deps.ModuleConflicts;
+import io.github.bitshiftdev.mavendetective.idea.ui.DetectivePanel;
 import io.github.bitshiftdev.mavendetective.idea.ui.Mascot;
 import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.NotNull;
@@ -27,6 +30,7 @@ import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.KeyStroke;
 import javax.swing.tree.TreePath;
+import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
@@ -38,6 +42,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -54,6 +59,10 @@ final class DependencyViews {
 
     /** Die Ansichten in der Reihenfolge der Reiter; der umgekehrte Baum teilt sich den letzten mit dem Baum. */
     enum Kind { CONFLICTS, LIST, TREE, REVERSE }
+
+    /** Link in einem leeren Zustand. */
+    record Link(@Nls @NotNull String text, @NotNull Runnable action) {
+    }
 
     /** Die Seite um die Ansichten herum. */
     interface Page {
@@ -77,9 +86,18 @@ final class DependencyViews {
         @NotNull JComponent rows(@NotNull JComponent view, @NotNull Supplier<List<AnAction>> extra,
                                  @NotNull Supplier<@Nullable String> location, @NotNull Supplier<@Nullable String> text);
 
-        /** Leerer Zustand; {@code reload}: mit Link, der das Maven-Projekt neu lädt. */
         <C extends JComponent & ComponentWithEmptyText> void empty(@NotNull C owner, @NotNull Mascot pose,
-                                                                    @Nls @NotNull String text, boolean reload);
+                                                                    @Nls @NotNull String text, @Nullable Link link);
+
+        /** Lädt das Maven-Projekt neu. */
+        void reload();
+
+        /** Liest die Größe der JARs im Hintergrund; ein neuer Aufruf verwirft den vorigen. */
+        void measure(@NotNull ModuleDependencies data, @NotNull Consumer<JarSizes> done);
+
+        void stopMeasuring();
+
+        boolean isMeasuring();
 
         void status(@Nls @Nullable String text);
     }
@@ -91,19 +109,29 @@ final class DependencyViews {
     /** Ansichten, die den aktuellen Stand noch nicht zeigen; sie holen ihn beim Umschalten nach. */
     private final Set<Kind> outdated = EnumSet.allOf(Kind.class);
     private ModuleDependencies data = ModuleDependencies.without(ModuleDependencies.State.LOADING);
+    private DependencyViewOptions options;
+    private VisibleDependencies visible;
+    /** {@code null}, solange die Größen ausgeblendet oder noch nicht gelesen sind. */
+    private @Nullable JarSizes sizes;
     private final JPanel treeCards = new JPanel(new CardLayout());
+    private final FilterBar filterBar = new FilterBar(this::resetFilter);
+    private final JPanel component = new JPanel(new BorderLayout());
     private String query = "";
     /** Der Baum steht auf dem Kopf; gilt auch, solange ein anderer Reiter offen ist. */
     private boolean reversed;
     private @Nullable DepNode selected;
+    /** „Wer bringt das mit?“ zu einem Artefakt, das der Filter verbirgt: nach dem Zurücksetzen aufklappen. */
+    private @Nullable DepNode unfolding;
 
     DependencyViews(@NotNull Project project, @NotNull Page page) {
         this.project = project;
         this.page = page;
+        options = DependencyViewOptions.load(project);
+        visible = new VisibleDependencies(data, options);
         views.put(Kind.CONFLICTS, new ConflictsView(this::selected));
-        views.put(Kind.LIST, new DependencyListView(this::selected));
-        views.put(Kind.TREE, new DependencyTreeView(this::selected));
-        views.put(Kind.REVERSE, new ReverseTreeView(this::selected));
+        views.put(Kind.LIST, new DependencyListView(this::selected, this::size));
+        views.put(Kind.TREE, new DependencyTreeView(this::selected, this::size));
+        views.put(Kind.REVERSE, new ReverseTreeView(this::selected, this::size));
         reversed = PropertiesComponent.getInstance(project).getBoolean(REVERSED_KEY);
         tabs.setTabComponentInsets(JBUI.emptyInsets());
         for (Kind kind : Kind.values()) {
@@ -126,7 +154,13 @@ final class DependencyViews {
             PropertiesComponent.getInstance(project).setValue(VIEW_KEY, tab.name(), Kind.CONFLICTS.name());
             update();
         });
+        component.add(filterBar, BorderLayout.NORTH);
+        component.add(tabs, BorderLayout.CENTER);
         update();
+    }
+
+    private @Nls @Nullable String size(DepNode node) {
+        return sizes == null ? null : sizes.text(node);
     }
 
     private Kind remembered() {
@@ -141,8 +175,14 @@ final class DependencyViews {
 
     private @Nls String title(Kind kind) {
         return switch (kind) {
-            case CONFLICTS -> data.conflicts() == null ? MavenDetectiveBundle.message("views.conflicts")
-                    : MavenDetectiveBundle.message("views.conflicts.count", data.conflicts().getConflicts().size());
+            case CONFLICTS -> {
+                if (data.conflicts() == null) {
+                    yield MavenDetectiveBundle.message("views.conflicts");
+                }
+                int all = data.conflicts().getConflicts().size();
+                yield visible.isFiltered() ? MavenDetectiveBundle.message("views.conflicts.count.filtered", visible.conflicts().size(), all)
+                        : MavenDetectiveBundle.message("views.conflicts.count", all);
+            }
             case LIST -> MavenDetectiveBundle.message("views.list");
             case TREE, REVERSE -> MavenDetectiveBundle.message("views.tree");
         };
@@ -223,7 +263,76 @@ final class DependencyViews {
 
     /** Einstellungen der Ansichten für die Toolbar der Seite. */
     @NotNull List<AnAction> settings() {
-        return List.of(new ReverseToggle());
+        DefaultActionGroup filter = DetectivePanel.filterGroup();
+        for (DependencyScope scope : DependencyScope.values()) {
+            filter.add(DetectivePanel.toggle(scope.mavenName(), null, () -> options.scopes().contains(scope),
+                    on -> apply(options.withScope(scope, on))));
+        }
+        filter.addSeparator();
+        filter.add(action(MavenDetectiveBundle.message("views.filter.reset"), this::resetFilter));
+        DefaultActionGroup columns = DefaultActionGroup.createPopupGroup(() -> MavenDetectiveBundle.message("views.display"));
+        columns.getTemplatePresentation().setIcon(AllIcons.Actions.Show);
+        columns.add(DetectivePanel.toggle(MavenDetectiveBundle.message("views.display.group"),
+                MavenDetectiveBundle.message("views.display.group.description"), () -> options.groupIds(),
+                on -> apply(options.withGroupIds(on))));
+        columns.add(DetectivePanel.toggle(MavenDetectiveBundle.message("views.display.size"),
+                MavenDetectiveBundle.message("views.display.size.description"), () -> options.sizes(),
+                on -> apply(options.withSizes(on))));
+        return List.of(filter, columns, new ReverseToggle());
+    }
+
+    @NotNull DependencyViewOptions options() {
+        return options;
+    }
+
+    /** Neue Einstellungen; Auswahl und offene Zweige bleiben, soweit noch sichtbar. */
+    void apply(@NotNull DependencyViewOptions next) {
+        if (next.equals(options)) {
+            return;
+        }
+        boolean measure = next.sizes() != options.sizes();
+        options = next;
+        options.save(project);
+        if (measure) {
+            measure();
+        }
+        refill();
+    }
+
+    /** Zeigt wieder alles; ein bis dahin verborgenes Artefakt ist danach zu sehen, notfalls ohne die Suche. */
+    void resetFilter() {
+        DepNode unfold = unfolding;
+        boolean hidden = selected != null && visible.hides(current(), selected);
+        apply(options.withAllScopes());
+        if (hidden && views.get(current()).selection() == null) {
+            page.clearSearch();
+        }
+        if (unfold != null && unfold == selected && current() == Kind.REVERSE) {
+            showWhoBrings(unfold);
+        }
+    }
+
+    /** Alle Ansichten aus {@link #data} und {@link #options} neu füllen. */
+    private void refill() {
+        visible = new VisibleDependencies(data, options);
+        outdated.addAll(EnumSet.allOf(Kind.class));
+        tabs.setTitleAt(Kind.CONFLICTS.ordinal(), title(Kind.CONFLICTS));
+        update();
+    }
+
+    /** Größen passend zu {@link #data} lesen oder verwerfen. */
+    private void measure() {
+        sizes = null;
+        page.stopMeasuring();
+        if (options.sizes() && data.tree() != null) {
+            page.measure(data, read -> {
+                sizes = read;
+                for (DependencyView view : views.values()) {
+                    view.repaintRows();
+                }
+                updateStatus();
+            });
+        }
     }
 
     /** Richtung des Baums; nur im Reiter „Baum“ zu sehen. */
@@ -261,7 +370,7 @@ final class DependencyViews {
     }
 
     @NotNull JComponent component() {
-        return tabs;
+        return component;
     }
 
     @NotNull Kind current() {
@@ -296,9 +405,8 @@ final class DependencyViews {
         if (selected != null && next.state() != ModuleDependencies.State.LOADING) {
             selected = next.counterpart(selected);
         }
-        outdated.addAll(EnumSet.allOf(Kind.class));
-        tabs.setTitleAt(Kind.CONFLICTS.ordinal(), title(Kind.CONFLICTS));
-        update();
+        measure();
+        refill();
     }
 
     void search(@NotNull String text) {
@@ -323,6 +431,7 @@ final class DependencyViews {
         selected = node;
         views.get(current()).select(node);
         views.get(current()).locate(page);
+        updateFilterBar();
     }
 
     /** @param node {@code null}: eine Zeile ohne Dependency, die bisherige Auswahl gilt weiter */
@@ -332,6 +441,7 @@ final class DependencyViews {
             page.selected(node);
         }
         views.get(current()).locate(page);
+        updateFilterBar();
     }
 
     void showInTree(@NotNull DepNode node) {
@@ -350,7 +460,7 @@ final class DependencyViews {
         ReverseTreeView view = (ReverseTreeView) views.get(Kind.REVERSE);
         if (!view.open(node)) {
             page.clearSearch();
-            view.open(node);
+            unfolding = view.open(node) ? null : node;
         }
         view.locate(page);
         focus();
@@ -360,7 +470,7 @@ final class DependencyViews {
         ((CardLayout) treeCards.getLayout()).show(treeCards, (reversed ? Kind.REVERSE : Kind.TREE).name());
         DependencyView view = views.get(current());
         if (outdated.remove(current())) {
-            view.show(data, query);
+            view.show(visible, query);
             if (view.view() instanceof JBList<?> list) {
                 empty(list, view);
             } else {
@@ -369,22 +479,53 @@ final class DependencyViews {
         }
         view.select(selected);
         view.locate(page);
-        page.status(view.status());
+        updateStatus();
+        updateFilterBar();
+    }
+
+    private void updateStatus() {
+        String text = views.get(current()).status();
+        page.status(text == null && page.isMeasuring() ? MavenDetectiveBundle.message("views.size.loading") : text);
+    }
+
+    private void updateFilterBar() {
+        if (!options.isFiltered()) {
+            filterBar.setVisible(false);
+        } else if (selected != null && visible.hides(current(), selected)) {
+            filterBar.show(MavenDetectiveBundle.message("views.filter.hides", ModuleConflicts.label(selected)));
+        } else if (options.scopes().isEmpty()) {
+            filterBar.show(MavenDetectiveBundle.message("views.filter.none"));
+        } else {
+            List<String> names = new ArrayList<>();
+            for (DependencyScope s : options.scopes()) {
+                names.add(s.mavenName());
+            }
+            filterBar.show(MavenDetectiveBundle.message("views.filter.shows", String.join(", ", names)));
+        }
+    }
+
+    /** Text der Zeile über den Ansichten; leer ohne Filter. */
+    @Nls @NotNull String filterText() {
+        return filterBar.text();
     }
 
     private <C extends JComponent & ComponentWithEmptyText> void empty(C owner, DependencyView view) {
+        Link reload = new Link(MavenDetectiveBundle.message("empty.reload.maven"), page::reload);
         switch (data.state()) {
-            case NO_PROJECT -> page.empty(owner, Mascot.ASLEEP, MavenDetectiveBundle.message("empty.no.maven.project"), true);
-            case LOADING -> page.empty(owner, Mascot.THINKING, MavenDetectiveBundle.message("loading.tree"), false);
-            case NOT_LOADED -> page.empty(owner, Mascot.LOOKING, MavenDetectiveBundle.message("empty.no.tree"), true);
-            case EMPTY -> page.empty(owner, Mascot.HAPPY, MavenDetectiveBundle.message("views.empty.no.dependencies"), false);
+            case NO_PROJECT -> page.empty(owner, Mascot.ASLEEP, MavenDetectiveBundle.message("empty.no.maven.project"), reload);
+            case LOADING -> page.empty(owner, Mascot.THINKING, MavenDetectiveBundle.message("loading.tree"), null);
+            case NOT_LOADED -> page.empty(owner, Mascot.LOOKING, MavenDetectiveBundle.message("empty.no.tree"), reload);
+            case EMPTY -> page.empty(owner, Mascot.HAPPY, MavenDetectiveBundle.message("views.empty.no.dependencies"), null);
             case LOADED -> {
                 if (view instanceof ConflictsView && data.conflicts() == null) {
-                    page.empty(owner, Mascot.SAD, MavenDetectiveBundle.message("popup.why.unreadable"), false);
+                    page.empty(owner, Mascot.SAD, MavenDetectiveBundle.message("popup.why.unreadable"), null);
                 } else if (view instanceof ConflictsView && data.conflicts().getConflicts().isEmpty()) {
-                    page.empty(owner, Mascot.HAPPY, MavenDetectiveBundle.message("views.empty.no.conflicts"), false);
+                    page.empty(owner, Mascot.HAPPY, MavenDetectiveBundle.message("views.empty.no.conflicts"), null);
+                } else if (visible.isFiltered() && visible.matchesWithoutFilter(current(), query)) {
+                    page.empty(owner, Mascot.LOOKING, MavenDetectiveBundle.message("views.empty.filtered"),
+                            new Link(MavenDetectiveBundle.message("views.filter.reset"), this::resetFilter));
                 } else {
-                    page.empty(owner, Mascot.SURPRISED, MavenDetectiveBundle.message("empty.no.match"), false);
+                    page.empty(owner, Mascot.SURPRISED, MavenDetectiveBundle.message("empty.no.match"), null);
                 }
             }
         }
