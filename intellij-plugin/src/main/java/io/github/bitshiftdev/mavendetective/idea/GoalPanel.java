@@ -22,6 +22,7 @@ import com.intellij.ui.CollectionListModel;
 import com.intellij.ui.DocumentAdapter;
 import com.intellij.ui.ScrollPaneFactory;
 import com.intellij.ui.SimpleListCellRenderer;
+import com.intellij.ui.awt.RelativePoint;
 import com.intellij.ui.components.ActionLink;
 import com.intellij.ui.components.JBLabel;
 import com.intellij.ui.components.JBList;
@@ -382,7 +383,12 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
                 })
                 .setSelectedValue(targets.current(), true)
                 .setItemChosenCallback(this::choose)
-                .createPopup().showUnderneathOf(targetLink);
+                .createPopup().show(new RelativePoint(targetLink, underTarget()));
+    }
+
+    /** Der Link füllt die Kopfzeile, sein Text steht rechts: Die Auswahl gehört unter den Text. */
+    private Point underTarget() {
+        return new Point(Math.max(0, targetLink.getWidth() - targetLink.getPreferredSize().width), targetLink.getHeight());
     }
 
     /** Ziele, die der Klick auf {@link #targetLink} zur Wahl stellt. */
