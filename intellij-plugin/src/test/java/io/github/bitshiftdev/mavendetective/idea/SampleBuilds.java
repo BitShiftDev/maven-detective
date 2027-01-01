@@ -33,7 +33,7 @@ final class SampleBuilds {
     }
 
     static LaunchContext context(MavenOptions options, ReactorModule... roots) {
-        return new LaunchContext(List.of(roots), Map.of(), options, "mvn", false);
+        return new LaunchContext(List.of(roots), Map.of(), options, "mvn", null, false);
     }
 
     static LaunchContext sample() {

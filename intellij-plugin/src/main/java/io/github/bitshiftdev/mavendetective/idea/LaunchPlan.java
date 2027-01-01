@@ -27,7 +27,15 @@ sealed interface LaunchPlan {
                  @Nls @NotNull String name) implements LaunchPlan {
     }
 
-    /** Es startet nichts. */
-    record Blocked(@Nls @NotNull String reason) implements LaunchPlan {
+    /**
+     * Es startet nichts.
+     *
+     * @param open Platzhalter, deren Werte noch fehlen; leer: der Grund ist ein anderer
+     */
+    record Blocked(@Nls @NotNull String reason, @NotNull List<LaunchPlaceholders.Open> open) implements LaunchPlan {
+
+        Blocked(@Nls @NotNull String reason) {
+            this(reason, List.of());
+        }
     }
 }

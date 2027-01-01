@@ -71,12 +71,12 @@ final class LaunchPlanner {
         Set<ReactorModule> roots = new LinkedHashSet<>();
         Set<ReactorModule> modules = new LinkedHashSet<>();
         for (Path pom : request.poms()) {
-            ReactorModule root = rootOf(pom, ide.roots());
-            if (root == null) {
+            ReactorModule build = rootOf(pom, ide.roots());
+            if (build == null) {
                 return new LaunchPlan.Blocked(MavenDetectiveBundle.message("launch.reason.not.a.module", pom));
             }
-            roots.add(root);
-            modules.add(root.find(pom));
+            roots.add(build);
+            modules.add(build.find(pom));
         }
         if (modules.isEmpty()) {
             return new LaunchPlan.Blocked(MavenDetectiveBundle.message("launch.reason.no.module"));
@@ -84,7 +84,17 @@ final class LaunchPlanner {
         if (roots.size() > 1) {
             return new LaunchPlan.Blocked(MavenDetectiveBundle.message("launch.reason.several.roots", artifactIds(roots)));
         }
-        return new LaunchPlanner(request, ide, roots.iterator().next(), new ArrayList<>(modules), command).plan();
+        ReactorModule root = roots.iterator().next();
+        List<ReactorModule> chosen = new ArrayList<>(modules);
+        LaunchPlaceholders.Resolved resolved = LaunchPlaceholders.resolve(command, root,
+                request.target() == LaunchTarget.ROOT ? List.of(root) : chosen, ide.editor(), request.values());
+        if (resolved.reason() != null) {
+            return new LaunchPlan.Blocked(resolved.reason());
+        }
+        if (!resolved.open().isEmpty()) {
+            return new LaunchPlan.Blocked(MavenDetectiveBundle.message("launch.reason.open", names(resolved.open())), resolved.open());
+        }
+        return new LaunchPlanner(request, ide, root, chosen, resolved.command()).plan();
     }
 
     private static @Nullable ReactorModule rootOf(Path pom, List<ReactorModule> roots) {
@@ -94,6 +104,14 @@ final class LaunchPlanner {
             }
         }
         return null;
+    }
+
+    private static String names(List<LaunchPlaceholders.Open> open) {
+        List<String> names = new ArrayList<>();
+        for (LaunchPlaceholders.Open o : open) {
+            names.add("$" + o.name() + "$");
+        }
+        return String.join(", ", names);
     }
 
     private static String artifactIds(Iterable<ReactorModule> modules) {

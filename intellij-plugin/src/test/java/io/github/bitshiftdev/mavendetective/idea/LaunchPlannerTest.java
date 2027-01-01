@@ -220,8 +220,8 @@ class LaunchPlannerTest {
     // --- Profile ---
 
     private static LaunchPlan.Ready profiles(Map<String, Boolean> imported, String command, Map<String, Boolean> chosen) {
-        LaunchContext ide = new LaunchContext(List.of(ROOT_MODULE), imported, MavenOptions.NONE, "mvn", false);
-        return ready(new LaunchRequest(List.of(command.split(" ")), MODULE, SampleBuilds.poms(CORE), LaunchSwitches.CONFIGURED, chosen), ide);
+        LaunchContext ide = new LaunchContext(List.of(ROOT_MODULE), imported, MavenOptions.NONE, "mvn", null, false);
+        return ready(new LaunchRequest(List.of(command.split(" ")), MODULE, SampleBuilds.poms(CORE), LaunchSwitches.CONFIGURED, chosen, Map.of()), ide);
     }
 
     @Test
@@ -254,7 +254,7 @@ class LaunchPlannerTest {
     // --- Schalter ---
 
     private static LaunchPlan.Ready switched(String command, LaunchSwitches switches, MavenOptions options) {
-        return ready(new LaunchRequest(List.of(command.split(" ")), ROOT, SampleBuilds.poms(CORE), switches, Map.of()),
+        return ready(new LaunchRequest(List.of(command.split(" ")), ROOT, SampleBuilds.poms(CORE), switches, Map.of(), Map.of()),
                 context(options, ROOT_MODULE));
     }
 
@@ -346,7 +346,7 @@ class LaunchPlannerTest {
         LaunchRequest request = request("install", MODULE, group);
         assertEquals(3, ready(request, context(root)).goals().size());
 
-        LaunchContext windows = new LaunchContext(List.of(root), Map.of(), MavenOptions.NONE, "mvn", true);
+        LaunchContext windows = new LaunchContext(List.of(root), Map.of(), MavenOptions.NONE, "mvn", null, true);
         assertTrue(blocked(request, windows).startsWith("The command is too long for Windows ("));
         assertEquals(1, ready(request("install", ROOT, group), windows).goals().size());
     }
