@@ -115,7 +115,7 @@ public final class UpgradeSimulator {
     public static final class Step {
         private final FixAction fix;
         private final String file;
-        private final String reason;
+        private String reason;
         private String description;
         private int line = -1;
 
@@ -134,6 +134,11 @@ public final class UpgradeSimulator {
         public String getReason() { return reason; }
         /** Zeile in der heutigen Datei, an der geändert wird (bei neuen Einträgen die Einfügestelle); -1 = unbekannt. */
         public int getLine() { return line; }
+
+        /** Ersetzt die Begründung, wenn erst die Simulation zeigt, warum es diese Stelle sein muss. */
+        void because(String why) {
+            reason = why;
+        }
 
         /** Nach dem Anwenden im Speicher: Satz und Zeile aus dem {@link PomEditor.Edit}. */
         void applied(String done, int at) {

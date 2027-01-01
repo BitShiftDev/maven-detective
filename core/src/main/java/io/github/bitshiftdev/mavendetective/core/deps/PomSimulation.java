@@ -41,6 +41,7 @@ public final class PomSimulation {
         private final List<String> problems = new ArrayList<String>();
         private final Map<Path, String> texts = new LinkedHashMap<Path, String>();
         private PomLocator after;
+        private UpgradeSimulator.Request request;
 
         private Result() {
         }
@@ -56,6 +57,9 @@ public final class PomSimulation {
 
         /** Sieht die POMs nach der Änderung; {@code null}, wenn sich die neuen Texte nicht lesen ließen. */
         PomLocator after() { return after; }
+
+        /** Die Version, die gelten soll; {@code null}, wenn die Simulation keine festlegt. */
+        UpgradeSimulator.Request request() { return request; }
 
         /** Ergebnis für das Modul; {@code null}, wenn es nicht zu den simulierten gehört. */
         public ModuleResult module(PomFile module) {
@@ -120,13 +124,46 @@ public final class PomSimulation {
      * Simuliert, dass für {@code module} die Version aus {@code request} gilt. Die Stelle sucht derselbe Planer wie beim
      * Upgrade, aber nur für dieses Modul: Andere Module ändern sich nur, wenn sie die Stelle mitbenutzen. Warum es
      * gerade diese Stelle ist, steht in {@link Step#getReason()}; geht es nicht, in {@link Result#getProblems()}.
+     *
+     * <p>Kommt die Version von dort nicht an, etwa weil ein BOM zu seiner eigenen Nummer eine andere verwaltet, wird sie
+     * einzeln im {@code dependencyManagement} festgelegt. Fehlt nach der Änderung eine POM, bleibt es bei der Stelle:
+     * Ob die Version ankommt, ist dann offen.
      */
     public Result setVersion(PomFile module, UpgradeSimulator.Request request) {
+        Result result = planned(module, request);
+        ModuleResult own = result.module(module);
+        if (own == null || arrives(own, request) || own.isIncomplete() || request.isPin() || !result.problems.isEmpty()) {
+            return result;
+        }
+        Result pinned = planned(module, request.pinned());
+        ModuleResult after = pinned.module(module);
+        if (after == null || !arrives(after, request) || !pinned.problems.isEmpty()) {
+            return result;
+        }
+        List<String> tried = new ArrayList<String>();
+        for (Step step : result.steps) {
+            tried.add(step.getFix().getLabel());
+        }
+        for (Step step : pinned.steps) {
+            step.because(Texts.t("upgrade.reason.not.arriving", UpgradeSimulator.join(tried, ", "), request.ga(), request.getVersion()));
+        }
+        return pinned;
+    }
+
+    /** Gilt die Version aus {@code request} nach der Änderung? Auch {@code true}, wenn das Artifact vorher fehlte. */
+    static boolean arrives(ModuleResult module, UpgradeSimulator.Request request) {
+        String g = request.getGroupId();
+        String a = request.getArtifactId();
+        return version(module.getBefore(), g, a) == null || request.getVersion().equals(version(module.getAfter(), g, a));
+    }
+
+    private Result planned(PomFile module, UpgradeSimulator.Request request) {
         UpgradeSimulator.Result planned = new UpgradeSimulator.Result(request);
         Map<String, Step> steps = new LinkedHashMap<String, Step>();
         new UpgradePlanner(locator, Collections.singletonList(module), before.keySet(), request, before, planned, steps).plan();
         Result result = applySteps(steps.values());
         result.problems.addAll(0, planned.problems);
+        result.request = request;
         return result;
     }
 
@@ -160,11 +197,14 @@ public final class PomSimulation {
     /** Version von {@code groupId:artifactId} (ein JAR ohne Classifier), die heute gilt; {@code null}, wenn es fehlt. */
     public String currentVersion(PomFile module, String groupId, String artifactId) {
         DependencyResolver.Tree tree = before.get(module.getFile());
-        if (tree != null) {
-            for (DepNode n : tree.getRoot().findAll(groupId, artifactId)) {
-                if (n.getState() == DepNode.State.INCLUDED && "jar".equals(n.getType()) && n.getClassifier() == null) {
-                    return n.getVersion();
-                }
+        return tree == null ? null : version(tree.getRoot(), groupId, artifactId);
+    }
+
+    /** Wie {@link #currentVersion}, für einen beliebigen Baum. */
+    static String version(DepNode root, String groupId, String artifactId) {
+        for (DepNode n : root.findAll(groupId, artifactId)) {
+            if (n.getState() == DepNode.State.INCLUDED && "jar".equals(n.getType()) && n.getClassifier() == null) {
+                return n.getVersion();
             }
         }
         return null;

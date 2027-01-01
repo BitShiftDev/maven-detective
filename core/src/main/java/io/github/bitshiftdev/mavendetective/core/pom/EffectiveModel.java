@@ -148,6 +148,7 @@ public final class EffectiveModel {
     private final Map<String, Declared> dependencies = new LinkedHashMap<String, Declared>();
     private final List<ImportStep> imports = new ArrayList<ImportStep>();
     private final List<ImportStep> missingImports = new ArrayList<ImportStep>();
+    private final List<String> missingParents = new ArrayList<String>();
     private final List<String> notes = new ArrayList<String>();
     /** Doppelte Management-Einträge derselben POM: Schlüssel → letzter Eintrag (gilt, sobald ein BOM importiert wird). */
     private Map<String, Managed> lastDuplicates;
@@ -184,6 +185,7 @@ public final class EffectiveModel {
             }
             PomFile parent = locator.parentOf(current);
             if (parent == null) {
+                missingParents.add(current.parentGav());
                 notes.add(Texts.t("model.parent.missing", current.parentGav(), current.getFile()));
             }
             current = parent;
@@ -304,6 +306,11 @@ public final class EffectiveModel {
                         missingImports.add(missing);
                     }
                 }
+                for (String parent : bomModel.missingParents) {
+                    if (!missingParents.contains(parent)) {
+                        missingParents.add(parent);
+                    }
+                }
                 for (Managed m : bomModel.managed.values()) {
                     String key = m.dep.managementKey();
                     if (!managed.containsKey(key)) {
@@ -334,6 +341,9 @@ public final class EffectiveModel {
 
     /** Importierte BOMs (auch verschachtelt), deren POM lokal fehlt – ihre Einträge fehlen in {@link #getManaged()}. */
     public List<ImportStep> getMissingImports() { return Collections.unmodifiableList(missingImports); }
+
+    /** Parents ({@code g:a:v}), deren POM lokal fehlt: der eigene oder der eines importierten BOMs. */
+    public List<String> getMissingParents() { return Collections.unmodifiableList(missingParents); }
 
     public Map<String, Managed> getManaged() { return Collections.unmodifiableMap(managed); }
 

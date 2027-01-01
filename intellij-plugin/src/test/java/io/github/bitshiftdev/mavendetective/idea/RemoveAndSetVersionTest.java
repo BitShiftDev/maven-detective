@@ -158,6 +158,46 @@ public class RemoveAndSetVersionTest extends ChangeTestCase {
         assertTrue(panel.change().needsPreview());
     }
 
+    /** Das gehobene BOM fehlt lokal: Was danach gilt, ist offen, und die Vorschau erscheint immer. */
+    public void testFehlendesBomLaesstDieVersionOffen() throws Exception {
+        bom("2", "2");
+        VersionPanel panel = version();
+        type(panel, "3");
+
+        contains(text(panel), "Ob für org.lib:lib danach Version 3 gilt, ist offen");
+        contains(text(panel), "Lokal fehlt 1 POM: org.lib:lib-bom:3.");
+        assertTrue(panel.change().needsPreview());
+    }
+
+    public void testBomOhneDieGewaehlteVersionFuehrtZumEigenenEintrag() throws Exception {
+        bom("2", "2");
+        bom("3", "2");
+        repoPom("org.lib", "lib", "3");
+        VersionPanel panel = version();
+        type(panel, "3");
+
+        contains(text(panel), "allein brächte org.lib:lib nicht auf Version 3");
+        contains(text(panel), "org.lib:lib wechselt von 2 auf 3");
+        assertEquals(1, FixRunner.editPoms(getProject(), panel.change(), "Test"));
+        assertTrue(Files.readString(app).contains("<artifactId>lib-bom</artifactId><version>2</version>"));
+    }
+
+    /** {@code app} importiert {@code lib-bom:2}; im Repository liegt das BOM {@code version} und verwaltet {@code lib}. */
+    private void bom(String version, String lib) throws Exception {
+        repoPom("org.lib", "lib", lib);
+        write(repo.resolve("org/lib/lib-bom/" + version + "/lib-bom-" + version + ".pom"), """
+                <project><modelVersion>4.0.0</modelVersion><groupId>org.lib</groupId><artifactId>lib-bom</artifactId>
+                <version>%s</version><packaging>pom</packaging>
+                <dependencyManagement><dependencies>%s</dependencies></dependencyManagement></project>
+                """.formatted(version, ModelProject.dep("org.lib:lib:" + lib)));
+        if (!Files.readString(app).contains("lib-bom")) {
+            write(app, Files.readString(app).replace("</project>", """
+                    <dependencyManagement><dependencies><dependency><groupId>org.lib</groupId>
+                    <artifactId>lib-bom</artifactId><version>2</version><type>pom</type><scope>import</scope>
+                    </dependency></dependencies></dependencyManagement></project>"""));
+        }
+    }
+
     public void testKontextmenueZeigtWasZurZeilePasst() {
         DependencyViews views = page().views();
         for (Kind kind : List.of(Kind.LIST, Kind.TREE, Kind.REVERSE)) {

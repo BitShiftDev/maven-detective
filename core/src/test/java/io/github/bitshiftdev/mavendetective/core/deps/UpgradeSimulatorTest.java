@@ -407,7 +407,8 @@ class UpgradeSimulatorTest {
         assertFalse(r.hasRisks());
         String text = String.join("\n", r.lines(false));
         assertFalse(text.contains("→ null"), text);
-        assertTrue(text.contains("Modul app: keine Änderung – unvollständig, 1 POM fehlt"), text);
+        assertTrue(text.contains("Modul app: keine Änderung – unvollständig, 2 POMs fehlen"), text);
+        assertTrue(app.getMissing().contains("org.bom:bom:3.0"), "sonst lässt es sich nicht nachladen: " + app.getMissing());
     }
 
     /** Fehlt die POM der neuen Version, fallen ihre Kinder nicht „weg“ – sie sind nur unbekannt. */

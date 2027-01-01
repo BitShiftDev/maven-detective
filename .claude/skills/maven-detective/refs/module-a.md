@@ -81,7 +81,7 @@ inherited declaration ⇒ only open-file; reactor modules without target/classes
 undeclared(cp, entry, class, test, file, line, index) feeds live UndeclaredDependencyInspection
 
 [A6 upgrade]
-DependencyResolver.resolve → Tree like dependency:tree -Dverbose (getMissing): BFS, nearest wins/first declaration; module's management sets version/scope/exclusions of transitives (premanaged* set); test/provided/system/optional not transitive; scope like JavaScopeDeriver, winner takes widest (JavaScopeSelector); losers CONFLICT/DUPLICATE/CYCLE not expanded
+DependencyResolver.resolve → Tree like dependency:tree -Dverbose (getMissing: incl. parents + BOMs of the module itself and parents of BOMs): BFS, nearest wins/first declaration; module's management sets version/scope/exclusions of transitives (premanaged* set); test/provided/system/optional not transitive; scope like JavaScopeDeriver, winner takes widest (JavaScopeSelector); losers CONFLICT/DUPLICATE/CYCLE not expanded
 UpgradeSimulator Planner lever: parent (Target.PARENT) → BOM import in model (BOM) → artifact: direct <version> / management in project / ${p} (defined in project ⇒ there; outside ⇒ override in topmost project POM) / BOM with same version number ⇒ raise BOM / else pin-version in topmost project POM of chain
 Request.pinned() (--manage) forces pin; Request.property = name=value
 steps = FixActions set-version/pin-version (param current), applied in memory via PomEditor.forFix → PomLocator.withOverrides
@@ -90,7 +90,7 @@ PomSimulation = before trees (once) + apply(List<FixAction>) in memory (PomEdito
 ChangeEffect.of(result, module, ga) = sentences per module (RESULT/CHANGE/RISK/GAP; PLACE = step + line + reason, general), own module first; management pushes g:a below requested version ⇒ RISK (no CONFLICT in tree); isIncomplete (also POMs missing before), isRisky
 DependencyWays: every direct dep that can bring in g:a, without version choice (duplicates + displaced versions have no children in tree); Way.overruled = only effective if another version wins; cyclic graphs: may name a way too many, never too few
 ExclusionPlanner.plan → Way: getFix (ADD_EXCLUSION with type + classifier) or getBlocked (profile, POM outside project, PomEditor refuses) + getOpen
-PomSimulation.setVersion(module, Request) plans with UpgradePlanner only for that module, simulates all; requestedVersions(module, g, a) = version → requesters; plain JARs only (planner + management ignore classifier/type)
+PomSimulation.setVersion(module, Request) plans with UpgradePlanner only for that module, simulates all; version does not arrive (raised BOM manages another one) ⇒ replans pinned(); POM newly missing ⇒ stays, effect.open; still not arriving ⇒ RISK effect.not.arriving; requestedVersions(module, g, a) = version → requesters; plain JARs only (planner + management ignore classifier/type)
 DeclaredPlace = place of a direct dependency (blocked/open rules shared with ExclusionPlanner); removal() = one REMOVE_DEPENDENCY per identical declaration
 same <dependency> twice in a POM ⇒ Maven uses the last; PomEditor changes the last
 ModuleResult: Delta ADDED|REMOVED|UPGRADED|DOWNGRADED|SCOPE over INCLUDED per g:a:type:classifier; new Risk = CONFLICT loser requests higher version; note = target stays old (text from VersionExplainer); deviation = simulated-before vs real tree; missing = only newly missing
