@@ -4,6 +4,9 @@ import com.intellij.openapi.fileEditor.FileEditor;
 import com.intellij.openapi.util.Disposer;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.testFramework.PlatformTestUtil;
+import com.intellij.ui.EditorTextField;
+import com.intellij.util.ui.JBUI;
+import com.intellij.util.ui.UIUtil;
 import io.github.bitshiftdev.mavendetective.core.Cancellation;
 import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator;
 
@@ -104,9 +107,7 @@ public class UpgradeFlowTest extends PomFixtureTestCase {
     }
 
     public void testErgebnisTabOhneErgebnisBietetNurErneutSimulierenAn() {
-        UpgradeSimulatorPanel panel = new UpgradeSimulatorPanel(getProject());
-        Disposer.register(getTestRootDisposable(), panel);
-        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue();
+        UpgradeSimulatorPanel panel = panel();
         UpgradeResultEditor.ResultFile file = new UpgradeResultEditor.ResultFile("Upgrade", panel);
         UpgradeResultEditor.Provider provider = new UpgradeResultEditor.Provider();
 
@@ -118,5 +119,23 @@ public class UpgradeFlowTest extends PomFixtureTestCase {
         Disposer.register(getTestRootDisposable(), editor);
         assertNotNull(editor.getComponent());
         assertTrue(editor.isValid());
+    }
+
+    public void testFeldArtifactIstBreitNichtHoeherAlsNoetig() {
+        UpgradeSimulatorPanel panel = panel();
+        panel.setSize(JBUI.scale(1400), JBUI.scale(400));
+        UIUtil.layoutRecursively(panel);
+
+        EditorTextField artifact = UIUtil.findComponentOfType(panel, EditorTextField.class);
+
+        assertTrue("ausgelegt", artifact.getHeight() > 0);
+        assertEquals(artifact.getPreferredSize().height, artifact.getHeight());
+    }
+
+    private UpgradeSimulatorPanel panel() {
+        UpgradeSimulatorPanel panel = new UpgradeSimulatorPanel(getProject());
+        Disposer.register(getTestRootDisposable(), panel);
+        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue();
+        return panel;
     }
 }
