@@ -9,8 +9,11 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -364,8 +367,44 @@ public final class PomFetcher {
             }
             return new Outcome(cmd, process.exitValue(), out);
         } finally {
-            Files.deleteIfExists(pom);
-            Files.deleteIfExists(dir);
+            deleteTree(dir);
+        }
+    }
+
+    /**
+     * Löscht das Verzeichnis samt Inhalt; Maven 4 legt neben der POM eigene Ordner an. Was sich nicht löschen lässt, etwa
+     * weil unter Windows noch ein Prozess darauf zugreift, bleibt liegen: Das darf weder das Ergebnis noch einen Abbruch
+     * verdrängen.
+     */
+    private static void deleteTree(Path dir) {
+        try {
+            Files.walkFileTree(dir, new SimpleFileVisitor<Path>() {
+                @Override
+                public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
+                    return delete(file);
+                }
+
+                @Override
+                public FileVisitResult visitFileFailed(Path file, IOException e) {
+                    return FileVisitResult.CONTINUE;
+                }
+
+                @Override
+                public FileVisitResult postVisitDirectory(Path directory, IOException e) {
+                    return delete(directory);
+                }
+
+                private FileVisitResult delete(Path path) {
+                    try {
+                        Files.deleteIfExists(path);
+                    } catch (IOException ignored) {
+                        // bleibt liegen, der Rest wird trotzdem gelöscht
+                    }
+                    return FileVisitResult.CONTINUE;
+                }
+            });
+        } catch (IOException ignored) {
+            // nur ein Rest im temporären Verzeichnis
         }
     }
 

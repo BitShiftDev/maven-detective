@@ -10,6 +10,9 @@ import java.nio.file.Path;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PomFetcherTest {
@@ -104,6 +107,57 @@ class PomFetcherTest {
         PomFile.parse(tmp.resolve("x.xml"), Files.readString(tmp.resolve("fetched.xml")));   // gültiges XML
         assertEquals(List.of("<repository><id>corp</id><url>https://repo.example.com/maven?a=1&amp;b=2</url></repository>"),
                 PomFetcher.repositories(List.of(tmp.resolve("fetched.xml"))));
+    }
+
+    /** Skript an Stelle von Maven, das neben der POM Ordner anlegt wie Maven 4 und danach {@code then} ausführt. */
+    private PomFetcher.Maven leavingFolders(String then) throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(Files.isExecutable(java.nio.file.Paths.get("/bin/sh")));
+        Path mvn = tmp.resolve("mvn");
+        Files.writeString(mvn, "#!/bin/sh\ncd \"$(dirname \"$3\")\"\nmkdir -p .mvn/target/project-local-repo target\n"
+                + "echo x > .mvn/target/project-local-repo/x\npwd > '" + tmp.resolve("dir") + "'\n" + then + "\n");
+        assertTrue(mvn.toFile().setExecutable(true));
+        return new PomFetcher.Maven(PomFetcher.LOCAL, mvn.toString());
+    }
+
+    private Path usedDirectory() throws Exception {
+        return java.nio.file.Paths.get(Files.readString(tmp.resolve("dir")).trim());
+    }
+
+    @Test
+    void foldersOfMaven4DoNotTurnSuccessIntoAnError() throws Exception {
+        PomFetcher.Maven maven = leavingFolders("");
+        assertTrue(PomFetcher.fetchPlugin(maven, "org.demo:stamp-maven-plugin:1.0", java.util.Map.of(), null, 30).isOk());
+        assertFalse(Files.exists(usedDirectory()));
+        assertTrue(PomFetcher.fetch(maven, List.of("org.demo:a:1.0"), List.of(), null, 30).isOk());
+        assertFalse(Files.exists(usedDirectory()));
+    }
+
+    @Test
+    void foldersOfMaven4DoNotHideTheCancellation() throws Exception {
+        PomFetcher.Maven maven = leavingFolders("exec sleep 60");
+        IllegalStateException cancelled = new IllegalStateException("abgebrochen");
+        assertSame(cancelled, assertThrows(IllegalStateException.class, () -> PomFetcher.fetchPlugin(maven,
+                "org.demo:stamp-maven-plugin:1.0", java.util.Map.of(), () -> {
+                    if (Files.exists(tmp.resolve("dir"))) {
+                        throw cancelled;
+                    }
+                }, 30)));
+        assertFalse(Files.exists(usedDirectory()));
+    }
+
+    /** Unter Windows hält manchmal noch ein Prozess eine Datei fest; hier ist es ein Ordner ohne Schreibrecht. */
+    @Test
+    void whatCannotBeDeletedDoesNotChangeTheResult() throws Exception {
+        PomFetcher.Maven maven = leavingFolders("chmod 500 .mvn/target/project-local-repo");
+        PomFetcher.Outcome outcome = PomFetcher.fetchPlugin(maven, "org.demo:stamp-maven-plugin:1.0", java.util.Map.of(), null, 30);
+        assertTrue(outcome.isOk());
+        Path locked = usedDirectory().resolve(".mvn/target/project-local-repo");
+        org.junit.jupiter.api.Assumptions.assumeTrue(Files.exists(locked), "root darf alles löschen");
+        assertFalse(Files.exists(usedDirectory().resolve("pom.xml")), "alles andere ist weg");
+        assertTrue(locked.toFile().setWritable(true));
+        for (Path p = locked.resolve("x"); !p.equals(usedDirectory().getParent()); p = p.getParent()) {
+            Files.delete(p);
+        }
     }
 
     /** Review #57: Abbruch beendet auch Kindprozesse (unter Windows läuft Maven als Kind von cmd.exe). */

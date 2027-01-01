@@ -21,6 +21,7 @@
 ### Fixed
 
 - *Download Missing POMs* in the upgrade simulator uses the `settings.xml` selected in the Maven settings of the IDE, with its mirrors and credentials. So far Maven used the one in `~/.m2`.
+- With Maven 4, *Download Missing POMs* and `upgrade --fetch` no longer report an error after a successful download. The message only contained the path of a temporary folder.
 - A second *Rebuild* quick fix in a row keeps the option of the first one. After *Rebuild with `-am`* and then *Rebuild with `-U`*, Maven gets both options, each as its own argument. Options and multi-module directory of the run configuration are kept as well.
 - The command in the history of the *Build Doctor* is the one that was started. It now contains the selected modules (`--projects`) and a POM file with another name (`-f`). It no longer contains settings that the IDE did not pass to Maven, such as *Work offline* before IntelliJ IDEA 2026.3 or the failure behavior.
 - The headline of an upgrade simulation lists the current versions in ascending order, as the status line does, no matter in which order the modules come. This also applies to the output of `upgrade` and to Markdown.
