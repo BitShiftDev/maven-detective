@@ -4,7 +4,6 @@ import io.github.bitshiftdev.mavendetective.core.Cancellation;
 import io.github.bitshiftdev.mavendetective.core.Texts;
 import io.github.bitshiftdev.mavendetective.core.base.MavenVersion;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
-import io.github.bitshiftdev.mavendetective.core.io.TextFile;
 import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
 import io.github.bitshiftdev.mavendetective.core.pom.PomLocator;
 
@@ -14,7 +13,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -137,6 +135,12 @@ public final class UpgradeSimulator {
         /** Zeile in der heutigen Datei, an der geändert wird (bei neuen Einträgen die Einfügestelle); -1 = unbekannt. */
         public int getLine() { return line; }
 
+        /** Nach dem Anwenden im Speicher: Satz und Zeile aus dem {@link PomEditor.Edit}. */
+        void applied(String done, int at) {
+            description = done;
+            line = at;
+        }
+
         String key() {
             return file + "|" + fix.getType() + "|" + fix.param("property") + "|" + fix.param("section") + "|" + fix.param("artifact");
         }
@@ -244,15 +248,25 @@ public final class UpgradeSimulator {
         private final List<Delta> deltas = new ArrayList<Delta>();
         private final List<Risk> risks = new ArrayList<Risk>();
         private final List<String> missing = new ArrayList<String>();
+        private final List<String> gaps;
+        private final boolean truncated;
         private String targetBefore;
         private String targetAfter;
         private String note;
         private String deviation;
 
-        ModuleResult(PomFile module, DepNode before, DepNode after) {
+        ModuleResult(PomFile module, DependencyResolver.Tree before, DependencyResolver.Tree after) {
             this.module = module;
-            this.before = before;
-            this.after = after;
+            this.before = before.getRoot();
+            this.after = after.getRoot();
+            this.gaps = after.getMissing();
+            this.truncated = before.isTruncated() || after.isTruncated();
+            for (String miss : gaps) {
+                if (!before.getMissing().contains(miss)) {
+                    missing.add(miss);
+                }
+            }
+            diff(this);
         }
 
         public PomFile getModule() { return module; }
@@ -266,6 +280,10 @@ public final class UpgradeSimulator {
         public List<Risk> getRisks() { return Collections.unmodifiableList(risks); }
         /** Was für den neuen Baum lokal fehlt (und vorher nicht fehlte). */
         public List<String> getMissing() { return Collections.unmodifiableList(missing); }
+        /** Alles, was für den neuen Baum lokal fehlt, auch was heute schon fehlt. */
+        public List<String> getGaps() { return gaps; }
+        /** Einer der Bäume ist zu groß und deshalb nicht ganz verfolgt. */
+        public boolean isTruncated() { return truncated; }
         /** Version des gehobenen Artifacts vorher/nachher im Classpath (nur bei Artifacts), sonst {@code null}. */
         public String getTargetBefore() { return targetBefore; }
         public String getTargetAfter() { return targetAfter; }
@@ -390,94 +408,24 @@ public final class UpgradeSimulator {
         for (PomFile p : poms) {
             projectFiles.add(p.getFile());
         }
-        Map<Path, DependencyResolver.Tree> before = new LinkedHashMap<Path, DependencyResolver.Tree>();
-        // je Modul die POMs, die seine Auflösung gelesen hat: nur wer eine geänderte sieht, wird neu aufgelöst
-        Map<Path, Set<Path>> touched = new HashMap<Path, Set<Path>>();
-        for (PomFile p : poms) {
-            cancel.check();
-            Set<Path> t = new HashSet<Path>();
-            locator.recordTouched(t);
-            try {
-                before.put(p.getFile(), DependencyResolver.resolve(locator, p, cancel));
-            } finally {
-                locator.recordTouched(null);
-            }
-            touched.put(p.getFile(), t);
-        }
-
+        PomSimulation simulation = new PomSimulation(locator, poms, cancel);
         Map<String, Step> steps = new LinkedHashMap<String, Step>();
-        new UpgradePlanner(locator, poms, projectFiles, request, before, result, steps).plan();
+        new UpgradePlanner(locator, poms, projectFiles, request, simulation.before(), result, steps).plan();
 
-        // Änderungen im Speicher anwenden – je Datei der Reihe nach, wie später beim Übernehmen
-        Map<Path, String> changed = new LinkedHashMap<Path, String>();
-        for (Step s : steps.values()) {
-            Path file = java.nio.file.Paths.get(s.file).toAbsolutePath().normalize();
-            String xml = changed.get(file);
-            try {
-                if (xml == null) {
-                    xml = TextFile.read(file).getText();
-                }
-                PomEditor.Edit edit = PomEditor.forFix(xml, s.fix);
-                String next = edit.apply(xml);
-                if (next.equals(xml)) {
-                    continue;   // steht schon so in der POM
-                }
-                s.description = edit.description;
-                s.line = PomText.lineOf(xml, edit.offset);
-                changed.put(file, next);
-                result.steps.add(s);
-            } catch (IOException e) {
-                result.problems.add(Texts.t("upgrade.unreadable", s.file, e.getMessage()));
-            } catch (IllegalArgumentException e) {
-                result.problems.add(Texts.t("upgrade.step.failed", s.fix.getLabel(), e.getMessage()));
-            }
-        }
+        PomSimulation.Result simulated = simulation.applySteps(steps.values());
+        result.steps.addAll(simulated.getSteps());
+        result.problems.addAll(simulated.getProblems());
         if (result.steps.isEmpty() && !steps.isEmpty() && result.problems.isEmpty()) {
             result.problems.add(Texts.t("upgrade.up.to.date", request.label(), request.version));
         }
-        PomLocator after;
-        try {
-            after = locator.withOverrides(changed);
-        } catch (IllegalArgumentException e) {
-            result.problems.add(e.getMessage());
-            return result;
-        }
-
-        for (PomFile p : poms) {
-            cancel.check();
-            DependencyResolver.Tree b = before.get(p.getFile());
-            PomFile changedPom = after.load(p.getFile());
-            if (changedPom == null) {
-                continue;
-            }
-            Set<Path> seen = touched.get(p.getFile());
-            boolean affected = seen == null || !java.util.Collections.disjoint(seen, changed.keySet());
-            // unberührte Module: derselbe Baum, keine zweite Auflösung und kein zweiter Baum im Speicher
-            DependencyResolver.Tree a = affected ? DependencyResolver.resolve(after, changedPom, cancel) : b;
-            ModuleResult m = new ModuleResult(p, b.getRoot(), a.getRoot());
-            for (String miss : a.getMissing()) {
-                if (!b.getMissing().contains(miss)) {
-                    m.missing.add(miss);
-                    result.missing.add(miss);
-                }
-            }
-            diff(m);
+        for (ModuleResult m : simulated.getModules()) {
+            result.missing.addAll(m.missing);
             if (!request.isProperty()) {
-                DepNode tb = b.getRoot().findIncluded(request.groupId, request.artifactId);
-                DepNode ta = a.getRoot().findIncluded(request.groupId, request.artifactId);
-                m.targetBefore = tb == null ? null : tb.getVersion();
-                m.targetAfter = ta == null ? null : ta.getVersion();
-                if (m.targetBefore != null) {
-                    result.currentVersions.add(m.targetBefore);
-                }
-                if (result.target == Target.ARTIFACT && ta != null && !request.version.equals(ta.getVersion())) {
-                    VersionExplanation x = new VersionExplainer(after, null).explain(changedPom, request.groupId, request.artifactId, a.getRoot());
-                    m.note = Texts.t("upgrade.note.stays", request.ga(), ta.getVersion(), x.getSummary());
-                }
+                describeTarget(result, m, simulated.after());
             }
-            DepNode real = realTrees == null ? null : realTrees.get(p.getGroupId() + ":" + p.getArtifactId());
+            DepNode real = realTrees == null ? null : realTrees.get(m.module.getGroupId() + ":" + m.module.getArtifactId());
             if (real != null) {
-                m.deviation = deviation(real, b.getRoot());
+                m.deviation = deviation(real, m.before);
             }
             result.modules.add(m);
         }
@@ -490,6 +438,23 @@ public final class UpgradeSimulator {
             }
         }
         return result;
+    }
+
+    /** Version des gehobenen Artifacts vorher und nachher, und warum die gewünschte hier nicht ankommt. */
+    private static void describeTarget(Result result, ModuleResult m, PomLocator after) {
+        Request request = result.request;
+        DepNode old = m.before.findIncluded(request.groupId, request.artifactId);
+        DepNode now = m.after.findIncluded(request.groupId, request.artifactId);
+        m.targetBefore = old == null ? null : old.getVersion();
+        m.targetAfter = now == null ? null : now.getVersion();
+        if (m.targetBefore != null) {
+            result.currentVersions.add(m.targetBefore);
+        }
+        if (result.target == Target.ARTIFACT && now != null && !request.version.equals(now.getVersion())) {
+            VersionExplanation x = new VersionExplainer(after, null)
+                    .explain(after.load(m.module.getFile()), request.groupId, request.artifactId, m.after);
+            m.note = Texts.t("upgrade.note.stays", request.ga(), now.getVersion(), x.getSummary());
+        }
     }
 
     /**
