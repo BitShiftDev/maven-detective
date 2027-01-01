@@ -32,6 +32,7 @@
 - *Why This Version?* no longer lists an artifact with another type or classifier, such as a test JAR, as a displaced version.
 - The upgrade simulator names a BOM or a parent of the module that is missing locally, so that it can be loaded, instead of only the versions that depend on it.
 - If the same dependency is declared twice in a POM, quick fixes change the last one, which is the one Maven uses.
+- *Copy* in the context menu of *Why This Version?* and of the history in the *Build Doctor* takes the row you right-click. Until now it took the row selected before.
 
 ## [0.1.8] - 2026-12-26
 

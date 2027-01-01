@@ -249,10 +249,12 @@ public abstract class DetectivePanel extends SimpleToolWindowPanel implements Di
 
     /**
      * Tabelle oder Liste mit Scrollbalken, Kontextmenü (Jump to Source, Kopieren), F4 auf den Ort der
-     * Auswahl ({@code pfad:zeile}) und Strg+C auf ihren Text. Beides wird beim Aufruf erfragt.
+     * Auswahl ({@code pfad:zeile}) und Strg+C auf ihren Text. Beides wird beim Aufruf erfragt. Ein Rechtsklick
+     * wählt zuerst die Zeile unter dem Mauszeiger ({@link RowUnderMouse}).
      */
     protected final @NotNull JComponent rows(@NotNull JComponent view, @NotNull Supplier<@Nullable String> location,
                                              @NotNull Supplier<@Nullable String> text) {
+        RowUnderMouse.selectBeforePopup(view);
         PopupHandler.installPopupMenu(view, ROW_POPUP, ROW_POPUP);
         JBScrollPane scroll = new JBScrollPane(view);
         scroll.setBorder(JBUI.Borders.empty());
@@ -281,6 +283,7 @@ public abstract class DetectivePanel extends SimpleToolWindowPanel implements Di
         group.addSeparator();
         group.add(ActionManager.getInstance().getAction(ROW_POPUP));
         for (JComponent c : popupOn) {
+            RowUnderMouse.selectBeforePopup(c);
             PopupHandler.installPopupMenu(c, group, ROW_POPUP);
         }
         return withData(scroll, location, text);

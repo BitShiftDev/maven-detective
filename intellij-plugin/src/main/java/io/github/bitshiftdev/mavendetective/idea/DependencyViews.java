@@ -23,6 +23,7 @@ import io.github.bitshiftdev.mavendetective.core.deps.DepNode;
 import io.github.bitshiftdev.mavendetective.core.deps.ModuleConflicts;
 import io.github.bitshiftdev.mavendetective.idea.ui.DetectivePanel;
 import io.github.bitshiftdev.mavendetective.idea.ui.Mascot;
+import io.github.bitshiftdev.mavendetective.idea.ui.RowUnderMouse;
 import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -230,7 +231,7 @@ final class DependencyViews {
             @Override
             protected boolean onDoubleClick(@NotNull MouseEvent e) {
                 DepNode node = dependency();
-                if (node == null || view instanceof Tree t && !isLeafAt(t, e)) {
+                if (node == null || !RowUnderMouse.isSelected(view, e.getPoint()) || view instanceof Tree t && !isLeafAt(t, e)) {
                     return false;
                 }
                 showInTree(node);
