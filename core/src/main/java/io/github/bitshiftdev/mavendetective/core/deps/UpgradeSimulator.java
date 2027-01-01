@@ -379,8 +379,16 @@ public final class UpgradeSimulator {
         public List<PlanProblem> getPlanProblems() { return Collections.unmodifiableList(problems); }
         /** Was für den neuen Baum lokal fehlt (Koordinaten zuerst); leer = Simulation vollständig. */
         public List<String> getMissing() { return new ArrayList<String>(missing); }
-        /** Heutige Version(en) – bei Artifacts aus den Bäumen, sonst aus der geänderten Stelle. */
-        public List<String> getCurrentVersions() { return new ArrayList<String>(currentVersions); }
+        /**
+         * Heutige Version(en), aufsteigend nach {@link MavenVersion#ORDER} – bei Artifacts aus den Bäumen, sonst aus der
+         * geänderten Stelle. Die Reihenfolge der Module spielt keine Rolle.
+         */
+        public List<String> getCurrentVersions() {
+            List<String> out = new ArrayList<String>(currentVersions);
+            Collections.sort(out);   // gleichwertige wie 1 und 1.0: feste Reihenfolge
+            Collections.sort(out, MavenVersion.ORDER);
+            return out;
+        }
 
         public boolean isComplete() {
             return missing.isEmpty();

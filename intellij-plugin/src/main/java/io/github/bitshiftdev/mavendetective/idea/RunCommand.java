@@ -65,11 +65,21 @@ final class RunCommand {
         return this;
     }
 
-    RunCommand flag(boolean set, @NotNull String flag) {
-        if (set) {
+    /** Schalter in kurzer Form, wenn {@code set}; steht er schon da (kurz oder in {@code longForm}), nicht noch einmal. */
+    RunCommand option(boolean set, @NotNull String flag, @NotNull String longForm) {
+        if (set && !has(flag) && !has(longForm)) {
             parts.add(flag);
         }
         return this;
+    }
+
+    private boolean has(String flag) {
+        for (String part : parts) {
+            if (List.of(part.split("\\s+")).contains(flag)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** In Anführungszeichen, wenn nötig (Leerzeichen oder leer); {@code !} bleibt (Maven-Syntax, nicht Shell). */

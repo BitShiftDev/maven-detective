@@ -103,7 +103,7 @@ class CliMatrixTest {
                 Arguments.of(upgrade, State.NONE, 1, noPom),
                 Arguments.of(upgrade, State.BROKEN, 1, brokenPom),
                 Arguments.of(upgrade, State.CLEAN, 0, "Upgrade-Simulation: com.google.guava:guava 32.1.3-jre → 33.3.1-jre"),
-                Arguments.of(upgrade, State.FINDING, 0, "Upgrade-Simulation: com.google.guava:guava 33.3.1-jre/32.1.3-jre → 33.3.1-jre"),
+                Arguments.of(upgrade, State.FINDING, 0, "Upgrade-Simulation: com.google.guava:guava 32.1.3-jre/33.3.1-jre → 33.3.1-jre"),
                 Arguments.of("upgrade org.none:none:1.0", State.CLEAN, 1, "Upgrade-Simulation: org.none:none"),
                 Arguments.of("upgrade org.none:none", State.CLEAN, 2, ""),
                 // Preflight mit Projekt hängt vom Rechner ab (JDK, Maven, ~/.m2) – nur die Fälle, die immer rot sind

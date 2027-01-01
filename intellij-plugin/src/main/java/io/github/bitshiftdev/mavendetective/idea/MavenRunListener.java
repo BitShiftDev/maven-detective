@@ -94,7 +94,7 @@ public final class MavenRunListener implements ExecutionListener {
         }
         LOG.info("Maven Detective: Maven-Lauf gestartet (" + env.getRunProfile().getName() + ", Handler "
                 + handler.getClass().getSimpleName() + ")");
-        Run run = new Run(env, IdeMaven.command(project, IdeMaven.mavenConfiguration(env)));
+        Run run = new Run(env, IdeMaven.command(project, IdeMaven.mavenConfiguration(env), handler));
         runs.put(handler, run);
         BuildDoctorService.getInstance(project).runStarted(env);
         handler.addProcessListener(new ProcessListener() {
