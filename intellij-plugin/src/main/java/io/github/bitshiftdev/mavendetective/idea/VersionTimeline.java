@@ -60,6 +60,14 @@ final class VersionTimeline extends TrackingPanel {
         refresh();
     }
 
+    /** Ein Satz und darunter ein Link, der weiterhilft. */
+    void showMessage(@Nls @NotNull String text, @Nls @NotNull String link, @NotNull Runnable action) {
+        removeAll();
+        add(DiagnosisCard.text(text, JBFont.label()));
+        add(new ActionLink(link, (ActionListener) e -> action.run()));
+        refresh();
+    }
+
     /**
      * @param tree    Baum des Moduls (für den Breadcrumb), {@code null} = keiner
      * @param onCrumb Klick auf ein Glied des Pfads

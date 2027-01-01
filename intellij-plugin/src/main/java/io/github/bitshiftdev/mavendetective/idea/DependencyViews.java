@@ -115,6 +115,9 @@ final class DependencyViews {
         /** Lädt das Maven-Projekt neu. */
         void reload();
 
+        /** Lädt nur diese Seite neu, nicht das Maven-Projekt. */
+        void refresh();
+
         /**
          * Liest die Größe der JARs im Hintergrund; ein neuer Aufruf verwirft den vorigen. {@code done} bekommt
          * {@code null}, wenn die POM des Moduls nicht lesbar ist.
@@ -143,6 +146,7 @@ final class DependencyViews {
     private final NoticeBar filterBar = new NoticeBar(JBUI.CurrentTheme.Banner.INFO_BACKGROUND,
             MavenDetectiveBundle.message("views.filter.reset"), this::resetFilter);
     private final NoticeBar staleBar;
+    private final NoticeBar cancelledBar;
     private final JPanel component = new JPanel(new BorderLayout());
     private String query = "";
     /** Der Baum steht auf dem Kopf; gilt auch, solange ein anderer Reiter offen ist. */
@@ -185,7 +189,10 @@ final class DependencyViews {
         staleBar = new NoticeBar(JBUI.CurrentTheme.Banner.WARNING_BACKGROUND,
                 MavenDetectiveBundle.message("empty.reload.maven"), page::reload);
         JPanel bars = new JPanel(new VerticalFlowLayout(VerticalFlowLayout.TOP, 0, 0, true, false));
+        cancelledBar = new NoticeBar(JBUI.CurrentTheme.Banner.WARNING_BACKGROUND,
+                MavenDetectiveBundle.message("empty.cancelled.reload"), page::refresh);
         bars.add(staleBar);
+        bars.add(cancelledBar);
         bars.add(filterBar);
         component.add(bars, BorderLayout.NORTH);
         component.add(tabs, BorderLayout.CENTER);
@@ -406,6 +413,7 @@ final class DependencyViews {
     /** Größen passend zu {@link #data} lesen oder verwerfen. */
     private void measure() {
         sizes = null;
+        cancelledBar.setVisible(false);
         page.stopMeasuring();
         if (options.sizes() && data.tree() != null) {
             page.measure(data, read -> {
@@ -482,11 +490,13 @@ final class DependencyViews {
         views.get(current()).view().requestFocusInWindow();
     }
 
-    /** Neuer Stand; die Auswahl geht auf dasselbe Artefakt über, beim Laden bleibt sie gemerkt. */
+    /** Neuer Stand; die Auswahl geht auf dasselbe Artefakt über, beim Laden und nach dessen Abbruch bleibt sie gemerkt. */
     void show(@NotNull ModuleDependencies next) {
         boolean reloaded = data.state() == ModuleDependencies.State.LOADED;   // ein anderes Modul zeigt dazwischen „lädt“
         data = next;
-        if (selected != null && next.state() != ModuleDependencies.State.LOADING) {
+        boolean waiting = next.state() == ModuleDependencies.State.LOADING
+                || next.state() == ModuleDependencies.State.CANCELLED;
+        if (selected != null && !waiting) {
             selected = reloaded ? nearest(next, selected) : next.counterpart(selected);
         }
         measure();
@@ -603,6 +613,16 @@ final class DependencyViews {
         return staleBar.text();
     }
 
+    /** Der Nutzer hat abgebrochen, was das Gezeigte ergänzt oder ersetzt hätte; gilt bis zum nächsten Stand. */
+    void showCancelled(@Nls @NotNull String text) {
+        cancelledBar.show(text);
+    }
+
+    /** Hinweis auf einen Abbruch über den Ansichten; sonst leer. */
+    @Nls @NotNull String cancelledText() {
+        return cancelledBar.text();
+    }
+
     void updateStatus() {
         String text = views.get(current()).status();
         page.status(text == null && page.isMeasuring() ? MavenDetectiveBundle.message("views.size.loading") : text);
@@ -637,6 +657,8 @@ final class DependencyViews {
             case IMPORT_FAILED -> page.empty(owner, Mascot.SAD, MavenDetectiveBundle.message("empty.import.failed"), reload);
             case NO_MODULE -> page.empty(owner, Mascot.LOOKING, MavenDetectiveBundle.message("empty.no.module"), reload);
             case LOADING -> page.empty(owner, Mascot.THINKING, MavenDetectiveBundle.message("loading.tree"), null);
+            case CANCELLED -> page.empty(owner, Mascot.LOOKING, MavenDetectiveBundle.message("empty.cancelled"),
+                    new Link(MavenDetectiveBundle.message("empty.cancelled.reload"), page::refresh));
             case NOT_LOADED -> page.empty(owner, Mascot.LOOKING, MavenDetectiveBundle.message("empty.no.tree"), reload);
             case EMPTY -> page.empty(owner, Mascot.HAPPY, MavenDetectiveBundle.message("views.empty.no.dependencies"), null);
             case LOADED -> {

@@ -43,6 +43,7 @@
 - If the version comes from a profile, the *Upgrade Simulator* and its result tab link to the place in the POM instead of showing the full path of the file.
 - CLI: the help says what each command does, without internal names such as “module A”.
 - If modules use different versions of an artifact, a parent or a BOM, the *Upgrade Simulator* names all of them as the current ones, or the lowest and the highest, and suggests a newer version as soon as one module is below it. Until now it only knew the version of one module.
+- *Why This Version?* has the button to cancel like the other pages, as long as it loads. Afterwards it says what is missing and offers to load it again.
 
 ## [0.1.8] - 2026-12-26
 

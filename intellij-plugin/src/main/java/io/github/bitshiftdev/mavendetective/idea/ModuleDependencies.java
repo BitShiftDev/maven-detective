@@ -37,6 +37,8 @@ final class ModuleDependencies {
         /** Die IDE kennt Maven-Module, aber die POM gehört zu keinem. */
         NO_MODULE,
         LOADING,
+        /** Der Nutzer hat das Laden abgebrochen. */
+        CANCELLED,
         /** Kein aufgelöster Baum: Über Konflikte lässt sich nichts sagen. */
         NOT_LOADED,
         /** Aufgelöst, das Modul hat keine Dependencies. */
