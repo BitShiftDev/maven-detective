@@ -97,6 +97,10 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
     private record Loaded(@NotNull GoalEntries entries, @NotNull LaunchContext ide, @NotNull List<GoalTarget> targets) {
     }
 
+    /** Ein Start, bevor die Module bekannt waren: der Eintrag, der beim Tastendruck gewählt war. */
+    private record Early(@NotNull GoalEntry entry, @NotNull Executor executor) {
+    }
+
     private final Project project;
     private final List<VirtualFile> selection;
     private final Runnable close;
@@ -119,8 +123,8 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
     private @Nullable LaunchContext ide;
     /** Das Lesen ist gescheitert, und es gibt keinen früheren Stand. */
     private boolean failed;
-    /** Gedrückt, bevor die Module bekannt waren. */
-    private @Nullable Executor early;
+    /** Ist er gesetzt, ändert nichts mehr etwas daran, als wäre das Popup schon zu. */
+    private @Nullable Early early;
     /** Hat der Nutzer die Auswahl in der Liste bewegt? Dann bleibt sie, wenn Einträge dazukommen. */
     private boolean moved;
     private volatile boolean disposed;
@@ -309,16 +313,16 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
         failed = false;
         targets.load(fresh.targets());
         refill();
-        Executor pressed = early;
+        Early pressed = early;
         early = null;
         if (pressed != null) {
-            start(pressed);
+            start(pressed.entry(), pressed.executor());
         }
     }
 
     /** Liste zum Suchtext; gewählt ist der beste Treffer, außer der Nutzer hat selbst gewählt. */
     private void refill() {
-        GoalEntry before = moved ? selected() : null;
+        GoalEntry before = early != null ? early.entry() : moved ? selected() : null;
         String text = search.getText();
         List<GoalEntries.Hit> found = entries.find(text);
         hits.replaceAll(found);
@@ -344,12 +348,14 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
 
     /** Beginnt wieder mit diesem Ziel; der Suchtext bleibt. */
     void restart(@NotNull LaunchTarget start) {
-        targets.restart(start);
-        showState();
+        if (early == null) {
+            targets.restart(start);
+            showState();
+        }
     }
 
     private void switchTarget(boolean forward) {
-        if (!targetApplies()) {
+        if (!targetApplies() || early != null) {
             return;
         }
         if (forward) {
@@ -460,12 +466,19 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
     // ---- Start -----------------------------------------------------------------------------
 
     private void start(Executor executor) {
-        if (ide == null) {
-            early = failed ? null : executor;
+        GoalEntry entry = selected();
+        if (entry == null) {
             return;
         }
-        GoalEntry entry = selected();
-        if (entry == null || planning.isRunning()) {
+        if (ide != null) {
+            start(entry, executor);
+        } else if (!failed && early == null) {
+            early = new Early(entry, executor);
+        }
+    }
+
+    private void start(GoalEntry entry, Executor executor) {
+        if (planning.isRunning()) {
             return;
         }
         if (entry instanceof GoalEntry.Configuration configuration) {

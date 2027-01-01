@@ -12,6 +12,7 @@ import com.intellij.openapi.fileEditor.FileEditorManager;
 import com.intellij.openapi.util.JDOMUtil;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.openapi.wm.ToolWindowId;
+import com.intellij.testFramework.PlatformTestUtil;
 import org.jdom.Element;
 import org.jetbrains.idea.maven.execution.MavenRunConfiguration;
 
@@ -92,6 +93,41 @@ public class GoalPopupTest extends GoalPopupTestCase {
         enter();
         started("Run", "package", "-pl", ":core", "-amd");
         assertTrue(popup.isDisposed());
+    }
+
+    /** Die Run-Konfiguration kommt erst nach dem Tastendruck in die Liste und steht dort vor der Phase. */
+    public void testFruehesEnterStartetWasBeimDrueckenGewaehltWar() throws Exception {
+        projectJdk();
+        var settings = configuration("validate");
+        settings.setName("Verify alles");
+        RunManager.getInstance(getProject()).addConfiguration(settings);
+        for (KeyStroke key : List.of(GoalPanel.RUN, GoalPanel.DEBUG)) {
+            open(new RunGoalAction(), editor(file("core/src/main/java/A.java")));
+            type("ver");
+            assertEquals(List.of("verify"), names());
+            press(key, '\n');
+            // Danach zählt nichts mehr, wie bei einem Popup, das schon zu ist
+            type("i");
+            tab();
+            started(key == GoalPanel.RUN ? "Run" : "Debug", "verify", "-pl", ":core");
+            assertTrue(popup.isDisposed());
+        }
+    }
+
+    /** Ohne Treffer ist nichts gewählt, also startet auch nichts, was erst danach erscheint. */
+    public void testFruehesEnterOhneTrefferStartetNichts() throws Exception {
+        var settings = configuration("validate");
+        settings.setName("Nachtlauf");
+        RunManager.getInstance(getProject()).addConfiguration(settings);
+        open(new RunGoalAction(), editor(file("core/src/main/java/A.java")));
+        type("nacht");
+        assertEquals(List.of(), names());
+        enter();
+        ready();
+        PlatformTestUtil.waitWithEventsDispatching("Run-Konfiguration", () -> names().equals(List.of("Nachtlauf")), 30);
+        settled();
+        assertFalse(popup.isDisposed());
+        assertEquals(List.of(), lines);
     }
 
     // --- Ziel ---
