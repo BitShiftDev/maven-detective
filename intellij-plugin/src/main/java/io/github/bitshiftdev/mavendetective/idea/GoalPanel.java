@@ -39,6 +39,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import javax.swing.AbstractAction;
+import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
@@ -366,7 +367,13 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
 
     private void chooseTarget() {
         JBPopupFactory.getInstance().createPopupChooserBuilder(options())
-                .setRenderer(SimpleListCellRenderer.create("", GoalTarget::label))
+                .setRenderer(new SimpleListCellRenderer<GoalTarget>() {
+                    @Override
+                    public void customize(@NotNull JList<? extends GoalTarget> chooser, GoalTarget target, int index,
+                                          boolean selected, boolean hasFocus) {
+                        setText(target == null ? "" : target.label());
+                    }
+                })
                 .setSelectedValue(targets.current(), true)
                 .setItemChosenCallback(this::choose)
                 .createPopup().showUnderneathOf(targetLink);
