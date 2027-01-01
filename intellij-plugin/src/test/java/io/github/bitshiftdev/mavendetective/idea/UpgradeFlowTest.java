@@ -1,10 +1,15 @@
 package io.github.bitshiftdev.mavendetective.idea;
 
+import com.intellij.openapi.editor.Editor;
 import com.intellij.openapi.fileEditor.FileEditor;
+import com.intellij.openapi.fileEditor.FileEditorManager;
+import com.intellij.openapi.ui.ComboBox;
 import com.intellij.openapi.util.Disposer;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.testFramework.PlatformTestUtil;
+import com.intellij.ui.EditorNotificationPanel;
 import com.intellij.ui.EditorTextField;
+import com.intellij.ui.HyperlinkLabel;
 import com.intellij.util.ui.JBUI;
 import com.intellij.util.ui.UIUtil;
 import io.github.bitshiftdev.mavendetective.core.Cancellation;
@@ -132,10 +137,44 @@ public class UpgradeFlowTest extends PomFixtureTestCase {
         assertEquals(artifact.getPreferredSize().height, artifact.getHeight());
     }
 
+    public void testErgebnisTabVerlinktDieStelleImProfilStattDenPfadZuZeigen() throws Exception {
+        pom = writePom(POM.replace("</project>", """
+                  <profiles><profile><id>extra</id><activation><activeByDefault>true</activeByDefault></activation>
+                  <properties>
+                    <lib.version>1.0</lib.version>
+                  </properties></profile></profiles>
+                </project>"""));
+        UpgradeSimulatorPanel panel = panel();
+        panel.show("org.lib", "lib");
+        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue();
+        UIUtil.findComponentOfType(panel, ComboBox.class).setSelectedItem("2.0");
+        panel.refresh();
+        PlatformTestUtil.waitWithEventsDispatching("Simulation läuft noch", () -> panel.result() != null && !panel.isBusy(), 20);
+
+        EditorNotificationPanel warning = warning(panel);
+
+        assertTrue(warning.getText(), warning.getText().contains("extra"));
+        assertFalse(warning.getText(), warning.getText().contains(root.toString()));
+        HyperlinkLabel link = UIUtil.findComponentOfType(warning, HyperlinkLabel.class);
+        assertNotNull("kein Link zur Stelle", link);
+        link.doClick();
+        Editor editor = FileEditorManager.getInstance(getProject()).getSelectedTextEditor();
+        assertNotNull(editor);
+        int line = editor.getCaretModel().getLogicalPosition().line;
+        assertEquals("<lib.version>1.0</lib.version>", Files.readAllLines(pom.toNioPath()).get(line).strip());
+    }
+
     private UpgradeSimulatorPanel panel() {
         UpgradeSimulatorPanel panel = new UpgradeSimulatorPanel(getProject());
         Disposer.register(getTestRootDisposable(), panel);
         PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue();
         return panel;
+    }
+
+    /** Warnbalken im Ergebnis-Tab von {@code panel}. */
+    private EditorNotificationPanel warning(UpgradeSimulatorPanel panel) {
+        FileEditor editor = new UpgradeResultEditor.Provider().createEditor(getProject(), new UpgradeResultEditor.ResultFile("Upgrade", panel));
+        Disposer.register(getTestRootDisposable(), editor);
+        return UIUtil.findComponentsOfType(editor.getComponent(), EditorNotificationPanel.class).get(0);
     }
 }
