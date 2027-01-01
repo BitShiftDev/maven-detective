@@ -30,8 +30,9 @@ import java.util.Set;
  * auf die POM-Texte angewendet ({@link PomEditor}, derselbe Weg wie beim späteren Übernehmen). Dann
  * baut der {@link DependencyResolver} für jedes Modul den Baum einmal mit den alten und einmal mit
  * den neuen POMs, und der Unterschied wird je Modul gezeigt: neue, wegfallende, gehobene und
- * gesenkte Artifacts, geänderte Scopes und neue Konflikte, bei denen eine verlangte höhere Version
- * verliert. Geht nie ins Netz – fehlen POMs der neuen Version lokal, sagt das Ergebnis welche
+ * gesenkte Artifacts, geänderte Scopes und Konflikte, bei denen eine verlangte höhere Version
+ * verliert, getrennt nach neuen und solchen, die es schon gab. Geht nie ins Netz – fehlen POMs der
+ * neuen Version lokal, sagt das Ergebnis welche
  * ({@link PomFetcher} lädt sie auf ausdrücklichen Wunsch).
  */
 public final class UpgradeSimulator {
@@ -214,12 +215,14 @@ public final class UpgradeSimulator {
         }
     }
 
-    /** Ein neuer Konflikt: Ein Artifact verlangt eine höhere Version, als im Classpath landet. */
+    /** Ein Konflikt: Ein Artifact verlangt eine höhere Version, als im Classpath landet. */
     public static final class Risk {
         private final DepNode loser;
+        private final String previous;
 
-        Risk(DepNode loser) {
+        private Risk(DepNode loser, String previous) {
             this.loser = loser;
+            this.previous = previous;
         }
 
         public String ga() { return loser.ga(); }
@@ -227,6 +230,15 @@ public final class UpgradeSimulator {
         public String getWanted() { return loser.getVersion(); }
         /** Version, die gewinnt. */
         public String getChosen() { return loser.getRelatedVersion(); }
+        /**
+         * Version, die vor der Änderung gewann, wenn es denselben Konflikt schon gab: derselbe Verlangende, dieselbe
+         * verlangte Version. {@code null} bei einem neuen Konflikt und ohne Vergleich ({@link #risks}).
+         */
+        public String getPrevious() { return previous; }
+        /** Bestand der Konflikt schon, und es gilt jetzt eine höhere Version, die aber noch nicht reicht? */
+        public boolean isEased() {
+            return previous != null && MavenVersion.compare(getChosen(), previous) > 0;
+        }
         /** Wer die höhere Version verlangt ({@code g:a:v}). */
         public String getRequester() { return loser.getParent() == null ? "?" : loser.getParent().gav(); }
         public String getPath() { return loser.pathText(); }
@@ -240,8 +252,12 @@ public final class UpgradeSimulator {
             return Texts.t("upgrade.risk", ga(), getRequester(), getWanted(), getChosen());
         }
 
-        String key() {
-            return ga() + "|" + getWanted() + "|" + getChosen() + "|" + getRequester();
+        /** Wie {@link #message()}, davor, was die Änderung an dem Konflikt bewirkt: neu, verschärft oder bleibt. */
+        public String describe() {
+            if (previous == null) {
+                return Texts.t("upgrade.risk.new", message());
+            }
+            return isEased() ? Texts.t("upgrade.risk.remains", message()) : Texts.t("upgrade.risk.worse", message(), previous);
         }
     }
 
@@ -252,6 +268,7 @@ public final class UpgradeSimulator {
         private final DepNode after;
         private final List<Delta> deltas = new ArrayList<Delta>();
         private final List<Risk> risks = new ArrayList<Risk>();
+        private final List<Risk> remaining = new ArrayList<Risk>();
         private final List<String> missing = new ArrayList<String>();
         private final List<String> gaps;
         private final boolean truncated;
@@ -284,8 +301,21 @@ public final class UpgradeSimulator {
         /** Simulierter Baum nach der Änderung. */
         public DepNode getAfter() { return after; }
         public List<Delta> getDeltas() { return Collections.unmodifiableList(deltas); }
-        /** Konflikte, die erst durch die Änderung entstehen. */
+        /** Konflikte, die durch die Änderung entstehen oder sich verschärfen, weil die geltende Version sinkt. */
         public List<Risk> getRisks() { return Collections.unmodifiableList(risks); }
+        /** Konflikte von heute, bei denen die geltende Version steigt, aber noch nicht reicht. */
+        public List<Risk> getRemaining() { return Collections.unmodifiableList(remaining); }
+
+        /** So viele von {@link #getRisks()} gab es vorher nicht. */
+        public int countNewRisks() {
+            int n = 0;
+            for (Risk r : risks) {
+                if (r.previous == null) {
+                    n++;
+                }
+            }
+            return n;
+        }
         /** Was für den neuen Baum lokal fehlt (und vorher nicht fehlte). */
         public List<String> getMissing() { return Collections.unmodifiableList(missing); }
         /** Alles, was für den neuen Baum lokal fehlt, auch was heute schon fehlt. */
@@ -374,7 +404,7 @@ public final class UpgradeSimulator {
             return out;
         }
 
-        /** Gesenkte Versionen oder neue Konflikte – Grund für Exit-Code 3. */
+        /** Gesenkte Versionen, neue oder verschärfte Konflikte – Grund für Exit-Code 3. */
         public boolean hasRisks() {
             for (ModuleResult m : modules) {
                 if (!m.risks.isEmpty() || m.count(Kind.DOWNGRADED) > 0) {
@@ -502,12 +532,10 @@ public final class UpgradeSimulator {
                 m.deltas.add(new Delta(Kind.REMOVED, e.getValue(), null));
             }
         }
-        Set<String> oldRisks = new HashSet<String>();
-        for (Risk r : risks(m.before)) {
-            oldRisks.add(r.key());
-        }
-        for (Risk r : risks(m.after)) {
-            if (!oldRisks.contains(r.key())) {
+        for (Risk r : risks(m.after, DisplacedVersions.of(m.before))) {
+            if (r.isEased()) {
+                m.remaining.add(r);
+            } else if (r.previous == null || MavenVersion.compare(r.getChosen(), r.previous) < 0) {
                 m.risks.add(r);
             }
         }
@@ -539,6 +567,11 @@ public final class UpgradeSimulator {
      * eines Moduls die Kandidaten für {@code NoSuchMethodError} (Gutter-Icon in der IDE).
      */
     public static List<Risk> risks(DepNode root) {
+        return risks(root, null);
+    }
+
+    /** @param before verdrängte Versionen vor der Änderung oder {@code null} ohne Vergleich */
+    private static List<Risk> risks(DepNode root, DisplacedVersions before) {
         List<Risk> out = new ArrayList<Risk>();
         List<DepNode> level = new ArrayList<DepNode>(root.getChildren());
         for (int guard = 0; !level.isEmpty() && guard < 100; guard++) {
@@ -546,7 +579,7 @@ public final class UpgradeSimulator {
             for (DepNode n : level) {
                 if (n.getState() == DepNode.State.CONFLICT && n.getRelatedVersion() != null && n.getVersion() != null
                         && MavenVersion.compare(n.getVersion(), n.getRelatedVersion()) > 0) {
-                    out.add(new Risk(n));
+                    out.add(new Risk(n, before == null ? null : before.effectiveFor(n)));
                 }
                 next.addAll(n.getChildren());
             }

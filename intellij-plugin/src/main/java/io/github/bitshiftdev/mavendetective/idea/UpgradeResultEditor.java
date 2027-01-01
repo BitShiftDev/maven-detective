@@ -204,11 +204,13 @@ public final class UpgradeResultEditor extends UserDataHolderBase implements Fil
             badges.add(new Badge(MavenDetectiveBundle.message("state.stale"), DetectiveColors.WARNING_BACKGROUND));
         }
 
-        // Warnbalken: neue Konflikte und gesenkte Versionen gehören vor das Übernehmen
+        // Warnbalken: neue und verschärfte Konflikte und gesenkte Versionen gehören vor das Übernehmen
         int risks = 0;
+        int worse = 0;
         int down = 0;
         for (UpgradeSimulator.ModuleResult m : res.getModules()) {
-            risks += m.getRisks().size();
+            risks += m.countNewRisks();
+            worse += m.getRisks().size() - m.countNewRisks();
             for (UpgradeSimulator.Delta d : m.getDeltas()) {
                 if (d.getKind() == UpgradeSimulator.Kind.DOWNGRADED) {
                     down++;
@@ -219,10 +221,13 @@ public final class UpgradeResultEditor extends UserDataHolderBase implements Fil
         if (panel.fetchError() != null) {
             problems.add(0, panel.fetchError().replace('\n', ' '));
         }
-        if (risks > 0 || down > 0 || !problems.isEmpty()) {
+        if (risks > 0 || worse > 0 || down > 0 || !problems.isEmpty()) {
             List<String> parts = new ArrayList<>();
             if (risks > 0) {
                 parts.add(MavenDetectiveBundle.message("upgrade.editor.warning.risks", risks));
+            }
+            if (worse > 0) {
+                parts.add(MavenDetectiveBundle.message("upgrade.editor.warning.worse", worse));
             }
             if (down > 0) {
                 parts.add(MavenDetectiveBundle.message("upgrade.editor.warning.down", down));
@@ -270,6 +275,9 @@ public final class UpgradeResultEditor extends UserDataHolderBase implements Fil
                 for (UpgradeSimulator.Risk r : m.getRisks()) {
                     module.add(new DefaultMutableTreeNode(r));
                 }
+                for (UpgradeSimulator.Risk r : m.getRemaining()) {
+                    module.add(new DefaultMutableTreeNode(r));
+                }
                 for (UpgradeSimulator.Delta d : m.getDeltas()) {
                     module.add(new DefaultMutableTreeNode(d));
                 }
@@ -282,7 +290,7 @@ public final class UpgradeResultEditor extends UserDataHolderBase implements Fil
                 : MavenDetectiveBundle.message("upgrade.empty.unchanged"));
     }
 
-    /** Modul fett mit Zahl; Änderung mit farbigem Zeichen + Wort; neuer Konflikt mit rotem „!“. */
+    /** Modul fett mit Zahl; Änderung mit farbigem Zeichen + Wort; neuer oder verschärfter Konflikt mit rotem „!“. */
     private static final class DeltaRenderer extends ColoredTreeCellRenderer {
         @Override
         public void customizeCellRenderer(@NotNull JTree t, Object value, boolean selected, boolean expanded, boolean leaf, int row,
@@ -291,7 +299,8 @@ public final class UpgradeResultEditor extends UserDataHolderBase implements Fil
             if (o instanceof UpgradeSimulator.ModuleResult m) {
                 setIcon(AllIcons.Nodes.Module);
                 append(m.getName(), SimpleTextAttributes.REGULAR_BOLD_ATTRIBUTES);
-                append("  " + MavenDetectiveBundle.message("upgrade.editor.module.detail", m.getDeltas().size(), m.getRisks().size()),
+                append("  " + MavenDetectiveBundle.message("upgrade.editor.module.detail", m.getDeltas().size(),
+                                m.getRisks().size() + m.getRemaining().size()),
                         SimpleTextAttributes.GRAYED_ATTRIBUTES);
                 if (m.getNote() != null) {
                     append("  · " + m.getNote(), SimpleTextAttributes.GRAYED_SMALL_ATTRIBUTES);
@@ -307,12 +316,12 @@ public final class UpgradeResultEditor extends UserDataHolderBase implements Fil
                         : MavenDetectiveBundle.message("upgrade.editor.via", n.getParent().gav())), SimpleTextAttributes.GRAYED_SMALL_ATTRIBUTES);
                 setToolTipText(d.message());
             } else if (o instanceof UpgradeSimulator.Risk r) {
-                append(" ! ", UpgradeLabels.riskAttributes());
-                append(MavenDetectiveBundle.message("upgrade.kind.risk") + "  ", UpgradeLabels.riskAttributes());
+                append(" " + UpgradeLabels.symbol(r) + " ", UpgradeLabels.symbolAttributes(r));
+                append(UpgradeLabels.word(r) + "  ", UpgradeLabels.symbolAttributes(r));
                 append(r.ga(), SimpleTextAttributes.REGULAR_ATTRIBUTES);
                 append("  " + MavenDetectiveBundle.message("upgrade.editor.risk", r.getWanted(), r.getChosen(), r.getRequester()),
                         SimpleTextAttributes.GRAYED_SMALL_ATTRIBUTES);
-                setToolTipText(r.message());
+                setToolTipText(r.describe());
             }
         }
 

@@ -77,7 +77,7 @@ class UpgradeCommandTest {
         assertTrue(text.startsWith("Upgrade-Simulation: org.lib:lib 1.0 → 0.9 (POMs unverändert)"), text);
         assertTrue(text.contains("Dependency lib: Version von 1.0 auf 0.9 geändert  → " + project.resolve("pom.xml") + ":7"), text);
         assertTrue(text.contains("↓ org.lib:lib sinkt 1.0 → 0.9 (direkt)"), text);
-        assertTrue(text.contains("! Konflikt org.a:a: org.x:x:1.0 verlangt 1.5, im Classpath landet 0.9"), text);
+        assertTrue(text.contains("! Bestehender Konflikt verschärft sich (bisher gilt 1.0): org.a:a: org.x:x:1.0 verlangt 1.5, im Classpath landet 0.9"), text);
         assertEquals(before, Files.readString(project.resolve("pom.xml")));
         assertTrue(run(3, "upgrade", "org.lib:lib:0.9", "--project", project.toString(), "--local-repo", repo.toString(), "--markdown")
                 .startsWith("### Upgrade-Simulation: org.lib:lib 1.0 → 0.9"));

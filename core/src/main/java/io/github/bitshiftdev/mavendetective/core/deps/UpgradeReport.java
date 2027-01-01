@@ -62,7 +62,10 @@ final class UpgradeReport {
                 out.add("  " + symbol(d.getKind()) + " " + d.message());
             }
             for (Risk risk : m.getRisks()) {
-                out.add("  ! " + Texts.t("upgrade.conflict") + " " + risk.message());
+                out.add("  ! " + risk.describe());
+            }
+            for (Risk risk : m.getRemaining()) {
+                out.add("  · " + risk.describe());
             }
             if (m.getDeviation() != null) {
                 out.add("  (" + m.getDeviation() + ")");
@@ -115,9 +118,12 @@ final class UpgradeReport {
                 sb.append('\n');
             }
             for (Risk risk : m.getRisks()) {
-                sb.append("- ⚠ ").append(risk.message()).append('\n');
+                sb.append("- ⚠ ").append(risk.describe()).append('\n');
             }
-            if (!m.getRisks().isEmpty()) {
+            for (Risk risk : m.getRemaining()) {
+                sb.append("- ").append(risk.describe()).append('\n');
+            }
+            if (!m.getRisks().isEmpty() || !m.getRemaining().isEmpty()) {
                 sb.append('\n');
             }
         }
@@ -152,7 +158,11 @@ final class UpgradeReport {
         add(parts, m.count(Kind.ADDED), Texts.t("upgrade.summary.added"));
         add(parts, m.count(Kind.REMOVED), Texts.t("upgrade.summary.removed"));
         add(parts, m.count(Kind.SCOPE), Texts.t("upgrade.summary.scope"));
-        add(parts, m.getRisks().size(), Texts.t("upgrade.summary.risks", m.getRisks().size()));
+        int added = m.countNewRisks();
+        int worse = m.getRisks().size() - added;
+        add(parts, added, Texts.t("upgrade.summary.risks", added));
+        add(parts, worse, Texts.t("upgrade.summary.risks.worse", worse));
+        add(parts, m.getRemaining().size(), Texts.t("upgrade.summary.risks.remaining", m.getRemaining().size()));
         return join(parts, ", ");
     }
 

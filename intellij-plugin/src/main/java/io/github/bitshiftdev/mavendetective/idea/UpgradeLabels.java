@@ -94,7 +94,21 @@ final class UpgradeLabels {
         return new SimpleTextAttributes(SimpleTextAttributes.STYLE_BOLD, color(kind));
     }
 
-    /** Neuer Konflikt (verdrängte höhere Version): rotes „!“. */
+    /** Zeichen für einen Konflikt; einer, der nur bestehen bleibt, ist keine Warnung. */
+    static @NotNull String symbol(@NotNull UpgradeSimulator.Risk risk) {
+        return risk.isEased() ? "=" : "!";
+    }
+
+    static @Nls @NotNull String word(@NotNull UpgradeSimulator.Risk risk) {
+        return MavenDetectiveBundle.message(risk.getPrevious() == null ? "upgrade.kind.risk"
+                : risk.isEased() ? "upgrade.kind.risk.remains" : "upgrade.kind.risk.worse");
+    }
+
+    static @NotNull SimpleTextAttributes symbolAttributes(@NotNull UpgradeSimulator.Risk risk) {
+        return risk.isEased() ? SimpleTextAttributes.GRAYED_BOLD_ATTRIBUTES : riskAttributes();
+    }
+
+    /** Neuer oder verschärfter Konflikt (verdrängte höhere Version): rotes „!“. */
     static @NotNull SimpleTextAttributes riskAttributes() {
         return new SimpleTextAttributes(SimpleTextAttributes.STYLE_BOLD, DetectiveColors.DELTA_DOWN);
     }

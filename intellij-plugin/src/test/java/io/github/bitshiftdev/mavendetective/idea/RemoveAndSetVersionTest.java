@@ -151,6 +151,28 @@ public class RemoveAndSetVersionTest extends ChangeTestCase {
         }
     }
 
+    /** {@code b} verlangt 4, direkt steht 2: Eine höhere Version löst den Konflikt nicht, macht ihn aber nicht neu. */
+    public void testBestehenderKonfliktGiltNichtAlsNeu() throws Exception {
+        repoPom("org.b", "b", "1", "org.lib:lib:4");
+        for (String v : List.of("2", "3", "4")) {
+            repoPom("org.lib", "lib", v);
+        }
+        module(ModelProject.dep("org.b:b:1") + ModelProject.dep("org.lib:lib:2"));
+        VersionPanel panel = version();
+
+        type(panel, "3");
+        contains(text(panel), "• Der Konflikt bleibt bestehen: org.lib:lib: org.b:b:1 verlangt 4, im Classpath landet 3");
+        assertFalse(panel.change().needsPreview());
+
+        type(panel, "1");
+        contains(text(panel), "Bestehender Konflikt verschärft sich (bisher gilt 2): org.lib:lib: org.b:b:1 verlangt 4");
+        assertFalse(text(panel), text(panel).contains("Neuer"));
+        assertTrue(panel.change().needsPreview());
+
+        type(panel, "4");
+        assertFalse(text(panel), text(panel).contains("Konflikt"));
+    }
+
     public void testVersionOhneLokalePomIstUnvollstaendig() {
         VersionPanel panel = version();
         type(panel, "9");

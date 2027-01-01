@@ -12,15 +12,15 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 /**
  * Was eine Änderung an den POMs für ein Artifact und den Rest des Classpath bedeutet, in Worten und je Modul: zuerst
- * das Artifact selbst, dann was sich sonst ändert, neue riskante Konflikte und was dem Ergebnis fehlt.
+ * das Artifact selbst, dann was sich sonst ändert, riskante Konflikte und was dem Ergebnis fehlt.
  */
 public final class ChangeEffect {
 
@@ -35,8 +35,10 @@ public final class ChangeEffect {
         RESULT,
         /** Ein anderes Artifact fällt weg, kommt dazu oder ändert sich. */
         CHANGE,
-        /** Ein neuer riskanter Konflikt oder etwas, das sich nicht anwenden ließ. */
+        /** Ein riskanter Konflikt, der entsteht oder sich verschärft, oder etwas, das sich nicht anwenden ließ. */
         RISK,
+        /** Ein Konflikt von heute, den die Änderung nicht löst: Die Version steigt, reicht aber noch nicht. */
+        REMAINING,
         /** Warum das Ergebnis unvollständig oder unsicher ist. */
         GAP
     }
@@ -132,7 +134,7 @@ public final class ChangeEffect {
     /** Dem Ergebnis fehlen POMs, oder ein Baum war zu groß. */
     public boolean isIncomplete() { return incomplete; }
 
-    /** Es entsteht ein neuer riskanter Konflikt, oder ein Schritt ließ sich nicht anwenden. */
+    /** Ein riskanter Konflikt entsteht oder verschärft sich, oder ein Schritt ließ sich nicht anwenden. */
     public boolean isRisky() { return risky; }
 
     /** @param request Version, die in diesem Modul gelten soll; {@code null}, wenn hier keine gewünscht ist */
@@ -157,13 +159,16 @@ public final class ChangeEffect {
                 lines.add(new Line(Kind.CHANGE, d.message()));
             }
         }
-        for (String below : newlyBelowRequested(m, ga)) {
-            lines.add(new Line(Kind.RISK, below));
-            risky = true;
+        for (Line below : belowRequested(m, ga)) {
+            lines.add(below);
+            risky |= below.kind == Kind.RISK;
         }
         for (Risk r : m.getRisks()) {
-            lines.add(new Line(Kind.RISK, Texts.t("effect.risk", r.message())));
+            lines.add(new Line(Kind.RISK, r.describe()));
             risky = true;
+        }
+        for (Risk r : m.getRemaining()) {
+            lines.add(new Line(Kind.REMAINING, r.describe()));
         }
         if (!m.getGaps().isEmpty()) {
             lines.add(new Line(Kind.GAP, Texts.t("effect.incomplete", m.getGaps().size(), named(m.getGaps()))));
@@ -198,22 +203,26 @@ public final class ChangeEffect {
 
     /**
      * Stellen, an denen das {@code dependencyManagement} das Artifact nach der Änderung unter die verlangte Version
-     * drückt. Im Baum fallen sie nicht auf: Dort steht nur die verwaltete Version, kein Konflikt.
+     * drückt. Im Baum fallen sie nicht auf: Dort steht nur die verwaltete Version, kein Konflikt. Gab es dieselbe
+     * Stelle schon, zählt sie wie bei {@link Risk}: Sinkt die Version, ist es eine Warnung, steigt sie, bleibt der
+     * Konflikt bestehen, und bei gleicher Version steht nichts da.
      */
-    private static Set<String> newlyBelowRequested(ModuleResult m, String ga) {
-        Set<String> after = belowRequested(m.getAfter(), ga);
-        after.removeAll(belowRequested(m.getBefore(), ga));
-        return after;
-    }
-
-    private static Set<String> belowRequested(DepNode root, String ga) {
+    private static List<Line> belowRequested(ModuleResult m, String ga) {
         int colon = ga.indexOf(':');
-        Set<String> out = new LinkedHashSet<String>();
-        for (DepNode n : root.findAll(ga.substring(0, colon), ga.substring(colon + 1))) {
+        DisplacedVersions before = DisplacedVersions.of(m.getBefore());
+        Set<String> seen = new HashSet<String>();
+        List<Line> out = new ArrayList<Line>();
+        for (DepNode n : m.getAfter().findAll(ga.substring(0, colon), ga.substring(colon + 1))) {
             String wanted = n.getPremanagedVersion();
-            String used = n.getState() == DepNode.State.CONFLICT ? n.getRelatedVersion() : n.getVersion();
-            if (wanted != null && used != null && n.depth() > 1 && MavenVersion.compare(wanted, used) > 0) {
-                out.add(Texts.t("effect.below", ga, used, n.getParent().gav(), wanted));
+            String used = DisplacedVersions.effective(n);
+            if (wanted == null || used == null || n.depth() <= 1 || MavenVersion.compare(wanted, used) <= 0) {
+                continue;
+            }
+            String previous = before.effectiveFor(n);
+            int change = previous == null ? -1 : MavenVersion.compare(used, previous);
+            String text = Texts.t(change > 0 ? "effect.below.remains" : "effect.below", ga, used, n.getParent().gav(), wanted);
+            if (change != 0 && seen.add(text)) {
+                out.add(new Line(change > 0 ? Kind.REMAINING : Kind.RISK, text));
             }
         }
         return out;
