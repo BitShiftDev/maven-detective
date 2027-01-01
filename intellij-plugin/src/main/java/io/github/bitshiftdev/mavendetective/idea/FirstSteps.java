@@ -3,6 +3,8 @@ package io.github.bitshiftdev.mavendetective.idea;
 import com.intellij.ide.util.PropertiesComponent;
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.application.ApplicationManager;
+import com.intellij.openapi.application.ModalityState;
+import com.intellij.openapi.application.ReadAction;
 import com.intellij.openapi.editor.Editor;
 import com.intellij.openapi.fileEditor.FileEditor;
 import com.intellij.openapi.fileEditor.FileEditorManager;
@@ -12,6 +14,7 @@ import com.intellij.openapi.keymap.KeymapUtil;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.ui.GotItTooltip;
+import com.intellij.util.concurrency.AppExecutorUtil;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -21,6 +24,8 @@ import java.awt.Rectangle;
 import java.awt.event.HierarchyEvent;
 import java.awt.event.HierarchyListener;
 import java.nio.file.Path;
+import java.util.function.ObjIntConsumer;
+import java.util.function.Predicate;
 
 /**
  * Erste Schritte (UI-Plan U6): je ein „Got it“-Hinweis beim ersten roten Build (an der Ursache auf der
@@ -107,25 +112,55 @@ final class FirstSteps {
     public static final class PomOpened implements FileEditorManagerListener {
 
         private final Project project;
+        private final Predicate<Path> isModule;
+        private final ObjIntConsumer<TextEditor> hint;
 
         public PomOpened(@NotNull Project project) {
+            this(project, pom -> IdeMaven.module(project, pom) != null, (editor, offset) -> showHint(project, editor, offset));
+        }
+
+        /**
+         * @param isModule ob eine POM zu einem Modul der IDE gehört; fragt den Index, also nur im Hintergrund
+         * @param hint     zeigt den Hinweis an einem Offset (EDT)
+         */
+        PomOpened(@NotNull Project project, @NotNull Predicate<Path> isModule, @NotNull ObjIntConsumer<TextEditor> hint) {
             this.project = project;
+            this.isModule = isModule;
+            this.hint = hint;
         }
 
         @Override
         public void fileOpened(@NotNull FileEditorManager source, @NotNull VirtualFile file) {
-            if (!"pom.xml".equals(file.getName()) || !PropertiesComponent.getInstance().getValue(PROPERTY_PREFIX + POM, "").isEmpty()) {
+            if (!"pom.xml".equals(file.getName()) || isSeen()) {
                 return;
             }
-            TextEditor textEditor = textEditor(source, file);
-            Editor editor = textEditor == null ? null : textEditor.getEditor();
-            if (editor == null || IdeMaven.module(project, Path.of(file.getPath())) == null) {
+            TextEditor editor = textEditor(source, file);
+            if (editor == null) {
                 return;
             }
-            int offset = firstDependency(editor.getDocument().getCharsSequence());
-            if (offset < 0) {
-                return;
+            Path pom = Path.of(file.getPath());
+            ReadAction.nonBlocking(() -> isModule.test(pom))
+                    .expireWith(editor)   // Datei oder Projekt vorher geschlossen: nichts mehr zu zeigen
+                    .finishOnUiThread(ModalityState.nonModal(), module -> {
+                        if (module) {
+                            known(editor);
+                        }
+                    })
+                    .submit(AppExecutorUtil.getAppExecutorService());
+        }
+
+        private void known(TextEditor editor) {
+            int offset = isSeen() ? -1 : firstDependency(editor.getEditor().getDocument().getCharsSequence());
+            if (offset >= 0) {
+                hint.accept(editor, offset);
             }
+        }
+
+        private static boolean isSeen() {
+            return !PropertiesComponent.getInstance().getValue(PROPERTY_PREFIX + POM, "").isEmpty();
+        }
+
+        private static void showHint(Project project, TextEditor textEditor, int offset) {
             String shortcut = KeymapUtil.getFirstKeyboardShortcutText("ShowIntentionActions");
             GotItTooltip tip = new GotItTooltip(POM, MavenDetectiveBundle.message("tips.pom.text",
                     shortcut.isEmpty() ? "Alt+Enter" : shortcut), textEditor)
@@ -133,6 +168,7 @@ final class FirstSteps {
             if (!tip.canShow()) {
                 return;
             }
+            Editor editor = textEditor.getEditor();
             JComponent content = editor.getContentComponent();
             whenShown(content, () -> ApplicationManager.getApplication().invokeLater(() -> {
                 if (!editor.isDisposed()) {
