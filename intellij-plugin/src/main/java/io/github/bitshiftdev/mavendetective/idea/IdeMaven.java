@@ -30,6 +30,7 @@ import com.intellij.openapi.util.io.FileUtil;
 import com.intellij.openapi.vfs.VirtualFile;
 import io.github.bitshiftdev.mavendetective.core.Cancellation;
 import io.github.bitshiftdev.mavendetective.core.base.MavenVersion;
+import io.github.bitshiftdev.mavendetective.core.deps.PomFetcher;
 import io.github.bitshiftdev.mavendetective.core.deps.DepNode;
 import io.github.bitshiftdev.mavendetective.core.env.BuildSetup;
 import io.github.bitshiftdev.mavendetective.core.env.RunArguments;
@@ -53,6 +54,7 @@ import org.jetbrains.idea.maven.model.MavenArtifactState;
 import org.jetbrains.idea.maven.model.MavenConstants;
 import org.jetbrains.idea.maven.model.MavenId;
 import org.jetbrains.idea.maven.model.MavenPlugin;
+import org.jetbrains.idea.maven.model.MavenRemoteRepository;
 import org.jetbrains.idea.maven.navigator.MavenProjectsNavigator;
 import org.jetbrains.idea.maven.project.MavenGeneralSettings;
 import org.jetbrains.idea.maven.project.MavenHomeType;
@@ -488,7 +490,38 @@ final class IdeMaven {
             }
             description = new GoalPlugin.Description(info.getGoalPrefix(), goals);
         }
-        return new GoalPlugin(groupId, artifactId, version, description);
+        return new GoalPlugin(new PluginId(groupId, artifactId, version), description);
+    }
+
+    /** Plugin-Repositories der Module, die das Plugin verwenden, samt denen aus {@code settings.xml}: ID und URL. */
+    static @NotNull Map<String, String> pluginRepositories(@NotNull Project project, @NotNull PluginId plugin) {
+        Map<String, String> out = new LinkedHashMap<>();
+        for (MavenProject p : read(() -> MavenProjectsManager.getInstance(project).getProjects())) {
+            if (p.findPlugin(plugin.groupId(), plugin.artifactId()) != null) {
+                for (MavenRemoteRepository r : p.getRemotePluginRepositories()) {
+                    out.putIfAbsent(r.getId(), r.getUrl());
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Maven, wie die IDE es starten würde, für Downloads, die der Nutzer verlangt: mit ihrem JDK und ihrer
+     * {@code settings.xml}, für ein Projekt in WSL dort und nicht das Maven von Windows auf einem UNC-Pfad.
+     * Nicht auf dem EDT aufrufen.
+     */
+    static @NotNull PomFetcher.Maven mavenForDownloads(@NotNull Project project) {
+        Path root = reactorRoot(project);
+        PomFetcher.Launcher wsl = IdeWsl.launcher(project);
+        PomFetcher.Launcher launcher = wsl != null ? wsl : PomFetcher.LOCAL;
+        String executable = wsl != null ? IdeWsl.mavenCommand(root) : PomFetcher.executable(root, mavenHome(project));
+        BuildSetup setup = ideSetup(project, null);
+        Map<String, String> environment = setup.getJavaHome() == null ? null
+                : Map.of("JAVA_HOME", launcher.pathArgument(Paths.get(setup.getJavaHome())));
+        String settings = MavenProjectsManager.getInstance(project).getGeneralSettings().getUserSettingsFile();
+        return new PomFetcher.Maven(launcher, executable).directory(root).environment(environment)
+                .settings(settings == null || settings.isBlank() ? null : IdeWsl.path(project, settings));
     }
 
     private static @NotNull Path jar(@NotNull Path versions, @NotNull String artifactId, @NotNull String version) {

@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 /** Was im Popup steht und in welcher Reihenfolge. */
@@ -26,7 +27,11 @@ class GoalEntriesTest {
     }
 
     private static GoalPlugin plugin(String artifactId, String version, String prefix, String... goals) {
-        return new GoalPlugin("org.codehaus.mojo", artifactId, version, new GoalPlugin.Description(prefix, List.of(goals)));
+        return new GoalPlugin(new PluginId("org.codehaus.mojo", artifactId, version), new GoalPlugin.Description(prefix, List.of(goals)));
+    }
+
+    private static GoalPlugin missing(String artifactId, String version) {
+        return new GoalPlugin(new PluginId("org.codehaus.mojo", artifactId, version), null);
     }
 
     private static List<String> origins(GoalEntries entries, String text) {
@@ -126,9 +131,38 @@ class GoalEntriesTest {
 
     @Test
     void usualPrefixIsTheOneMavenDerives() {
-        assertEquals("versions", plugin("versions-maven-plugin", null, "").usualPrefix());
-        assertEquals("clean", plugin("maven-clean-plugin", null, "").usualPrefix());
-        assertEquals("plugin", plugin("maven-plugin-plugin", null, "").usualPrefix());
-        assertEquals("sonar", plugin("sonar-maven-plugin", null, "").usualPrefix());
+        assertEquals("versions", missing("versions-maven-plugin", null).id().usualPrefix());
+        assertEquals("clean", missing("maven-clean-plugin", null).id().usualPrefix());
+        assertEquals("plugin", missing("maven-plugin-plugin", null).id().usualPrefix());
+        assertEquals("sonar", missing("sonar-maven-plugin", null).id().usualPrefix());
+    }
+
+    // --- Fehlende Plugins ---
+
+    @Test
+    void missingPluginShowsUpWhenTheTextMatchesIt() {
+        GoalEntries entries = entries(List.of(), missing("versions-maven-plugin", "2.18.0"), missing("maven-clean-plugin", "3.2.0"));
+        for (String text : List.of("versions", "versions:", "Versions:set", "versions-maven-plugin", "versions-m")) {
+            assertEquals(List.of("versions-maven-plugin"), names(entries, text), text);
+        }
+        assertEquals(List.of("clean", "maven-clean-plugin"), names(entries, "clean"));
+        for (String text : List.of("", "plugin", "xyz")) {
+            assertFalse(names(entries, text).contains("versions-maven-plugin"), text);
+        }
+    }
+
+    @Test
+    void matchedPartOfAMissingPluginIsHighlighted() {
+        GoalEntries entries = entries(List.of(), missing("maven-clean-plugin", "3.2.0"));
+        assertEquals(List.of(new NameMatch.Range(6, 11)), entries.find("clean").get(1).ranges());
+        assertEquals(List.of(new NameMatch.Range(0, 11)), entries.find("maven-clean").get(0).ranges());
+    }
+
+    /** Wer das Plugin unter diesem Namen gesucht und geladen hat, sieht danach seine Goals. */
+    @Test
+    void fullNameOfThePluginFindsItsGoals() {
+        GoalEntries entries = entries(List.of(), plugin("versions-maven-plugin", "2.18.0", "versions", "set"));
+        assertEquals(List.of("versions:set"), names(entries, "versions-maven-plugin"));
+        assertEquals(List.of(), names(entries, "versions:nope"));
     }
 }

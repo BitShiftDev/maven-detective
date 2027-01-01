@@ -86,6 +86,26 @@ class PomFetcherTest {
                 "org.evil:y:1&amp;")));
     }
 
+    /** Was Maven beim Laden eines Plugins bekommt; das Skript schreibt Argumente und POM auf. */
+    @Test
+    void pluginComesFromItsRepositoriesWithTheSettingsOfTheUser() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(Files.isExecutable(java.nio.file.Paths.get("/bin/sh")));
+        Path mvn = tmp.resolve("mvn");
+        Files.writeString(mvn, "#!/bin/sh\ncd '" + tmp + "'\nprintf '%s\\n' \"$@\" > args\ncat \"$3\" > fetched.xml\n");
+        assertTrue(mvn.toFile().setExecutable(true));
+        PomFetcher.Maven maven = new PomFetcher.Maven(PomFetcher.LOCAL, mvn.toString()).localRepo(tmp.resolve("repo"))
+                .settings(tmp.resolve("own.xml"));
+        assertTrue(PomFetcher.fetchPlugin(maven, "org.demo:stamp-maven-plugin:1.0",
+                java.util.Map.of("corp", "https://repo.example.com/maven?a=1&b=2"), null, 30).isOk());
+        List<String> args = Files.readAllLines(tmp.resolve("args"));
+        assertEquals(List.of("-s", tmp.resolve("own.xml").toString(), "-Dmaven.repo.local=" + tmp.resolve("repo"), "-U",
+                "org.apache.maven.plugins:maven-dependency-plugin:3.8.1:get", "-Dartifact=org.demo:stamp-maven-plugin:1.0",
+                "-Dtransitive=false"), args.subList(3, args.size()));
+        PomFile.parse(tmp.resolve("x.xml"), Files.readString(tmp.resolve("fetched.xml")));   // gültiges XML
+        assertEquals(List.of("<repository><id>corp</id><url>https://repo.example.com/maven?a=1&amp;b=2</url></repository>"),
+                PomFetcher.repositories(List.of(tmp.resolve("fetched.xml"))));
+    }
+
     /** Review #57: Abbruch beendet auch Kindprozesse (unter Windows läuft Maven als Kind von cmd.exe). */
     @Test
     void destroyTreeEndsChildProcesses() throws Exception {

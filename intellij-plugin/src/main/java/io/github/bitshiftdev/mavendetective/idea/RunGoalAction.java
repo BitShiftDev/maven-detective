@@ -80,7 +80,7 @@ public class RunGoalAction extends AnAction implements DumbAware, ActionPromoter
                 .setRequestFocus(true)
                 .setResizable(true)
                 .setCancelOnClickOutside(true)
-                .setCancelKeyEnabled(true)
+                .setCancelKeyEnabled(false)   // Esc bricht zuerst einen Download ab, das entscheidet das Panel
                 .createPopup();
         Disposer.register(self[0], panel);
         self[0].showCenteredInCurrentWindow(project);

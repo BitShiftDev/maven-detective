@@ -13,7 +13,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -32,12 +34,15 @@ import java.util.regex.Pattern;
  * <p>Dazu entsteht in einem temporären Verzeichnis eine POM, die die fehlenden Koordinaten als
  * {@code type=pom} deklariert, und Maven sammelt deren Baum mit {@code dependency:collect}. Das lädt
  * nur POMs (keine JARs), auch die der transitiven Dependencies und Parents. Die
- * {@code <repositories>} der Projekt-POMs werden übernommen, das lokale Repository explizit gesetzt.
+ * {@code <repositories>} der Projekt-POMs werden übernommen, das lokale Repository explizit gesetzt. Auf demselben Weg
+ * kommt ein einzelnes Plugin ({@link #fetchPlugin}).
  */
 public final class PomFetcher {
 
     /** Feste Plugin-Version: ohne sie hinge das Ergebnis vom Metadaten-Stand im Repository ab. */
-    public static final String GOAL = "org.apache.maven.plugins:maven-dependency-plugin:3.8.1:collect";
+    private static final String PLUGIN = "org.apache.maven.plugins:maven-dependency-plugin:3.8.1:";
+    public static final String GOAL = PLUGIN + "collect";
+    private static final String GET = PLUGIN + "get";
 
     /** Version nur aus Zeichen, die in Versionen und Bereichen vorkommen – nichts, was XML bildet. */
     private static final Pattern GAV = Pattern.compile("^([\\w.\\-]+):([\\w.\\-]+):([\\w.\\-+\\[\\](),]+)(\\s.*)?$");
@@ -84,6 +89,47 @@ public final class PomFetcher {
             return pb.start();
         }
     };
+
+    /** Wie Maven zum Laden startet; was nicht gesetzt ist, nimmt Maven aus seinen Vorgaben. */
+    public static final class Maven {
+        private final Launcher launcher;
+        private final String executable;
+        private Path directory;
+        private Path localRepo;
+        private Path settings;
+        private Map<String, String> environment;
+
+        /** @param executable Maven-Aufruf, siehe {@link PomFetcher#executable} */
+        public Maven(Launcher launcher, String executable) {
+            this.launcher = launcher;
+            this.executable = executable;
+        }
+
+        /** Arbeitsverzeichnis, für {@code ./mvnw} und {@code .mvn/}. */
+        public Maven directory(Path dir) {
+            this.directory = dir;
+            return this;
+        }
+
+        public Maven localRepo(Path repo) {
+            this.localRepo = repo;
+            return this;
+        }
+
+        /** Eigene {@code settings.xml} des Nutzers. */
+        public Maven settings(Path file) {
+            this.settings = file;
+            return this;
+        }
+
+        /** Zusätzliche Umgebungsvariablen, zum Beispiel {@code JAVA_HOME} der IDE. */
+        public Maven environment(Map<String, String> variables) {
+            this.environment = variables;
+            return this;
+        }
+
+        public String getExecutable() { return executable; }
+    }
 
     /** Ergebnis eines Maven-Laufs. */
     public static final class Outcome {
@@ -167,13 +213,15 @@ public final class PomFetcher {
             }
             sb.append("  </repositories>\n");
         }
-        sb.append("  <dependencies>\n");
-        for (String gav : gavs) {
-            String[] p = gav.split(":");
-            sb.append("    <dependency><groupId>").append(p[0]).append("</groupId><artifactId>").append(p[1])
-                    .append("</artifactId><version>").append(p[2]).append("</version><type>pom</type></dependency>\n");
+        if (!gavs.isEmpty()) {
+            sb.append("  <dependencies>\n");
+            for (String gav : gavs) {
+                String[] p = gav.split(":");
+                sb.append("    <dependency><groupId>").append(p[0]).append("</groupId><artifactId>").append(p[1])
+                        .append("</artifactId><version>").append(p[2]).append("</version><type>pom</type></dependency>\n");
+            }
+            sb.append("  </dependencies>\n");
         }
-        sb.append("  </dependencies>\n");
         sb.append("</project>\n");
         return sb.toString();
     }
@@ -216,29 +264,61 @@ public final class PomFetcher {
      */
     public static Outcome fetch(String executable, Path projectRoot, Path localRepo, Collection<String> gavs, Collection<Path> projectPoms,
                                 Map<String, String> environment, Cancellation cancellation, long timeoutSeconds) throws IOException {
-        return fetch(LOCAL, executable, projectRoot, localRepo, gavs, projectPoms, environment, cancellation, timeoutSeconds);
+        return fetch(new Maven(LOCAL, executable).directory(projectRoot).localRepo(localRepo).environment(environment), gavs,
+                projectPoms, cancellation, timeoutSeconds);
     }
 
-    /** Wie oben, Maven über {@code launcher} gestartet (Projekt in WSL); Pfade in den Argumenten übersetzt er. */
-    public static Outcome fetch(Launcher launcher, String executable, Path projectRoot, Path localRepo, Collection<String> gavs,
-                                Collection<Path> projectPoms, Map<String, String> environment, Cancellation cancellation,
+    /** Wie oben, zum Beispiel mit Maven in WSL; Pfade in den Argumenten übersetzt der {@link Launcher}. */
+    public static Outcome fetch(Maven maven, Collection<String> gavs, Collection<Path> projectPoms, Cancellation cancellation,
                                 long timeoutSeconds) throws IOException {
+        return run(maven, fetchPom(gavs, repositories(projectPoms)), Collections.singletonList(GOAL), cancellation, timeoutSeconds);
+    }
+
+    /**
+     * Lädt JAR und POM eines Plugins, ohne dessen Dependencies: Das genügt, um seine Goals zu kennen.
+     *
+     * @param gav          Koordinaten; als Version geht auch {@code RELEASE}
+     * @param repositories Plugin-Repositories des Projekts, ID und URL
+     */
+    public static Outcome fetchPlugin(Maven maven, String gav, Map<String, String> repositories, Cancellation cancellation,
+                                      long timeoutSeconds) throws IOException {
+        List<String> blocks = new ArrayList<String>();
+        for (Map.Entry<String, String> r : repositories.entrySet()) {
+            blocks.add("<repository><id>" + escape(r.getKey()) + "</id><url>" + escape(r.getValue()) + "</url></repository>");
+        }
+        // -U: Ein Fehlschlag bleibt sonst einen Tag lang gemerkt, und der zweite Versuch ginge gar nicht ins Netz
+        return run(maven, fetchPom(Collections.<String>emptyList(), blocks),
+                Arrays.asList("-U", GET, "-Dartifact=" + gav, "-Dtransitive=false"), cancellation, timeoutSeconds);
+    }
+
+    private static String escape(String text) {
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
+    private static Outcome run(Maven maven, String pomText, List<String> arguments, Cancellation cancellation, long timeoutSeconds)
+            throws IOException {
         Cancellation cancel = cancellation == null ? Cancellation.NONE : cancellation;
+        Launcher launcher = maven.launcher;
+        Path projectRoot = maven.directory;
         Path dir = Files.createTempDirectory("maven-detective-fetch");
         Path pom = dir.resolve("pom.xml");
         try {
-            Files.write(pom, fetchPom(gavs, repositories(projectPoms)).getBytes(StandardCharsets.UTF_8));
+            Files.write(pom, pomText.getBytes(StandardCharsets.UTF_8));
             List<String> cmd = new ArrayList<String>();
-            cmd.add(executable);
+            cmd.add(maven.executable);
             cmd.add("-B");
             cmd.add("-f");
             cmd.add(launcher.pathArgument(pom));
-            if (localRepo != null) {
-                cmd.add("-Dmaven.repo.local=" + launcher.pathArgument(localRepo));
+            if (maven.settings != null) {
+                cmd.add("-s");
+                cmd.add(launcher.pathArgument(maven.settings));
             }
-            cmd.add(GOAL);
+            if (maven.localRepo != null) {
+                cmd.add("-Dmaven.repo.local=" + launcher.pathArgument(maven.localRepo));
+            }
+            cmd.addAll(arguments);
             final Process process = launcher.start(cmd, projectRoot != null && Files.isDirectory(projectRoot) ? projectRoot : null,
-                    environment);
+                    maven.environment);
             final Deque<String> tail = new ArrayDeque<String>();
             Thread reader = new Thread(new Runnable() {
                 @Override

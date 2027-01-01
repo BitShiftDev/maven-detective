@@ -78,7 +78,7 @@ abstract class GoalPopupTestCase extends ImportedMavenTestCase {
     }
 
     @Nullable String reason() {
-        return panel.reason.isVisible() ? panel.reason.getText() : null;
+        return panel.notice.isVisible() ? panel.reason.getText() : null;
     }
 
     List<String> names() {

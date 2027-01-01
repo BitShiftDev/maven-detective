@@ -1,5 +1,6 @@
 package io.github.bitshiftdev.mavendetective.idea;
 
+import com.intellij.openapi.keymap.KeymapUtil;
 import com.intellij.ui.SimpleColoredComponent;
 import com.intellij.ui.SimpleTextAttributes;
 import com.intellij.ui.components.JBLabel;
@@ -38,12 +39,13 @@ final class GoalRenderer extends JPanel implements ListCellRenderer<GoalEntries.
         setBackground(selected ? UIUtil.getListSelectionBackground(true) : list.getBackground());
         Color foreground = UIUtil.getListForeground(selected, true);
         name.clear();
-        String text = hit.entry().name();
+        String text = text(hit.entry());
+        int shift = Math.max(0, text.indexOf(hit.entry().name()));
         int from = 0;
         for (NameMatch.Range r : hit.ranges()) {
-            append(text.substring(from, r.start()), SimpleTextAttributes.STYLE_PLAIN, foreground);
-            append(text.substring(r.start(), r.end()), SimpleTextAttributes.STYLE_SEARCH_MATCH, foreground);
-            from = r.end();
+            append(text.substring(from, shift + r.start()), SimpleTextAttributes.STYLE_PLAIN, foreground);
+            append(text.substring(shift + r.start(), shift + r.end()), SimpleTextAttributes.STYLE_SEARCH_MATCH, foreground);
+            from = shift + r.end();
         }
         append(text.substring(from), SimpleTextAttributes.STYLE_PLAIN, foreground);
         kind.setText(kind(hit.entry()));
@@ -60,7 +62,16 @@ final class GoalRenderer extends JPanel implements ListCellRenderer<GoalEntries.
 
     /** So liest ein Screenreader den Eintrag vor. */
     static @Nls @NotNull String spoken(@NotNull GoalEntry entry) {
-        return entry.name() + ", " + kind(entry);
+        return text(entry) + ", " + kind(entry);
+    }
+
+    /** Enthält den Namen, in dem die Suche trifft. */
+    private static @Nls String text(GoalEntry entry) {
+        if (!(entry instanceof GoalEntry.MissingPlugin missing)) {
+            return entry.name();
+        }
+        String version = missing.plugin().version();
+        return MavenDetectiveBundle.message("goal.missing", version == null ? entry.name() : entry.name() + " " + version);
     }
 
     private static @Nls String kind(GoalEntry entry) {
@@ -68,6 +79,8 @@ final class GoalRenderer extends JPanel implements ListCellRenderer<GoalEntries.
             case GoalEntry.Phase ignored -> MavenDetectiveBundle.message("goal.kind.phase");
             case GoalEntry.Configuration ignored -> MavenDetectiveBundle.message("goal.kind.configuration");
             case GoalEntry.PluginGoal goal -> MavenDetectiveBundle.message("goal.kind.plugin", goal.origin());
+            case GoalEntry.MissingPlugin ignored ->
+                    MavenDetectiveBundle.message("goal.kind.missing", KeymapUtil.getKeystrokeText(GoalPanel.RUN));
         };
     }
 }
