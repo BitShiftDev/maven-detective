@@ -7,6 +7,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- A second *Rebuild* quick fix in a row keeps the option of the first one. After *Rebuild with `-am`* and then *Rebuild with `-U`*, Maven gets both options, each as its own argument. Options and multi-module directory of the run configuration are kept as well.
+
 ## [0.2.0] - 2027-01-01
 
 ### Added

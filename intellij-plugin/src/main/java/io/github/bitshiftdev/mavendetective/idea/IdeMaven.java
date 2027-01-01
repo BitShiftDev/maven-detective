@@ -219,6 +219,9 @@ final class IdeMaven {
      * {@code -U}) und ohne die aus {@code remove} (z. B. {@code -o --offline}, dann auch ohne „Work offline“ der
      * Maven-Einstellungen); die gespeicherte Konfiguration bleibt unverändert. {@code false}, wenn es kein Maven-Lauf ist.
      * {@code beforeStart} erfährt unmittelbar vor dem Start, woran der neue Lauf zu erkennen ist.
+     *
+     * <p>Die neuen Optionen stehen einzeln bei den Goals, nicht im Optionen-Feld: Das übergibt IntelliJ als ein einziges
+     * Argument ({@code "-U -am"} kennt Maven nicht), und beim Kopieren der Parameter geht es verloren.
      */
     static boolean runWithChangedArgs(@NotNull Project project, @Nullable RunConfiguration run, @NotNull String args,
                                       @NotNull String remove, @NotNull Consumer<RunKey> beforeStart) {
@@ -226,15 +229,12 @@ final class IdeMaven {
         if (cfg == null) {
             return false;
         }
-        MavenRunnerParameters params = cfg.getRunnerParameters().clone();
+        MavenRunnerParameters params = copy(cfg.getRunnerParameters());
         if (!remove.isBlank()) {
             params.setGoals(FixRunner.withoutArgs(params.getGoals(), remove));
             params.setCmdOptions(FixRunner.withoutArgs(params.getCmdOptions(), remove));
         }
-        String old = params.getCmdOptions();
-        if (!args.isBlank()) {
-            params.setCmdOptions(old == null || old.isBlank() ? args.trim() : old.trim() + " " + args.trim());
-        }
+        params.setGoals(FixRunner.withArgs(params.getGoals(), params.getCmdOptions(), args));
         MavenGeneralSettings general = cfg.getGeneralSettings();
         if (FixRunner.removesOffline(remove)) {
             MavenGeneralSettings base = general != null ? general : MavenProjectsManager.getInstance(project).getGeneralSettings();
@@ -245,6 +245,14 @@ final class IdeMaven {
         org.jetbrains.idea.maven.execution.MavenRunConfigurationType.runConfiguration(project, params, general,
                 cfg.getRunnerSettings(), null);
         return true;
+    }
+
+    /** Kopie samt Optionen-Feld und Multimodul-Verzeichnis, die {@link MavenRunnerParameters#clone()} weglässt. */
+    private static @NotNull MavenRunnerParameters copy(@NotNull MavenRunnerParameters params) {
+        MavenRunnerParameters out = params.clone();
+        out.setCmdOptions(params.getCmdOptions());
+        out.setMultimoduleDir(params.getMultimoduleDir());
+        return out;
     }
 
     static BuildSnapshot snapshot(@NotNull Project project, @Nullable RunConfiguration configuration) {

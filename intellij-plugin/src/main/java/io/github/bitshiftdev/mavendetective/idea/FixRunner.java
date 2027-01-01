@@ -19,6 +19,7 @@ import com.intellij.openapi.project.Project;
 import com.intellij.openapi.vfs.LocalFileSystem;
 import com.intellij.openapi.vfs.ReadonlyStatusHandler;
 import com.intellij.openapi.vfs.VirtualFile;
+import com.intellij.util.execution.ParametersListUtil;
 import io.github.bitshiftdev.mavendetective.core.Secrets;
 import io.github.bitshiftdev.mavendetective.core.deps.PomEditor;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
@@ -38,7 +39,10 @@ import java.nio.file.Paths;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /** Führt Quick-Fixes in der IDE aus. */
@@ -301,6 +305,40 @@ final class FixRunner {
             }
         }
         return out;
+    }
+
+    /** Kurze und lange Form der Schalter, mit denen Quick-Fixes neu bauen. */
+    private static final List<Set<String>> SAME_OPTION = List.of(Set.of("-U", "--update-snapshots"), Set.of("-am", "--also-make"));
+
+    /**
+     * {@code goals} und dahinter die Optionen aus {@code args}, jede als eigener Eintrag. Ein Schalter, der schon in
+     * {@code goals} oder {@code options} (Optionen-Feld der Run-Konfiguration) steht, kommt nicht noch einmal dazu.
+     */
+    static List<String> withArgs(List<String> goals, @Nullable String options, String args) {
+        List<String> out = new ArrayList<>(goals);
+        Set<String> present = new HashSet<>(ParametersListUtil.parse(options == null ? "" : options));
+        for (String g : goals) {
+            present.addAll(List.of(g.trim().split("\\s+")));
+        }
+        List<String> added = ParametersListUtil.parse(args);
+        for (int i = 0; i < added.size(); i++) {
+            String option = added.get(i);
+            // „-pl app“: Name und Wert gehören zusammen, auch wenn der Name schon vorkommt
+            boolean hasValue = i + 1 < added.size() && !added.get(i + 1).startsWith("-");
+            if (hasValue || !option.startsWith("-") || Collections.disjoint(present, sameOption(option))) {
+                out.add(option);
+            }
+        }
+        return out;
+    }
+
+    private static Set<String> sameOption(String option) {
+        for (Set<String> forms : SAME_OPTION) {
+            if (forms.contains(option)) {
+                return forms;
+            }
+        }
+        return Set.of(option);
     }
 
     /** Nimmt der Neubau den Offline-Modus weg? Dann gilt auch die IDE-Einstellung „Work offline“ nicht. */

@@ -125,6 +125,16 @@ class FixRunnerTest {
     }
 
     @Test
+    void addedOptionsAreSeparateAndNotRepeated() {
+        assertEquals(List.of("verify", "-am", "-U"), FixRunner.withArgs(List.of("verify", "-am"), null, "-U -am"));
+        assertEquals(List.of("verify --also-make", "-U"), FixRunner.withArgs(List.of("verify --also-make"), null, "-am -U"));
+        assertEquals(List.of("verify"), FixRunner.withArgs(List.of("verify"), "--update-snapshots", "-U"));
+        assertEquals(List.of("verify"), FixRunner.withArgs(List.of("verify"), "-am", ""));
+        assertEquals(List.of("verify", "-pl", "app", "-pl", "core"), FixRunner.withArgs(List.of("verify", "-pl", "app"), null, "-pl core"));
+        assertEquals(List.of("verify", "-Dname=a b"), FixRunner.withArgs(List.of("verify"), null, "\"-Dname=a b\""));
+    }
+
+    @Test
     void meldungenEscapenKlartext() {
         assertEquals("&lt;server&gt; fehlt<br>Zeile 2", FixRunner.plainToHtml("<server> fehlt\nZeile 2"));
         assertEquals("a &amp; b", FixRunner.plainToHtml("a & b"));

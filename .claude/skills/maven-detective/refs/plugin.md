@@ -14,6 +14,8 @@ Pom = ui/Mascot (docs/mascot/README.md): decoration only, text must work without
 BuildDoctorPanel: history left (BuildDoctorService.getHistory, Run(green, at, result, name, check), 20 in memory) + right DiagnosisCard (Swing components, ui/Badge, ui/Section, ui/TrackingPanel for wrapping text) or SetupComparisonView; views card/setup/preflight/log via showView
 last run/badge: BuildDoctorService.getLastRun, Listener.runFinished
 fix-and-check loop: FixRunner.rebuild(…, fixLabel) calls service.expectCheck before every restart; MavenRunListener reports runStarted/runAborted; next finished run carries FixCheck
+rebuild options go one by one into goals, NEVER cmdOptions: IntelliJ passes cmdOptions as ONE argument, MavenRunnerParameters.clone() drops cmdOptions + multimoduleDir ⇒ IdeMaven.copy
+tests with a real start: MavenStartTest (fake bin/mvn writes its arguments)
 console: BuildFailureConsoleFilter (consoleFilterProvider, link on BUILD FAILURE; inlay only hint, console inlays not clickable); DownloadConsoleFolding (console.folding, setting foldDownloads)
 "Wrong diagnosis?" = MisdiagnosisDialog → FixRunner.reportMisdiagnosis(…, rule, note)
 PreflightView: fixes via FixRunner.run with synthetic Result (session repo = preflight repo, param args removed ⇒ no rebuild); BuildDoctorService.preflight(network, cancel) off EDT + preflightDone → Listener.preflightChanged (tile in OverviewPanel)
