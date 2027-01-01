@@ -41,6 +41,7 @@ class MavenDetectiveBundleTest {
     private static final Pattern KEY_LITERAL = Pattern.compile("\"((?:usage|upgrade|matrix|exclusions|duplicates|confidence|doctor|tile)\\.[a-z0-9.]+)\"");
     private static final Pattern ACTION_ID = Pattern.compile("<action id=\"([^\"]+)\"");
     private static final Pattern XML_KEY = Pattern.compile("(?:key|nameKey|descriptionKey|categoryKey)=\"([^\"]+)\"|<categoryKey>([^<]+)</categoryKey>");
+    private static final Pattern INTERNAL = Pattern.compile("(?i)\\bmodule? [ab]\\d?\\b|\\bgate \\d");
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{(\\d)");
 
     @AfterEach
@@ -160,6 +161,21 @@ class MavenDetectiveBundleTest {
             n++;
         }
         return n;
+    }
+
+    /** „Modul A“ heißt es nur in den Kommentaren; der Nutzer kennt die Namen der Seiten. */
+    @Test
+    void texteNennenKeineInternenNamen() throws IOException {
+        Set<String> found = new TreeSet<>();
+        for (Path file : List.of(ENGLISH, GERMAN)) {
+            Properties texts = load(file);
+            for (String key : texts.stringPropertyNames()) {
+                if (INTERNAL.matcher(texts.getProperty(key)).find()) {
+                    found.add(file.getFileName() + " " + key);
+                }
+            }
+        }
+        assertEquals(Set.of(), found);
     }
 
     @Test

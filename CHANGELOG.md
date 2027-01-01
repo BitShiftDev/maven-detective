@@ -41,6 +41,7 @@
 - The card of the *Build Doctor* opens at the top. Until now, a card with long texts could open scrolled down.
 - The field *Artifact* in the *Upgrade Simulator* is only as high as its text needs, and the text stands in the middle. Until now the field filled the whole row.
 - If the version comes from a profile, the *Upgrade Simulator* and its result tab link to the place in the POM instead of showing the full path of the file.
+- CLI: the help says what each command does, without internal names such as “module A”.
 
 ## [0.1.8] - 2026-12-26
 
