@@ -1,8 +1,14 @@
 package io.github.bitshiftdev.mavendetective.idea;
 
 import com.intellij.openapi.actionSystem.AnAction;
+import com.intellij.ide.DataManager;
+import com.intellij.ide.impl.HeadlessDataManager;
+import com.intellij.openapi.actionSystem.CommonDataKeys;
+import com.intellij.openapi.editor.Editor;
+import com.intellij.openapi.fileEditor.FileEditorManager;
 import com.intellij.openapi.ui.DialogWrapper;
 import com.intellij.openapi.util.Disposer;
+import com.intellij.pom.Navigatable;
 import com.intellij.testFramework.TestActionEvent;
 import com.intellij.ui.UiInterceptors;
 import com.intellij.ui.components.JBList;
@@ -16,7 +22,12 @@ import org.jetbrains.annotations.NotNull;
 
 import javax.swing.DefaultListModel;
 import javax.swing.JComponent;
+import javax.swing.JLabel;
+import javax.swing.text.JTextComponent;
+import java.awt.Color;
+import java.awt.Component;
 import java.awt.Point;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiConsumer;
@@ -184,6 +195,20 @@ public class RightClickTest extends ChangeTestCase {
         assertEquals("alt", history.getSelectedValue().name());
         Clicks.right(history, Clicks.below(history));
         assertTrue(history.isSelectionEmpty());
+    }
+
+    /** Nach einer gewählten Zeile zeichnete der Renderer auch die anderen blau. */
+    public void testNurDieGewaehlteZeileDesVerlaufsIstBlau() {
+        BuildDoctorPanel panel = new BuildDoctorPanel(getProject());
+        Disposer.register(getTestRootDisposable(), panel);
+        JBList<BuildDoctorService.Run> history = history(panel);
+        history.setBackground(Color.WHITE);
+        history.setSelectionBackground(Color.BLUE);
+
+        for (boolean selected : new boolean[] {false, true, false}) {
+            Component row = history.getCellRenderer().getListCellRendererComponent(history, run("x"), 0, selected, false);
+            assertEquals(selected ? Color.BLUE : Color.WHITE, row.getBackground());
+        }
     }
 
     private static BuildDoctorService.Run run(String name) {

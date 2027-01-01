@@ -36,6 +36,7 @@
 - *Copy* in the context menu of *Why This Version?* and of the history in the *Build Doctor* takes the row you right-click. Until now it took the row selected before.
 - The introductions of *Upgrade Simulator* and *Exclusions* show `<dependency>`, `<parent>` and `<exclusion>` again instead of fragments such as `lt;exclusiongt;`.
 - The diagnosis of a runtime conflict names the page *Why This Version?* without the internal name “module A”. The descriptions of the two inspections no longer contain such names either.
+- The history of the *Build Doctor* marks only the selected run. Until now, all rows turned blue after the first selection.
 
 ## [0.1.8] - 2026-12-26
 

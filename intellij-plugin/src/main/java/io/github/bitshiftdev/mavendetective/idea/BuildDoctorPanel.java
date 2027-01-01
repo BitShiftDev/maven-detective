@@ -636,7 +636,8 @@ public final class BuildDoctorPanel extends DetectivePanel implements BuildDocto
             bottom.getListCellRendererComponent(list, run, index, selected, focus);
             bottom.setIpad(new Insets(0, pad.left + icon(run).getIconWidth() + top.getIconTextGap(), pad.bottom, pad.right));
             bottom.setVisible(historyDetails(run) != null);
-            panel.setBackground(top.getBackground());
+            // Nicht von einer der Zeilen: Ohne Auswahl haben sie keine eigene Farbe und nennen die des Panels vom letzten Mal
+            panel.setBackground(selected ? list.getSelectionBackground() : list.getBackground());
             panel.setToolTipText(historyTooltip(run));
             panel.getAccessibleContext().setAccessibleName(historyText(run));
             return panel;
