@@ -130,6 +130,45 @@ public class UpgradeFlowTest extends PomFixtureTestCase {
         assertTrue(editor.isValid());
     }
 
+    public void testMehrereHeutigeVersionenSimulierenGleichMitDerHoechstenLokalen() throws Exception {
+        repoPom("org.up", "bom", "1.0");
+        repoPom("org.up", "bom", "2.0");
+        writePom("""
+                <project>
+                  <modelVersion>4.0.0</modelVersion>
+                  <groupId>org.example</groupId>
+                  <artifactId>parent</artifactId>
+                  <version>1</version>
+                  <packaging>pom</packaging>
+                  <modules><module>a</module><module>b</module></modules>
+                </project>
+                """);
+        bomModule("a", "2.0");
+        bomModule("b", "1.0");
+        UpgradeSimulatorPanel panel = new UpgradeSimulatorPanel(getProject());   // die Versionen von heute laden noch
+        Disposer.register(getTestRootDisposable(), panel);
+
+        panel.show("org.up", "bom");
+
+        PlatformTestUtil.waitWithEventsDispatching("simuliert nicht", () -> panel.result() != null && !panel.isBusy(), 20);
+        assertEquals("2.0", panel.result().getRequest().getVersion());
+        assertEquals(1, panel.result().getSteps().size());
+        assertEquals(root.resolve("b").resolve("pom.xml").toString(), panel.result().getSteps().get(0).getFile());
+    }
+
+    private void bomModule(String name, String bom) throws Exception {
+        write(root.resolve(name).resolve("pom.xml"), """
+                <project>
+                  <modelVersion>4.0.0</modelVersion>
+                  <parent><groupId>org.example</groupId><artifactId>parent</artifactId><version>1</version></parent>
+                  <artifactId>%s</artifactId>
+                  <dependencyManagement><dependencies><dependency>
+                    <groupId>org.up</groupId><artifactId>bom</artifactId><version>%s</version><type>pom</type><scope>import</scope>
+                  </dependency></dependencies></dependencyManagement>
+                </project>
+                """.formatted(name, bom));
+    }
+
     public void testFeldArtifactIstBreitNichtHoeherAlsNoetig() {
         UpgradeSimulatorPanel panel = panel();
         panel.setSize(JBUI.scale(1400), JBUI.scale(400));

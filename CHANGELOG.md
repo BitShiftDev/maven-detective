@@ -42,6 +42,7 @@
 - The field *Artifact* in the *Upgrade Simulator* is only as high as its text needs, and the text stands in the middle. Until now the field filled the whole row. It also keeps its border when the tool window changes its size.
 - If the version comes from a profile, the *Upgrade Simulator* and its result tab link to the place in the POM instead of showing the full path of the file.
 - CLI: the help says what each command does, without internal names such as “module A”.
+- If modules use different versions of an artifact, a parent or a BOM, the *Upgrade Simulator* names all of them as the current ones, or the lowest and the highest, and suggests a newer version as soon as one module is below it. Until now it only knew the version of one module.
 
 ## [0.1.8] - 2026-12-26
 
