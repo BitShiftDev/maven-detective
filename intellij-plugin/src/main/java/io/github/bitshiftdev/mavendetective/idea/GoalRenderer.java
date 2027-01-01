@@ -1,0 +1,72 @@
+package io.github.bitshiftdev.mavendetective.idea;
+
+import com.intellij.ui.SimpleColoredComponent;
+import com.intellij.ui.SimpleTextAttributes;
+import com.intellij.ui.components.JBLabel;
+import com.intellij.util.ui.JBUI;
+import com.intellij.util.ui.UIUtil;
+import io.github.bitshiftdev.mavendetective.idea.ui.DetectiveColors;
+import org.jetbrains.annotations.Nls;
+import org.jetbrains.annotations.NotNull;
+
+import javax.swing.JList;
+import javax.swing.JPanel;
+import javax.swing.ListCellRenderer;
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Component;
+
+/** Zeile im Popup „Goal ausführen“: links der Name mit den getroffenen Stellen, rechts, was es ist. */
+final class GoalRenderer extends JPanel implements ListCellRenderer<GoalEntries.Hit> {
+
+    private final SimpleColoredComponent name = new SimpleColoredComponent();
+    private final JBLabel kind = new JBLabel();
+
+    GoalRenderer() {
+        super(new BorderLayout(JBUI.scale(16), 0));
+        setBorder(JBUI.Borders.empty(3, 12));
+        name.setOpaque(false);
+        name.setIpad(JBUI.emptyInsets());
+        add(name, BorderLayout.CENTER);
+        add(kind, BorderLayout.EAST);
+    }
+
+    @Override
+    public Component getListCellRendererComponent(JList<? extends GoalEntries.Hit> list, GoalEntries.Hit hit, int index,
+                                                  boolean selected, boolean focused) {
+        // Die Liste hat nie den Fokus, ihre Auswahl gilt trotzdem für Enter: Sie sieht deshalb immer aktiv aus
+        setBackground(selected ? UIUtil.getListSelectionBackground(true) : list.getBackground());
+        Color foreground = UIUtil.getListForeground(selected, true);
+        name.clear();
+        String text = hit.entry().name();
+        int from = 0;
+        for (NameMatch.Range r : hit.ranges()) {
+            append(text.substring(from, r.start()), SimpleTextAttributes.STYLE_PLAIN, foreground);
+            append(text.substring(r.start(), r.end()), SimpleTextAttributes.STYLE_SEARCH_MATCH, foreground);
+            from = r.end();
+        }
+        append(text.substring(from), SimpleTextAttributes.STYLE_PLAIN, foreground);
+        kind.setText(kind(hit.entry()));
+        kind.setForeground(selected ? foreground : DetectiveColors.SECONDARY);
+        getAccessibleContext().setAccessibleName(spoken(hit.entry()));
+        return this;
+    }
+
+    private void append(@Nls String text, int style, Color foreground) {
+        if (!text.isEmpty()) {
+            name.append(text, new SimpleTextAttributes(style, foreground));
+        }
+    }
+
+    /** So liest ein Screenreader den Eintrag vor. */
+    static @Nls @NotNull String spoken(@NotNull GoalEntry entry) {
+        return entry.name() + ", " + kind(entry);
+    }
+
+    private static @Nls String kind(GoalEntry entry) {
+        return switch (entry) {
+            case GoalEntry.Phase ignored -> MavenDetectiveBundle.message("goal.kind.phase");
+            case GoalEntry.Configuration ignored -> MavenDetectiveBundle.message("goal.kind.configuration");
+        };
+    }
+}

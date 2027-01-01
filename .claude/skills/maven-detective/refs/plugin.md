@@ -19,7 +19,11 @@ command in history = IdeMaven.command(…, process): IDE settings only if StartL
 snapshot offline = -o/--offline seen on the started process (IdeMaven.started → StartedRun), NEVER general settings; line unreadable ⇒ only goals count, else null (no change reported)
 tests with a real start: FakeMavenTestCase: MavenStartTest, MavenLauncherTest (fake bin/mvn writes its arguments)
 
-[starting goals] (no UI yet)
+[starting goals]
+popup: RunGoalAction (+ InRoot) → GoalPanel; GoalEntries/GoalEntry/NameMatch (search) + GoalTarget/GoalTargets (target) = pure, no Swing, no IDE API; GoalPanel loads in background, reloads after each sync
+popup keys = InputMap/ActionMap of the search field (never type a character, testable via SwingUtilities.processKeyBindings); start only after closing, invokeLater nonModal
+shortcuts: $default is inherited by macOS keymaps with Ctrl↔Meta swapped ⇒ plugin.xml removes meta alt R; Maven Helper first: GoalShortcuts via ActionPromoter
+IdeMaven.pomOf: findContainingProject needs the imported IDE module and misses excluded folders ⇒ falls back to parent folders
 MavenLauncher.plan(project, LaunchRequest, Caret) off EDT → LaunchPlan.Ready | Blocked(reason, open placeholders); MavenLauncher.start(project, Ready, executor Run|Debug)
 LaunchPlanner + LaunchPlaceholders + ReactorModule/ModuleSelectors/MavenArguments: pure, no IDE API; IdeMaven.launchContext/start = Maven API, EditorClasses = PSI via UAST (Java + Kotlin, no Kotlin dependency)
 start dir = root aggregator, ALWAYS list submodules in -pl (Maven 3 builds only the aggregator for -pl :group, Maven 4 its modules too); -N + -pl fails in Maven 3 ⇒ module dir or reason; own -pl/-f in the command ⇒ nothing added

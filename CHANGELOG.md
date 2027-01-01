@@ -7,6 +7,13 @@
 
 ## [Unreleased]
 
+### Added
+
+- *Run Goal…* opens a popup that finds a lifecycle phase or a saved Maven run configuration with a few letters and starts it, without the mouse. Abbreviations work as everywhere in the IDE: `ptr` finds `process-test-resources`. Enter starts it with Run, Shift+Enter with Debug.
+- The popup always says what is built, and Tab switches it: the module, the module with the modules it needs, the module with the modules that depend on it, or the whole build from the root. The module comes from the selection in the *Project* or *Maven* tool window, which can be several modules, otherwise from the open file. Run configurations start exactly as they are saved.
+- If something cannot be started, for example because the project is still loading, the popup says why and stays open.
+- The shortcuts are `Ctrl+Alt+R` for the module and `Ctrl+Alt+Shift+R` for the root (*Run Goal in Root…*) on Windows and Linux. On macOS both actions have no default shortcut, because the IDE uses these keys itself. While the plugin Maven Helper is active, its popup keeps these keys, unless you assign your own shortcut to the actions. Both are also at the top of the menu *Maven* in the *Project* tool window and the editor, and in the context menu of the modules in the *Maven* tool window.
+
 ### Fixed
 
 - A second *Rebuild* quick fix in a row keeps the option of the first one. After *Rebuild with `-am`* and then *Rebuild with `-U`*, Maven gets both options, each as its own argument. Options and multi-module directory of the run configuration are kept as well.
