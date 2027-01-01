@@ -6,6 +6,7 @@ import com.intellij.openapi.actionSystem.AnAction;
 import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.actionSystem.CommonDataKeys;
 import com.intellij.openapi.actionSystem.DataContext;
+import com.intellij.openapi.actionSystem.PlatformCoreDataKeys;
 import com.intellij.openapi.actionSystem.PlatformDataKeys;
 import com.intellij.openapi.fileEditor.FileEditorManager;
 import com.intellij.openapi.project.DumbAware;
@@ -43,6 +44,8 @@ public class RunGoalAction extends AnAction implements DumbAware, ActionPromoter
 
     private RunGoalAction(@NotNull LaunchTarget start) {
         this.start = start;
+        // Ein Popup ist für die IDE ein modaler Kontext. Nur diese Aktionen sollen darin gelten, nicht alle Kürzel der IDE
+        setEnabledInModalContext(true);
     }
 
     @Override
@@ -54,7 +57,8 @@ public class RunGoalAction extends AnAction implements DumbAware, ActionPromoter
     public void update(@NotNull AnActionEvent e) {
         MavenDetectiveBundle.localize(this, e.getPresentation());
         Project project = e.getProject();
-        e.getPresentation().setEnabledAndVisible(project != null && IdeMaven.isMavenProject(project));
+        boolean dialog = Boolean.TRUE.equals(e.getData(PlatformCoreDataKeys.IS_MODAL_CONTEXT)) && e.getData(GoalPanel.KEY) == null;
+        e.getPresentation().setEnabledAndVisible(project != null && !dialog && IdeMaven.isMavenProject(project));
     }
 
     @Override

@@ -1,14 +1,15 @@
 package io.github.bitshiftdev.mavendetective.idea;
 
-import com.intellij.ide.IdeEventQueue;
 import com.intellij.openapi.actionSystem.ActionGroup;
 import com.intellij.openapi.actionSystem.ActionManager;
+import com.intellij.openapi.actionSystem.ActionUiKind;
 import com.intellij.openapi.actionSystem.AnAction;
 import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.actionSystem.CommonDataKeys;
 import com.intellij.openapi.actionSystem.DataContext;
 import com.intellij.openapi.actionSystem.DefaultActionGroup;
 import com.intellij.openapi.actionSystem.KeyboardShortcut;
+import com.intellij.openapi.actionSystem.PlatformCoreDataKeys;
 import com.intellij.openapi.actionSystem.Presentation;
 import com.intellij.openapi.actionSystem.Separator;
 import com.intellij.openapi.actionSystem.Shortcut;
@@ -17,23 +18,17 @@ import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.keymap.Keymap;
 import com.intellij.openapi.keymap.KeymapManager;
 import com.intellij.openapi.keymap.ex.KeymapManagerEx;
-import com.intellij.openapi.keymap.impl.ActionProcessor;
-import com.intellij.openapi.keymap.impl.IdeKeyEventDispatcher;
 import com.intellij.openapi.keymap.impl.KeymapImpl;
 import com.intellij.openapi.keymap.impl.KeymapImplKt;
 import com.intellij.openapi.project.DumbAwareAction;
 import com.intellij.openapi.util.Disposer;
 import com.intellij.openapi.util.JDOMUtil;
 import com.intellij.openapi.vfs.VirtualFile;
-import com.intellij.testFramework.TestActionEvent;
 import org.jdom.Element;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.idea.maven.project.MavenProjectsManager;
 
-import javax.swing.JPanel;
 import javax.swing.KeyStroke;
-import java.awt.event.InputEvent;
-import java.awt.event.KeyEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -50,7 +45,6 @@ public class GoalShortcutsTest extends PomFixtureTestCase {
     private static final Shortcut CTRL_ALT_SHIFT_R = shortcut("control alt shift R");
 
     private Keymap before;
-    private final List<String> opened = new ArrayList<>();
 
     @Override
     protected void setUp() throws Exception {
@@ -159,24 +153,8 @@ public class GoalShortcutsTest extends PomFixtureTestCase {
         manager.addManagedFilesOrUnignoreNoUpdate(List.of(pom));
     }
 
-    /** IDs der Aktionen, die der Tastendruck ausführt: so, wie die IDE ihn verteilt, nur ohne sie auszuführen. */
     private List<String> press(String keystroke) {
-        KeyStroke key = KeyStroke.getKeyStroke(keystroke);
-        JPanel source = new JPanel();
-        KeyEvent event = new KeyEvent(source, KeyEvent.KEY_PRESSED, System.currentTimeMillis(), key.getModifiers(), key.getKeyCode(), 'r');
-        IdeKeyEventDispatcher dispatcher = IdeEventQueue.getInstance().getKeyEventDispatcher();
-        DataContext context = SimpleDataContext.builder().add(CommonDataKeys.PROJECT, getProject()).build();
-        dispatcher.getContext().setInputEvent(event);
-        dispatcher.getContext().setDataContext(context);
-        dispatcher.updateCurrentContext(source, new KeyboardShortcut(key, null));
-        opened.clear();
-        dispatcher.processAction(event, new ActionProcessor() {
-            @Override
-            public void performAction(@NotNull InputEvent inputEvent, @NotNull AnAction action, @NotNull AnActionEvent e) {
-                opened.add(ActionManager.getInstance().getId(action));
-            }
-        });
-        return List.copyOf(opened);
+        return IdeKeys.press(keystroke, SimpleDataContext.getProjectContext(getProject()), false, false);
     }
 
     public void testOhneMavenHelperOeffnetUnserPopup() throws Exception {
@@ -223,6 +201,15 @@ public class GoalShortcutsTest extends PomFixtureTestCase {
         assertEquals(List.of(MODULE), press("meta alt R"));
     }
 
+    /** In einem Dialog öffnet sich kein Popup, auch wenn die Aktionen im eigenen Popup gelten. */
+    @SuppressWarnings("removal")
+    public void testNichtInEinemDialog() throws Exception {
+        mavenProject();
+        // Den modalen Kontext leitet die IDE sonst aus dem Fenster ab, das es im Test nicht gibt
+        DataContext dialog = id -> CommonDataKeys.PROJECT.is(id) ? getProject() : PlatformCoreDataKeys.IS_MODAL_CONTEXT.is(id) ? true : null;
+        assertEquals(List.of(false, false), List.of(visible(MODULE, dialog), visible(ROOT, dialog)));
+    }
+
     // --- Menüs ---
 
     public void testGanzObenInBeidenMenues() {
@@ -243,9 +230,13 @@ public class GoalShortcutsTest extends PomFixtureTestCase {
     }
 
     private boolean visible(String id) throws Exception {
+        return visible(id, SimpleDataContext.getProjectContext(getProject()));
+    }
+
+    private boolean visible(String id, DataContext context) throws Exception {
         AnAction action = ActionManager.getInstance().getAction(id);
         Presentation shown = new Presentation();
-        AnActionEvent event = TestActionEvent.createTestEvent(action, SimpleDataContext.getProjectContext(getProject()), null);
+        AnActionEvent event = AnActionEvent.createEvent(action, context, null, "test", ActionUiKind.NONE, null);
         ApplicationManager.getApplication().executeOnPooledThread(() -> ApplicationManager.getApplication().runReadAction(
                 () -> action.update(event))).get(30, TimeUnit.SECONDS);
         shown.copyFrom(event.getPresentation());

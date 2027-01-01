@@ -21,6 +21,7 @@ tests with a real start: FakeMavenTestCase: MavenStartTest, MavenLauncherTest (f
 
 [starting goals]
 popup: RunGoalAction (+ InRoot) → GoalPanel; GoalEntries/GoalEntry/NameMatch (search) + GoalTarget/GoalTargets (target) = pure, no Swing, no IDE API; GoalPanel loads in background, reloads after each sync
+popup = modal context for the IDE: only actions with setEnabledInModalContext work inside (RunGoalAction does, but is off in real dialogs)
 popup keys = InputMap/ActionMap of the search field (never type a character, testable via SwingUtilities.processKeyBindings); start only after closing, invokeLater nonModal
 shortcuts: $default is inherited by macOS keymaps with Ctrl↔Meta swapped ⇒ plugin.xml removes meta alt R; Maven Helper first: GoalShortcuts via ActionPromoter
 IdeMaven.pomOf: findContainingProject needs the imported IDE module and misses excluded folders ⇒ falls back to parent folders

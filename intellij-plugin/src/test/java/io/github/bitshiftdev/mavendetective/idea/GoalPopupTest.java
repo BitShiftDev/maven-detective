@@ -2,8 +2,6 @@ package io.github.bitshiftdev.mavendetective.idea;
 
 import com.intellij.execution.RunManager;
 import com.intellij.execution.RunnerAndConfigurationSettings;
-import com.intellij.openapi.actionSystem.ActionUiKind;
-import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.actionSystem.CommonDataKeys;
 import com.intellij.openapi.actionSystem.DataContext;
 import com.intellij.openapi.actionSystem.PlatformDataKeys;
@@ -164,11 +162,11 @@ public class GoalPopupTest extends GoalPopupTestCase {
         openFor(editor(file("core/src/main/java/A.java")));
         type("ver");
         DataContext inside = SimpleDataContext.builder().add(CommonDataKeys.PROJECT, getProject()).add(GoalPanel.KEY, panel).build();
-        for (RunGoalAction action : List.of(new RunGoalAction.InRoot(), new RunGoalAction())) {
-            action.actionPerformed(AnActionEvent.createEvent(action, inside, null, "test", ActionUiKind.NONE, null));
-            assertEquals(action instanceof RunGoalAction.InRoot ? "Target: root, all modules" : "Target: core", target());
-            assertEquals("ver", panel.search.getText());
-        }
+        assertEquals(List.of("MavenDetective.RunGoalInRoot"), IdeKeys.press("control alt shift R", inside, popup.isModalContext(), true));
+        assertEquals("Target: root, all modules", target());
+        assertEquals(List.of("MavenDetective.RunGoal"), IdeKeys.press("control alt R", inside, popup.isModalContext(), true));
+        assertEquals("Target: core", target());
+        assertEquals("ver", panel.search.getText());
     }
 
     public void testModulDerOffenenDatei() throws Exception {
