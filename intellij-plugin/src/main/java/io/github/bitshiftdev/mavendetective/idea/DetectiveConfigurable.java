@@ -49,6 +49,10 @@ public final class DetectiveConfigurable implements SearchableConfigurable {
     private JBCheckBox snapshots;
     private TextFieldWithBrowseButton snapshotDir;
     private JBCheckBox usageViaStarters;
+    private JBCheckBox dependenciesTab;
+    private JComponent dependenciesTabOff;
+    /** Was der Schalter zuletzt ohne Zutun des Nutzers zeigte: Nur wer ihn umlegt, trifft eine eigene Wahl. */
+    private boolean dependenciesTabShown;
     private JBCheckBox foldDownloads;
     private JBCheckBox preflight;
     private JBTextField preflightNexus;
@@ -74,6 +78,8 @@ public final class DetectiveConfigurable implements SearchableConfigurable {
         notifyRedBuild = new JBCheckBox(MavenDetectiveBundle.message("settings.notify"));
         rebuildAfterFix = new JBCheckBox(MavenDetectiveBundle.message("settings.rebuild"));
         previewPomFixes = new JBCheckBox(MavenDetectiveBundle.message("settings.preview"));
+        dependenciesTab = new JBCheckBox(MavenDetectiveBundle.message("settings.dependencies.tab"));
+        dependenciesTabOff = comment(MavenDetectiveBundle.message("settings.dependencies.tab.maven.helper"));
         foldDownloads = new JBCheckBox(MavenDetectiveBundle.message("settings.fold.downloads"));
         snapshots = new JBCheckBox(MavenDetectiveBundle.message("settings.snapshots"));
         snapshotDir = new TextFieldWithBrowseButton();
@@ -127,6 +133,9 @@ public final class DetectiveConfigurable implements SearchableConfigurable {
                 .addComponent(new TitledSeparator(MavenDetectiveBundle.message("settings.group.pom")))
                 .addComponent(indent(previewPomFixes))
                 .addComponent(comment(MavenDetectiveBundle.message("settings.preview.comment")))
+                .addComponent(indent(dependenciesTab))
+                .addComponent(comment(MavenDetectiveBundle.message("settings.dependencies.tab.comment")))
+                .addComponent(dependenciesTabOff)
                 .addComponent(indent(usageViaStarters))
                 .addComponent(comment(MavenDetectiveBundle.message("settings.starters.comment")))
                 .addComponent(new TitledSeparator(MavenDetectiveBundle.message("settings.group.editor")))
@@ -152,6 +161,7 @@ public final class DetectiveConfigurable implements SearchableConfigurable {
                 || previewPomFixes.isSelected() != s.isPreviewPomFixes()
                 || snapshots.isSelected() != s.isSnapshots()
                 || !Objects.equals(snapshotDir.getText().trim(), s.getSnapshotDir())
+                || dependenciesTab.isSelected() != dependenciesTabShown
                 || usageViaStarters.isSelected() != s.isUsageViaStarters()
                 || preflight.isSelected() != s.isPreflight()
                 || !Objects.equals(preflightNexus.getText().trim(), s.getPreflightNexus())
@@ -179,6 +189,10 @@ public final class DetectiveConfigurable implements SearchableConfigurable {
         s.setPreviewPomFixes(previewPomFixes.isSelected());
         s.setSnapshots(snapshots.isSelected());
         s.setSnapshotDir(dir);
+        if (dependenciesTab.isSelected() != dependenciesTabShown) {
+            s.setDependenciesTab(dependenciesTab.isSelected());
+            showDependenciesTab(s);
+        }
         s.setUsageViaStarters(usageViaStarters.isSelected());
         s.setFoldDownloads(foldDownloads.isSelected());
         s.setPreflight(preflight.isSelected());
@@ -197,12 +211,19 @@ public final class DetectiveConfigurable implements SearchableConfigurable {
         snapshots.setSelected(s.isSnapshots());
         snapshotDir.setText(s.getSnapshotDir());
         snapshotDir.setEnabled(s.isSnapshots());
+        showDependenciesTab(s);
         usageViaStarters.setSelected(s.isUsageViaStarters());
         foldDownloads.setSelected(s.isFoldDownloads());
         preflight.setSelected(s.isPreflight());
         preflightNexus.setText(s.getPreflightNexus());
         preflightNexus.setEnabled(s.isPreflight());
         firstStepsDone.setText("");
+    }
+
+    private void showDependenciesTab(DetectiveSettings s) {
+        dependenciesTabShown = s.isDependenciesTab();
+        dependenciesTab.setSelected(dependenciesTabShown);
+        dependenciesTabOff.setVisible(s.isDependenciesTabOffForMavenHelper());
     }
 
     @Override

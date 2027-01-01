@@ -44,6 +44,14 @@ import java.util.function.Supplier;
 /** Führt Quick-Fixes in der IDE aus. */
 final class FixRunner {
 
+    /** Was der Editor nach einer geschriebenen POM-Änderung zeigt. */
+    enum Then {
+        /** Die erste geänderte Stelle im Text. */
+        SHOW_CHANGE,
+        /** Was er vorher zeigte; die Änderung kam aus einem Editor-Tab, in dem der Nutzer weiterarbeitet. */
+        STAY
+    }
+
     private FixRunner() {
     }
 
@@ -446,7 +454,7 @@ final class FixRunner {
      * Vorschau abgeschaltet, erscheint sie trotzdem, wenn das Ergebnis unvollständig oder riskant ist; sonst steht die
      * Wirkung in der Meldung danach. Hat sich eine der POMs seit der Berechnung geändert, wird nichts geschrieben.
      */
-    static int editPoms(Project project, SimulatedChange change, String command) {
+    static int editPoms(Project project, SimulatedChange change, String command, Then then) {
         PomChanges.Plan plan = plan(change.fixes());
         if (plan.isEmpty()) {
             reportProblems(project, plan);
@@ -461,7 +469,7 @@ final class FixRunner {
             return 0;
         }
         return write(project, plan, () -> plan(change.fixes()), command,
-                preview ? List.of() : EffectText.lines(change.effect()));
+                preview ? List.of() : EffectText.lines(change.effect()), then);
     }
 
     private static int editPoms(Project project, List<FixAction> fixes, String command, boolean previewed,
@@ -482,7 +490,7 @@ final class FixRunner {
         if (!previewed && PomChanges.isPreviewEnabled() && !PomChangePreviewDialog.confirm(project, plan, command, null)) {
             return 0;
         }
-        return write(project, plan, replan, command, List.of());
+        return write(project, plan, replan, command, List.of(), Then.SHOW_CHANGE);
     }
 
     private static void reportProblems(Project project, PomChanges.Plan plan) {
@@ -498,7 +506,7 @@ final class FixRunner {
 
     /** @param effect Zeilen, die nach dem Schreiben zusätzlich in der Meldung stehen */
     private static int write(Project project, PomChanges.Plan plan, Supplier<PomChanges.Plan> replan, String command,
-                             List<String> effect) {
+                             List<String> effect, Then then) {
         // Hat sich ein Dokument seit der Vorschau geändert (Editor-Tab ist nicht modal), nichts schreiben
         PomChanges.Plan now = replan.get();
         if (!sameTexts(plan, now)) {
@@ -535,7 +543,9 @@ final class FixRunner {
                     }
                 }
             });
-            openLocation(project, first.file() + ":" + first.firstLine());
+            if (then == Then.SHOW_CHANGE) {
+                openLocation(project, first.file() + ":" + first.firstLine());
+            }
         }, command, null);
         for (Document d : docs) {
             FileDocumentManager.getInstance().saveDocument(d);

@@ -125,6 +125,8 @@
         <fileEditorProvider implementation="io.github.bitshiftdev.mavendetective.idea.UpgradeResultEditor$Provider"/>
         <!-- Konflikt-Matrix als Editor-Tab: viele Module brauchen Breite, die das Tool-Window nicht hat -->
         <fileEditorProvider implementation="io.github.bitshiftdev.mavendetective.idea.ConflictMatrixEditor$Provider"/>
+        <!-- Tab „Dependencies“ neben dem Text jeder pom.xml (Einstellung; ohne eigene Wahl aus, solange Maven Helper aktiv ist) -->
+        <fileEditorProvider implementation="io.github.bitshiftdev.mavendetective.idea.DependenciesEditor$Provider"/>
         <intentionAction>
             <language>XML</language>
             <className>io.github.bitshiftdev.mavendetective.idea.WhyThisVersionIntention</className>

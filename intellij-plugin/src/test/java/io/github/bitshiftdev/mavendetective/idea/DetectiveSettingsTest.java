@@ -1,5 +1,6 @@
 package io.github.bitshiftdev.mavendetective.idea;
 
+import com.intellij.util.xmlb.XmlSerializer;
 import io.github.bitshiftdev.mavendetective.core.snapshot.SnapshotStore;
 import org.junit.jupiter.api.Test;
 
@@ -46,6 +47,21 @@ class DetectiveSettingsTest {
         assertEquals("https://nexus.corp.example/maven", s.getPreflightNexus());
         state.preflightNexus = null;   // alte XML ohne Feld
         assertEquals("", s.getPreflightNexus());
+    }
+
+    /** Ohne eigene Wahl steht nichts in der Datei, sonst entschiede nach einem Neustart nicht mehr Maven Helper. */
+    @Test
+    void tabDependenciesStehtNurMitEigenerWahlInDerDatei() {
+        DetectiveSettings.State state = new DetectiveSettings.State();
+        assertNull(reloaded(state).dependenciesTab);
+        state.dependenciesTab = false;
+        assertEquals(Boolean.FALSE, reloaded(state).dependenciesTab);
+        state.dependenciesTab = true;
+        assertEquals(Boolean.TRUE, reloaded(state).dependenciesTab);
+    }
+
+    private static DetectiveSettings.State reloaded(DetectiveSettings.State state) {
+        return XmlSerializer.deserialize(XmlSerializer.serialize(state), DetectiveSettings.State.class);
     }
 
     @Test

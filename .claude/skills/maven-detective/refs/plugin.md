@@ -38,6 +38,8 @@ A1 reversed tree = ReverseDependencies (lazy; parents of ALL occurrences(key), b
 A1 JarSizes via ModuleClasspath in background (Page.measure), only while shown; null = no own JAR (displaced, duplicate, class directory, types without classes such as pom/zip), missing file has its own text
 A1 trees = ui/LazyTreeModel (children asked on expand; new data ⇒ new model, NEVER DefaultMutableTreeNode for whole trees); search = DependencyTreeSearch (MAX_OPENED hits expanded, status line says so)
 tests: IdeMaven.useTreesForTests(modules, trees) + useForTests(root, repo)
+A1 editor tab: DependenciesEditor (fileEditorProvider, PLACE_AFTER_DEFAULT_EDITOR; accept = any local pom.xml + imported modules with other names, never reads) holds DependenciesPanel(project, file) = Place.EDITOR: fixed module, no combo, loads only while selected or showing (outdate() → catchUp(); selectNotify + SHOWING_CHANGED), extra States NOT_IMPORTED/IMPORT_FAILED/NO_MODULE from AnalysisResults.isMavenLoading/hasMavenLoaded (IdeMaven.onLoading = MavenSyncListener, ends also after failure); changes with FixRunner.Then.STAY
+A1 tab setting: DetectiveSettings.dependenciesTab Boolean, null = no own choice ⇒ on unless MavenHelper.isActive(); DetectiveConfigurable stores it only if the user flips the box
 A2 ConflictMatrixPanel: row-header JBTable + DetectiveColors.versionBackground; cell context menu via DetectivePanel.rows(scroll, popupOn, extraActions, …); double-click → DependenciesPanel.show; after pin IdeMaven.reimport
 A2 state = ConflictMatrixService (project service, EDT): owns compute(project, cancel) + matrix + AnalysisResults/PomInsights updates; one run per open/click/import (import only if a view listens); views = Listener (loading/matrixChanged/failed), ensureLoaded() on create; filters/selection per view
 A2 editor tab: ConflictMatrixEditor (fileEditorProvider, MatrixFile extends LightVirtualFile, max one per project found via FileEditorManager.getOpenFiles) holds own ConflictMatrixPanel(project, Place.EDITOR) ⇒ details beside matrix via Responsive.splitter (key MavenDetective.Matrix.editor.split); action MavenDetective.OpenMatrixInEditor (only in tool window, carries selected g:a)
@@ -52,6 +54,8 @@ effect already simulated (SimulatedChange) ⇒ editPoms(project, change, command
 Exclude… (context menu of all views, DependencyView.place() = exact occurrence or null for whole artifact; reverse tree: null if artifact of row comes in via > 1 direct dep), Remove…, Set Version…: ChangeDialog (DialogWrapper, static exclude/remove/setVersion) around ChangePanel subclass (ExcludePanel, RemovePanel, VersionPanel; testable without dialog) + PomSession (no Swing) + DialogBackground (one task at a time, newest wins, ModalityState.any)
 DetectivePanel.Background reports with defaultModalityState ⇒ never arrives while a modal dialog is open; dialogs use DialogBackground
 one-shot Swing Timer: isRunning() is false before its action ran ⇒ own flag
+real editors in tests: FileEditorManagerTestCase (DependenciesEditorTest); closing on file deletion is not wired there; UIUtil.isShowing(c) is always true headless ⇒ c.isShowing()
+dialogs in tests: UiInterceptors.register(new UiInterceptor<>(ChangeDialog.class) {…})
 headless tests: DialogWrapper.show() closes with OK, showAndGet() throws; getTemplatePresentation().setEnabled logs an error ⇒ set in update()
 NEVER change POMs directly via doc.replaceString; switch = DetectiveSettings.previewPomFixes (action MavenDetective.PreviewPomFixes)
 

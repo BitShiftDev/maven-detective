@@ -48,7 +48,7 @@ public class RemoveAndSetVersionTest extends ChangeTestCase {
         contains(text(panel), "org.lib:lib steht in app/pom.xml, Zeile ");
         contains(text(panel), "org.lib:lib wechselt von 2 auf 1, über org.a:a:1");
         assertFalse(text(panel), text(panel).contains("dependencyManagement"));
-        assertEquals(1, FixRunner.editPoms(getProject(), panel.change(), "Test"));
+        assertEquals(1, FixRunner.editPoms(getProject(), panel.change(), "Test", FixRunner.Then.SHOW_CHANGE));
         assertFalse(Files.readString(app).contains("<artifactId>lib</artifactId>"));
         contains(Files.readString(app), "<artifactId>a</artifactId>");
         assertEquals(List.of(vf(app)), reimported);
@@ -62,7 +62,7 @@ public class RemoveAndSetVersionTest extends ChangeTestCase {
         RemovePanel panel = removal(tree().getChildren().get(1));
 
         contains(text(panel), "org.b:b:1 fällt weg.");
-        assertEquals(2, FixRunner.editPoms(getProject(), panel.change(), "Test"));
+        assertEquals(2, FixRunner.editPoms(getProject(), panel.change(), "Test", FixRunner.Then.SHOW_CHANGE));
         assertFalse(Files.readString(app).contains("<artifactId>b</artifactId>"));
         contains(Files.readString(app), "<artifactId>a</artifactId>");
     }
@@ -74,7 +74,7 @@ public class RemoveAndSetVersionTest extends ChangeTestCase {
         RemovePanel panel = removal(tree().getChildren().get(1));
 
         contains(text(panel), "Der Eintrag im dependencyManagement bleibt stehen.");
-        assertEquals(1, FixRunner.editPoms(getProject(), panel.change(), "Test"));
+        assertEquals(1, FixRunner.editPoms(getProject(), panel.change(), "Test", FixRunner.Then.SHOW_CHANGE));
         contains(Files.readString(app), managed);
     }
 
@@ -127,7 +127,7 @@ public class RemoveAndSetVersionTest extends ChangeTestCase {
         contains(text(panel), "Kommt nur transitiv");
         contains(text(panel), "org.b:b:1 verlangt aber 2");
         assertTrue("unter der verlangten Version erscheint die Vorschau immer", panel.change().needsPreview());
-        assertEquals(1, FixRunner.editPoms(getProject(), panel.change(), "Test"));
+        assertEquals(1, FixRunner.editPoms(getProject(), panel.change(), "Test", FixRunner.Then.SHOW_CHANGE));
         contains(Files.readString(root.resolve("pom.xml")), "<dependencyManagement>");
         assertEquals(List.of(vf(root.resolve("pom.xml"))), reimported);
     }
@@ -178,7 +178,7 @@ public class RemoveAndSetVersionTest extends ChangeTestCase {
 
         contains(text(panel), "allein brächte org.lib:lib nicht auf Version 3");
         contains(text(panel), "org.lib:lib wechselt von 2 auf 3");
-        assertEquals(1, FixRunner.editPoms(getProject(), panel.change(), "Test"));
+        assertEquals(1, FixRunner.editPoms(getProject(), panel.change(), "Test", FixRunner.Then.SHOW_CHANGE));
         assertTrue(Files.readString(app).contains("<artifactId>lib-bom</artifactId><version>2</version>"));
     }
 

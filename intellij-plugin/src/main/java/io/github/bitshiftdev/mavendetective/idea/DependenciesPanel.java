@@ -38,6 +38,7 @@ import javax.swing.AbstractAction;
 import javax.swing.JComponent;
 import javax.swing.KeyStroke;
 import java.awt.event.ActionEvent;
+import java.awt.event.HierarchyEvent;
 import java.awt.event.KeyEvent;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -51,6 +52,9 @@ import java.util.function.Supplier;
  * Seite „Warum diese Version?“ im Tab „Dependencies“ (Modul A1): links die Dependencies eines Moduls als Konflikte, Liste
  * oder Baum ({@link DependencyViews}), rechts die Antwort als Zeitleiste ({@link VersionTimeline}) mit klickbaren
  * Stationen bis in Parent-POMs und BOMs und dem Pfad im Baum als Breadcrumb.
+ * <p>
+ * Dieselbe Seite steht auch im Editor-Tab {@link DependenciesEditor} einer POM, fest auf deren Modul. Dort lädt sie erst,
+ * wenn sie zu sehen ist, auch nach einem Import.
  */
 public final class DependenciesPanel extends DetectivePanel {
 
@@ -62,17 +66,25 @@ public final class DependenciesPanel extends DetectivePanel {
     private record Target(@NotNull DepNode node, boolean request) {
     }
 
+    /** Wo die Seite steht; im Editor gehört sie zu einer POM und hat keine Auswahlliste der Module. */
+    enum Place { TOOL_WINDOW, EDITOR }
+
     private static final String SPLIT_KEY = "MavenDetective.Dependencies.split";
+    private static final String EDITOR_SPLIT_KEY = "MavenDetective.Dependencies.editor.split";
     /** Anteil der Ansichten neben bzw. über der Erklärung, solange der Nutzer nichts verschoben hat. */
     private static final float SPLIT_WIDE = 0.45f;
     private static final float SPLIT_NARROW = 0.45f;
 
+    private final Place place;
+    /** POM, neben deren Text die Seite steht; {@code null} im Tool-Window. */
+    private final @Nullable VirtualFile file;
+    /** Nur im Tool-Window gefüllt und zu sehen. */
     private final ComboBox<IdeMaven.ModuleRef> modules = new ComboBox<>();
     private final SearchTextField search;
     private final DependencyViews views;
     private final VersionTimeline details;
     /** Breit: Ansichten links, Erklärung rechts; schmal übereinander. */
-    private final JBSplitter splitter = new JBSplitter(false, SPLIT_KEY, SPLIT_WIDE);
+    private final JBSplitter splitter;
     private final Background trees = background(MavenDetectiveBundle.message("loading.tree"));
     private final Background explanations = background(null);
     private final Background places = background(null);
@@ -85,14 +97,30 @@ public final class DependenciesPanel extends DetectivePanel {
     private @Nullable Path shownPom;
     /** Wohin F4 führen soll, und das Ergebnis, sobald es feststeht. */
     private @Nullable Target target;
-    private @Nullable String place;
+    private @Nullable String targetPlace;
     /** Der Grund für den Abbruch steht schon in der Statuszeile und soll dort bleiben. */
     private boolean aborting;
     /** Die Auswahlliste der Module wird gerade befüllt. */
     private boolean filling;
+    /** Nur im Editor: Der Tab dieser Seite ist gewählt. */
+    private boolean selected;
+    /** Nur im Editor: Was die Seite zeigt, ist überholt; sie lädt beim nächsten Ansehen. */
+    private boolean outdated;
 
     public DependenciesPanel(@NotNull Project project) {
+        this(project, Place.TOOL_WINDOW, null);
+    }
+
+    /** Seite im Editor-Tab von {@code pom}; lädt erst, wenn sie zu sehen ist. */
+    DependenciesPanel(@NotNull Project project, @NotNull VirtualFile pom) {
+        this(project, Place.EDITOR, pom);
+    }
+
+    private DependenciesPanel(@NotNull Project project, @NotNull Place place, @Nullable VirtualFile file) {
         super(project);
+        this.place = place;
+        this.file = file;
+        splitter = new JBSplitter(false, splitKey(), SPLIT_WIDE);
         views = new DependencyViews(project, new ViewsPage());
         search = searchField(MavenDetectiveBundle.message("search.dependencies"), this::applySearch);
         search.getTextEditor().getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_DOWN, 0), "md.results");
@@ -114,7 +142,7 @@ public final class DependenciesPanel extends DetectivePanel {
         actions.add(registered("MavenDetective.CopyMarkdown"));
         actions.addSeparator();
         actions.addAll(views.settings());
-        installToolbar(modules, actions, search);
+        installToolbar(place == Place.EDITOR ? null : modules, actions, search);
 
         details = new VersionTimeline(project);
         details.showMessage(MavenDetectiveBundle.message("why.start"));
@@ -133,10 +161,62 @@ public final class DependenciesPanel extends DetectivePanel {
             /** Günstig: Baum und gezeigte Erklärung nach jedem Import neu, damit keine alte Version stehen bleibt. */
             @Override
             public void mavenImported() {
-                refresh();
+                outdate();
+            }
+
+            /** Was fehlte, fehlt jetzt aus einem anderen Grund: nicht mehr „noch nicht geladen“, sondern gescheitert. */
+            @Override
+            public void mavenLoadingEnded() {
+                if (place == Place.EDITOR && !trees.isRunning() && isUnresolved(views.data().state())) {
+                    outdate();
+                }
             }
         }, this);
-        refresh();
+        if (place == Place.EDITOR) {
+            outdated = true;
+            addHierarchyListener(e -> {
+                if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0) {
+                    catchUp();
+                }
+            });
+        } else {
+            refresh();
+        }
+    }
+
+    private static boolean isUnresolved(ModuleDependencies.State state) {
+        return state != ModuleDependencies.State.LOADED && state != ModuleDependencies.State.EMPTY;
+    }
+
+    boolean isInEditor() {
+        return place == Place.EDITOR;
+    }
+
+    /** Der Editor-Tab dieser Seite ist gewählt oder nicht mehr. Im geteilten Editor bleibt die Seite auch dann zu sehen. */
+    void setSelected(boolean selected) {
+        this.selected = selected;
+        catchUp();
+    }
+
+    boolean isSelected() {
+        return selected;
+    }
+
+    /** Alles neu laden: im Editor erst, wenn die Seite zu sehen ist. */
+    void outdate() {
+        if (place == Place.TOOL_WINDOW) {
+            refresh();
+            return;
+        }
+        outdated = true;
+        trees.cancel();   // läse womöglich noch den alten Stand
+        catchUp();
+    }
+
+    private void catchUp() {
+        if (outdated && (selected || isShowing())) {
+            refresh();
+        }
     }
 
     /** Was die Ansichten von dieser Seite brauchen. */
@@ -158,7 +238,7 @@ public final class DependenciesPanel extends DetectivePanel {
 
         @Override
         public @Nullable String location() {
-            return place;
+            return targetPlace;
         }
 
         @Override
@@ -184,7 +264,8 @@ public final class DependenciesPanel extends DetectivePanel {
         public void exclude(@NotNull DepNode node, @Nullable DepNode place) {
             Path pom = shownPom;
             if (pom != null) {
-                ChangeDialog.exclude(project, new ChangePanel.Target(pom, node.ga()), place == null ? null : place.path().get(0));
+                ChangeDialog.exclude(project, new ChangePanel.Target(pom, node.ga()),
+                        place == null ? null : place.path().get(0), then());
             }
         }
 
@@ -192,7 +273,7 @@ public final class DependenciesPanel extends DetectivePanel {
         public void remove(@NotNull DepNode dependency) {
             Path pom = shownPom;
             if (pom != null) {
-                ChangeDialog.remove(project, new ChangePanel.Target(pom, dependency.ga()), dependency);
+                ChangeDialog.remove(project, new ChangePanel.Target(pom, dependency.ga()), dependency, then());
             }
         }
 
@@ -200,7 +281,7 @@ public final class DependenciesPanel extends DetectivePanel {
         public void setVersion(@NotNull DepNode node) {
             Path pom = shownPom;
             if (pom != null) {
-                ChangeDialog.setVersion(project, new ChangePanel.Target(pom, node.ga()));
+                ChangeDialog.setVersion(project, new ChangePanel.Target(pom, node.ga()), then());
             }
         }
 
@@ -235,9 +316,18 @@ public final class DependenciesPanel extends DetectivePanel {
         }
     }
 
+    /** Nach einer Änderung aus dem Editor-Tab bleibt er stehen; aus dem Tool-Window zeigt der Editor die Stelle. */
+    private FixRunner.Then then() {
+        return place == Place.EDITOR ? FixRunner.Then.STAY : FixRunner.Then.SHOW_CHANGE;
+    }
+
+    private String splitKey() {
+        return place == Place.EDITOR ? EDITOR_SPLIT_KEY : SPLIT_KEY;
+    }
+
     @Override
     protected void layoutFor(@NotNull Responsive.Mode mode) {
-        Responsive.splitter(splitter, SPLIT_KEY, SPLIT_WIDE, SPLIT_NARROW, mode);
+        Responsive.splitter(splitter, splitKey(), SPLIT_WIDE, SPLIT_NARROW, mode);
     }
 
     @Override
@@ -247,7 +337,9 @@ public final class DependenciesPanel extends DetectivePanel {
 
     @Override
     public void refresh() {
-        fillModules(null);
+        if (place == Place.TOOL_WINDOW) {
+            fillModules(null);
+        }
         load();
     }
 
@@ -259,6 +351,11 @@ public final class DependenciesPanel extends DetectivePanel {
     @Override
     public @Nullable String markdown() {
         return shown == null ? null : shown.markdown();
+    }
+
+    /** Wer den Fokus bekommt, wenn der Editor-Tab nach vorn kommt. */
+    @NotNull JComponent focusTarget() {
+        return views.view(views.current()).view();
     }
 
     @NotNull DependencyViews views() {
@@ -290,31 +387,62 @@ public final class DependenciesPanel extends DetectivePanel {
         }
     }
 
+    /** POM des Moduls, um das es geht; {@code null}, wenn die IDE keines kennt. */
+    private @Nullable Path module() {
+        if (file == null) {
+            IdeMaven.ModuleRef chosen = (IdeMaven.ModuleRef) modules.getSelectedItem();
+            return chosen == null ? null : chosen.pom();
+        }
+        return IdeMaven.isModule(project, file) ? file.toNioPath() : null;
+    }
+
+    /** Warum es kein Modul gibt. */
+    private ModuleDependencies.State withoutModule() {
+        if (place == Place.TOOL_WINDOW) {
+            return ModuleDependencies.State.NO_PROJECT;
+        }
+        AnalysisResults results = AnalysisResults.getInstance(project);
+        if (results.isMavenLoading()) {
+            return ModuleDependencies.State.NOT_IMPORTED;
+        }
+        if (!IdeMaven.modules(project).isEmpty()) {
+            return ModuleDependencies.State.NO_MODULE;
+        }
+        return results.hasMavenLoaded() ? ModuleDependencies.State.IMPORT_FAILED : ModuleDependencies.State.NOT_IMPORTED;
+    }
+
     /** Stand des gewählten Moduls laden; danach den offenen Sprung oder die bisherige Auswahl erklären. */
     private void load() {
-        IdeMaven.ModuleRef module = (IdeMaven.ModuleRef) modules.getSelectedItem();
+        outdated = false;
+        if (file != null && !file.isValid()) {
+            return;   // gelöscht; gleich schließt sich auch der Editor
+        }
+        Path module = module();
         if (module == null) {
             trees.cancel();
             shownPom = null;
             jump = null;
             clearExplanation();
-            views.show(ModuleDependencies.without(ModuleDependencies.State.NO_PROJECT));
+            views.show(ModuleDependencies.without(withoutModule()));
             return;
         }
-        boolean sameModule = module.pom().equals(shownPom);
+        boolean sameModule = module.equals(shownPom);
         if (!sameModule) {
             // Nichts vom vorigen Modul stehen lassen, auch wenn das Laden abgebrochen wird
-            shownPom = module.pom();
+            shownPom = module;
             clearExplanation();
             views.show(ModuleDependencies.without(ModuleDependencies.State.LOADING));
         }
         // Nicht ModalityState.any(): explain() speichert Dokumente, und das verlangt einen
         // write-safe Kontext (TransactionGuard), den any() nie bietet – Background nutzt defaultModalityState()
         trees.cancel();   // sonst stünde die Ladeanzeige, bis auch die verworfene Rechnung endet
-        trees.run(c -> ModuleDependencies.load(project, module.pom(), c), this::loaded);
+        trees.run(c -> ModuleDependencies.load(project, module, c), this::loaded);
     }
 
-    private void loaded(@NotNull ModuleDependencies data) {
+    private void loaded(@NotNull ModuleDependencies read) {
+        boolean early = read.state() == ModuleDependencies.State.NOT_LOADED && place == Place.EDITOR
+                && AnalysisResults.getInstance(project).isMavenLoading();
+        ModuleDependencies data = early ? ModuleDependencies.without(ModuleDependencies.State.NOT_IMPORTED) : read;
         Topic before = topic;
         views.show(data);
         Topic wanted = jump;
@@ -344,7 +472,7 @@ public final class DependenciesPanel extends DetectivePanel {
         topic = null;
         shown = null;
         target = null;
-        place = null;
+        targetPlace = null;
         details.showMessage(MavenDetectiveBundle.message("why.start"));
     }
 
@@ -362,7 +490,7 @@ public final class DependenciesPanel extends DetectivePanel {
         if (shown == null && !explanations.isRunning()) {
             clearExplanation();
         }
-        if (place == null && !places.isRunning()) {
+        if (targetPlace == null && !places.isRunning()) {
             target = null;   // die nächste Auswahl sucht den Ort neu, auch für dieselbe Zeile
         }
     }
@@ -408,7 +536,7 @@ public final class DependenciesPanel extends DetectivePanel {
             return;
         }
         target = next;
-        place = null;
+        targetPlace = null;
         places.cancel();
         Path pom = shownPom;
         if (next == null || pom == null) {
@@ -429,7 +557,7 @@ public final class DependenciesPanel extends DetectivePanel {
             // F4 findet nur Dateien, die die IDE kennt; POMs im lokalen Repository kennt sie oft noch nicht
             LocalFileSystem.getInstance().refreshAndFindFileByNioFile(origin.getFile());
             return Locations.of(origin.getFile(), origin.getLine());
-        }, found -> place = found);
+        }, found -> targetPlace = found);
     }
 
     /**

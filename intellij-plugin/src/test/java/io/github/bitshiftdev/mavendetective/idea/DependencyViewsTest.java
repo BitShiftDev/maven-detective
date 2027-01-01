@@ -352,11 +352,11 @@ public class DependencyViewsTest extends BasePlatformTestCase {
     public void testJederLeereZustandHatSeinenText() {
         trees.put(files.pom("app"), null);
         for (Kind kind : Kind.values()) {
-            assertEquals("Für dieses Modul liegt kein aufgelöster Baum vor.", empty(page(), kind));
+            assertEquals(MavenDetectiveBundle.message("empty.no.tree"), empty(page(), kind));
         }
         trees.put(files.pom("app"), tree("app"));   // die POM nennt Dependencies, der Baum keine
         for (Kind kind : Kind.values()) {
-            assertEquals("Für dieses Modul liegt kein aufgelöster Baum vor.", empty(page(), kind));
+            assertEquals(MavenDetectiveBundle.message("empty.no.tree"), empty(page(), kind));
         }
         trees.put(files.pom("app"), tree("app", "org.a:a:1"));
         assertEquals("Keine Versionskonflikte in diesem Modul.", empty(page(), Kind.CONFLICTS));

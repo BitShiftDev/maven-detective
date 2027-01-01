@@ -69,15 +69,23 @@ public final class AnalysisResults implements Disposable {
         /** Ein Maven-Import ist fertig; fertige Stände sind schon als veraltet markiert (EDT). */
         default void mavenImported() {
         }
+
+        /** Die IDE lädt das Maven-Projekt nicht mehr, mit oder ohne fertigen Import davor (EDT). */
+        default void mavenLoadingEnded() {
+        }
     }
 
     private final Project project;
     private final AnalysisStates states = new AnalysisStates(this::changed);
     private final List<Listener> listeners = new CopyOnWriteArrayList<>();
+    private boolean mavenLoading;
+    private boolean mavenLoaded;
 
     public AnalysisResults(@NotNull Project project) {
         this.project = project;
         IdeMaven.onImport(project, this, () -> ApplicationManager.getApplication().invokeLater(this::imported, project.getDisposed()));
+        IdeMaven.onLoading(project, this, loading ->
+                ApplicationManager.getApplication().invokeLater(() -> setMavenLoading(loading), project.getDisposed()));
     }
 
     public static @NotNull AnalysisResults getInstance(@NotNull Project project) {
@@ -107,6 +115,26 @@ public final class AnalysisResults implements Disposable {
      */
     public int imports() {
         return states.imports();
+    }
+
+    /** Lädt die IDE das Maven-Projekt gerade? */
+    public boolean isMavenLoading() {
+        return mavenLoading;
+    }
+
+    /** Hat die IDE, seit es diesen Dienst gibt, das Maven-Projekt zu laden versucht? Auch {@code true}, wenn es misslang. */
+    public boolean hasMavenLoaded() {
+        return mavenLoaded;
+    }
+
+    private void setMavenLoading(boolean loading) {
+        mavenLoading = loading;
+        if (!loading) {
+            mavenLoaded = true;
+            for (Listener l : listeners) {
+                l.mavenLoadingEnded();
+            }
+        }
     }
 
     /** Ergebnis; begann die Rechnung vor dem letzten Import, wird es als {@link State#STALE veraltet} abgelegt. */
