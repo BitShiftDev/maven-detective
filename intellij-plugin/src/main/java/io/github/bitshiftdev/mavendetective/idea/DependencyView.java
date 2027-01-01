@@ -28,6 +28,14 @@ interface DependencyView {
     /** Gewählter Eintrag; {@code null} ohne Auswahl. */
     @Nullable DepNode selection();
 
+    /**
+     * Die Stelle im Baum, für die die gewählte Zeile steht; {@code null}, wenn sie das Artefakt als Ganzes meint oder
+     * nichts gewählt ist.
+     */
+    default @Nullable DepNode place() {
+        return null;
+    }
+
     /** Sagt der Seite, wohin F4 aus der Auswahl führt. */
     default void locate(@NotNull DependencyViews.Page page) {
         page.locate(selection());

@@ -441,6 +441,29 @@ final class FixRunner {
         return editPoms(project, fixes, command, true, shown);
     }
 
+    /**
+     * Wie oben für eine Änderung, deren Wirkung schon berechnet ist. Die Vorschau nennt sie über dem Diff. Ist die
+     * Vorschau abgeschaltet, erscheint sie trotzdem, wenn das Ergebnis unvollständig oder riskant ist; sonst steht die
+     * Wirkung in der Meldung danach. Hat sich eine der POMs seit der Berechnung geändert, wird nichts geschrieben.
+     */
+    static int editPoms(Project project, SimulatedChange change, String command) {
+        PomChanges.Plan plan = plan(change.fixes());
+        if (plan.isEmpty()) {
+            reportProblems(project, plan);
+            return 0;
+        }
+        if (!change.matches(plan)) {
+            notify(project, MavenDetectiveBundle.message("fix.changed.since.preview"), NotificationType.WARNING);
+            return 0;
+        }
+        boolean preview = PomChanges.isPreviewEnabled() || change.needsPreview();
+        if (preview && !PomChangePreviewDialog.confirm(project, plan, command, change.effect())) {
+            return 0;
+        }
+        return write(project, plan, () -> plan(change.fixes()), command,
+                preview ? List.of() : EffectText.lines(change.effect()));
+    }
+
     private static int editPoms(Project project, List<FixAction> fixes, String command, boolean previewed,
                                 @Nullable PomChanges.Plan shown) {
         return apply(project, shown != null ? shown : plan(fixes), () -> plan(fixes), command, previewed);
@@ -453,18 +476,29 @@ final class FixRunner {
     private static int apply(Project project, PomChanges.Plan plan, Supplier<PomChanges.Plan> replan, String command,
                              boolean previewed) {
         if (plan.isEmpty()) {
-            if (!plan.problems().isEmpty()) {
-                if (plan.failed() != null) {
-                    openLocation(project, plan.failed().toString());
-                }
-                notify(project, String.join("\n", plan.problems()) + "\n" + MavenDetectiveBundle.message("fix.by.hand"),
-                        NotificationType.WARNING);
-            }
+            reportProblems(project, plan);
             return 0;
         }
-        if (!previewed && PomChanges.isPreviewEnabled() && !PomChangePreviewDialog.confirm(project, plan, command)) {
+        if (!previewed && PomChanges.isPreviewEnabled() && !PomChangePreviewDialog.confirm(project, plan, command, null)) {
             return 0;
         }
+        return write(project, plan, replan, command, List.of());
+    }
+
+    private static void reportProblems(Project project, PomChanges.Plan plan) {
+        if (plan.problems().isEmpty()) {
+            return;
+        }
+        if (plan.failed() != null) {
+            openLocation(project, plan.failed().toString());
+        }
+        notify(project, String.join("\n", plan.problems()) + "\n" + MavenDetectiveBundle.message("fix.by.hand"),
+                NotificationType.WARNING);
+    }
+
+    /** @param effect Zeilen, die nach dem Schreiben zusätzlich in der Meldung stehen */
+    private static int write(Project project, PomChanges.Plan plan, Supplier<PomChanges.Plan> replan, String command,
+                             List<String> effect) {
         // Hat sich ein Dokument seit der Vorschau geändert (Editor-Tab ist nicht modal), nichts schreiben
         PomChanges.Plan now = replan.get();
         if (!sameTexts(plan, now)) {
@@ -515,6 +549,7 @@ final class FixRunner {
         for (String p : now.problems()) {
             done.add(p);
         }
+        done.addAll(effect);
         done.add(MavenDetectiveBundle.message("fix.reimport"));
         notify(project, String.join("\n", done), NotificationType.INFORMATION);
         IdeMaven.reimport(project, files);

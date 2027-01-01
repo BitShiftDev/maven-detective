@@ -229,6 +229,12 @@ final class ConflictsView implements DependencyView {
     }
 
     @Override
+    public @Nullable DepNode place() {
+        Row row = selected();
+        return row instanceof Place ? node(row) : null;
+    }
+
+    @Override
     public @Nullable String text() {
         Row row = selected();
         if (row == null) {

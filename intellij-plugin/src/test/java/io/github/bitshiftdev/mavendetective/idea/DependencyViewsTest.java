@@ -743,6 +743,27 @@ public class DependencyViewsTest extends BasePlatformTestCase {
         }
     }
 
+    /** Der Kopf steht für das direkt deklarierte Artefakt, die Zeile darunter für eine transitive Stelle. */
+    public void testAusschliessenUnterscheidetKonfliktUndStelle() {
+        DependenciesPanel page = page();
+        Tree tree = tree(page, Kind.CONFLICTS);
+        selectRow(tree, "2.0 (höher)");
+        assertTrue(excludeTexts(page).toString(), excludeTexts(page).contains("Ausschließen…"));
+        assertEquals("org.lib:client", page.views().view(Kind.CONFLICTS).place().path().get(0).ga());
+
+        tree.setSelectionRow(0);
+        assertTrue(excludeTexts(page).toString(), excludeTexts(page).contains("Ausschließen… (direkte Dependency)"));
+        assertNull(page.views().view(Kind.CONFLICTS).place());
+    }
+
+    private static List<String> excludeTexts(DependenciesPanel page) {
+        List<String> out = new ArrayList<>();
+        for (AnAction action : page.views().actions(Kind.CONFLICTS)) {
+            out.add(String.valueOf(action.getTemplatePresentation().getText()));
+        }
+        return out;
+    }
+
     public void testImBaumZeigenSpringtZurStelle() {
         DependenciesPanel page = page();
         selectRow(tree(page, Kind.CONFLICTS), "2.0 (höher)");

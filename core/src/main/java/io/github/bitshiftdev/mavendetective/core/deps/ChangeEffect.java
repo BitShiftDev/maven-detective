@@ -132,7 +132,7 @@ public final class ChangeEffect {
             }
         }
         for (Risk r : m.getRisks()) {
-            lines.add(new Line(Kind.RISK, r.message()));
+            lines.add(new Line(Kind.RISK, Texts.t("effect.risk", r.message())));
             risky = true;
         }
         if (!m.getGaps().isEmpty()) {

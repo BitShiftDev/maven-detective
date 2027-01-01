@@ -143,7 +143,7 @@ class ExclusionPlannerTest {
 
         List<String> texts = texts(effect);
         assertEquals("RESULT org.lib:lib wechselt von 3 auf 1, über org.b:b:1 → org.x:x:1 → org.lib:lib:1.", texts.get(0));
-        assertTrue(texts.get(1).startsWith("RISK org.lib:lib: org.y:y:1 verlangt 2, im Classpath landet 1"), texts.get(1));
+        assertTrue(texts.get(1).startsWith("RISK Neuer riskanter Konflikt: org.lib:lib: org.y:y:1 verlangt 2, im Classpath landet 1"), texts.get(1));
         assertEquals(2, texts.size());
         assertTrue(effect.isRisky());
         assertFalse(effect.isIncomplete());
