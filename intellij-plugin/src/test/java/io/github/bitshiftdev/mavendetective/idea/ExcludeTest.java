@@ -1,127 +1,28 @@
 package io.github.bitshiftdev.mavendetective.idea;
 
-import com.intellij.notification.Notification;
-import com.intellij.notification.Notifications;
-import com.intellij.openapi.actionSystem.AnAction;
-import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.command.undo.UndoManager;
 import com.intellij.openapi.fileEditor.FileEditor;
 import com.intellij.openapi.fileEditor.impl.text.TextEditorProvider;
-import com.intellij.openapi.util.Disposer;
 import com.intellij.openapi.util.text.StringUtil;
-import com.intellij.openapi.vfs.VirtualFile;
-import com.intellij.testFramework.PlatformTestUtil;
-import com.intellij.testFramework.TestActionEvent;
 import com.intellij.ui.components.ActionLink;
 import com.intellij.ui.components.JBCheckBox;
 import com.intellij.util.ui.UIUtil;
 import io.github.bitshiftdev.mavendetective.core.deps.DepNode;
 import io.github.bitshiftdev.mavendetective.idea.DependencyViews.Kind;
-import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import javax.swing.text.BadLocationException;
-import javax.swing.text.JTextComponent;
+import javax.swing.JTree;
+import javax.swing.tree.TreePath;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
 /** „Ausschließen“ vom Kontextmenü bis zur geschriebenen POM: {@code app → a → x → lib} und {@code app → b → x}. */
-public class ExcludeTest extends PomFixtureTestCase {
-
-    private static final String LIB = "org.lib:lib";
-
-    private final List<String> opened = new ArrayList<>();
-    private final List<String> notifications = new ArrayList<>();
-    private Path app;
-
-    @Override
-    protected void setUp() throws Exception {
-        super.setUp();
-        MavenDetectiveBundle.useForTests(MavenDetectiveBundle.Language.GERMAN);
-        repoPom("org.a", "a", "1", "org.x:x:1");
-        repoPom("org.b", "b", "1", "org.x:x:1");
-        repoPom("org.x", "x", "1", "org.lib:lib:1");
-        repoPom("org.lib", "lib", "1");
-        app = root.resolve("app").resolve("pom.xml");
-        parent("");
-        module(ModelProject.dep("org.a:a:1") + ModelProject.dep("org.b:b:1"));
-        List<IdeMaven.ModuleRef> modules = List.of(new IdeMaven.ModuleRef(app, "org.example", "app", "app"),
-                new IdeMaven.ModuleRef(root.resolve("pom.xml"), "org.example", "parent", "parent"));
-        IdeMaven.useTreesForTests(new IdeMaven.TestTrees(modules, pom -> tree()), getTestRootDisposable());
-        getProject().getMessageBus().connect(getTestRootDisposable()).subscribe(Notifications.TOPIC, new Notifications() {
-            @Override
-            public void notify(@NotNull Notification notification) {
-                notifications.add(notification.getContent());
-            }
-        });
-    }
-
-    @Override
-    protected void tearDown() throws Exception {
-        try {
-            MavenDetectiveBundle.useForTests(null);
-        } catch (Throwable e) {
-            addSuppressedException(e);
-        } finally {
-            super.tearDown();
-        }
-    }
-
-    private void parent(String dependencies) throws Exception {
-        write(root.resolve("pom.xml"), """
-                <project>
-                  <modelVersion>4.0.0</modelVersion>
-                  <groupId>org.example</groupId>
-                  <artifactId>parent</artifactId>
-                  <version>1</version>
-                  <packaging>pom</packaging>
-                  <modules><module>app</module></modules>
-                  <dependencies>
-                %s  </dependencies>
-                </project>
-                """.formatted(dependencies));
-    }
-
-    private void module(String dependencies) throws Exception {
-        write(app, """
-                <project>
-                  <modelVersion>4.0.0</modelVersion>
-                  <parent>
-                    <groupId>org.example</groupId>
-                    <artifactId>parent</artifactId>
-                    <version>1</version>
-                  </parent>
-                  <artifactId>app</artifactId>
-                  <dependencies>
-                %s  </dependencies>
-                </project>
-                """.formatted(dependencies));
-    }
-
-    /** Baum wie aus dem IDE-Modell. */
-    private static DepNode tree() {
-        DepNode module = new DepNode("org.example", "app", "jar", null, "1", null);
-        module.add(node("org.a", "a")).add(node("org.x", "x")).add(node("org.lib", "lib"));
-        module.add(node("org.b", "b")).add(node("org.x", "x").setState(DepNode.State.DUPLICATE));
-        return module;
-    }
-
-    private static DepNode node(String groupId, String artifactId) {
-        return new DepNode(groupId, artifactId, "jar", null, "1", "compile");
-    }
+public class ExcludeTest extends ChangeTestCase {
 
     private ExcludePanel panel(@Nullable DepNode direct) {
-        ExcludePanel panel = new ExcludePanel(getProject(), new ExcludePanel.Request(app, LIB, direct), opened::add, () -> { });
-        Disposer.register(getTestRootDisposable(), panel);
-        settle(panel);
-        return panel;
-    }
-
-    private static void settle(ExcludePanel panel) {
-        PlatformTestUtil.waitWithEventsDispatching("Dialog rechnet noch", () -> !panel.isRunning(), 20);
+        return settled(new ExcludePanel(getProject(), new ChangePanel.Target(app, LIB), direct, host()));
     }
 
     private static List<String> checked(ExcludePanel panel) {
@@ -132,22 +33,6 @@ public class ExcludeTest extends PomFixtureTestCase {
             }
         }
         return out;
-    }
-
-    private static String text(ExcludePanel panel) {
-        StringBuilder out = new StringBuilder();
-        for (JTextComponent c : UIUtil.findComponentsOfType(panel.component(), JTextComponent.class)) {
-            try {
-                out.append(c.getDocument().getText(0, c.getDocument().getLength())).append('\n');
-            } catch (BadLocationException e) {
-                throw new IllegalStateException(e);
-            }
-        }
-        return out.toString().replaceAll("\\s+", " ");
-    }
-
-    private static void contains(String text, String part) {
-        assertTrue(part + " fehlt in: " + text, text.contains(part));
     }
 
     public void testVorgewaehltIstDerWegDerZeileSonstAlle() {
@@ -263,23 +148,49 @@ public class ExcludeTest extends PomFixtureTestCase {
     }
 
     public void testKontextmenueJederAnsichtKenntDieAktion() {
-        DependenciesPanel page = new DependenciesPanel(getProject());
-        Disposer.register(getTestRootDisposable(), page);
-        settle(page);
+        DependenciesPanel page = page();
         DependencyViews views = page.views();
         for (Kind kind : List.of(Kind.LIST, Kind.TREE, Kind.REVERSE)) {
             views.switchTo(kind);
             views.select(views.data().find("org.lib", "lib"));
-            assertEquals(kind.name(), "Ausschließen… true", excludeAction(views, kind));
+            assertEquals(kind.name(), "Ausschließen… true", action(views, kind, "Ausschließen"));
             views.select(views.data().find("org.a", "a"));
-            assertEquals(kind.name(), "Ausschließen… (direkte Dependency) false", excludeAction(views, kind));
+            assertEquals(kind.name(), "Ausschließen… (direkte Dependency) false", action(views, kind, "Ausschließen"));
         }
     }
 
+    /** {@code x} unter {@code lib} kommt über a und, als Duplikat, über b: Die Zeile steht für beide Wege. */
+    public void testImUmgekehrtenBaumStehtEineZeileFuerAlleWege() {
+        DependencyViews views = page().views();
+        JTree reverse = reverse(views, "org.x:x");
+        assertNull(views.view(Kind.REVERSE).place());
+
+        reverse.setSelectionPath(reverse.getSelectionPath().pathByAddingChild(
+                reverse.getModel().getChild(reverse.getLastSelectedPathComponent(), 0)));
+        assertEquals("org.a:a", views.view(Kind.REVERSE).place().ga());
+    }
+
+    public void testImUmgekehrtenBaumIstEinEinzigerWegEindeutig() {
+        tree = new DepNode("org.example", "app", "jar", null, "1", null);
+        tree.add(node("org.a", "a")).add(node("org.x", "x")).add(node("org.lib", "lib"));
+        DependencyViews views = page().views();
+        reverse(views, "org.x:x");
+        assertEquals("org.a:a", views.view(Kind.REVERSE).place().path().get(0).ga());
+    }
+
+    /** Wählt im umgekehrten Baum die Zeile {@code by} unter {@code lib}. */
+    private static JTree reverse(DependencyViews views, String by) {
+        views.switchTo(Kind.REVERSE);
+        views.select(views.data().find("org.lib", "lib"));
+        JTree tree = (JTree) views.view(Kind.REVERSE).view();
+        TreePath lib = tree.getSelectionPath();
+        tree.setSelectionPath(lib.pathByAddingChild(tree.getModel().getChild(lib.getLastPathComponent(), 0)));
+        assertEquals(by, views.view(Kind.REVERSE).selection().ga());
+        return tree;
+    }
+
     public void testNachDemAusschliessenBleibtDerNaechsteEintragGewaehlt() {
-        DependenciesPanel page = new DependenciesPanel(getProject());
-        Disposer.register(getTestRootDisposable(), page);
-        settle(page);
+        DependenciesPanel page = page();
         DependencyViews views = page.views();
         views.switchTo(Kind.TREE);
         views.select(views.data().find("org.lib", "lib"));
@@ -293,26 +204,5 @@ public class ExcludeTest extends PomFixtureTestCase {
 
         assertEquals(Kind.TREE, views.current());
         assertEquals("org.x:x", views.selection().ga());
-    }
-
-    private static void settle(DependenciesPanel page) {
-        PlatformTestUtil.waitWithEventsDispatching("Seite rechnet noch", () -> !page.isRunning(), 20);
-        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue();
-    }
-
-    private static String excludeAction(DependencyViews views, Kind kind) {
-        for (AnAction action : views.actions(kind)) {
-            String text = action.getTemplatePresentation().getText();
-            if (text != null && text.startsWith("Ausschließen")) {
-                AnActionEvent event = TestActionEvent.createTestEvent(action);
-                action.update(event);
-                return text + " " + event.getPresentation().isEnabled();
-            }
-        }
-        return null;
-    }
-
-    private static VirtualFile vf(Path file) {
-        return com.intellij.openapi.vfs.LocalFileSystem.getInstance().refreshAndFindFileByNioFile(file);
     }
 }

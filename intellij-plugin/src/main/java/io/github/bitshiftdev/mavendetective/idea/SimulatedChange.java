@@ -2,10 +2,12 @@ package io.github.bitshiftdev.mavendetective.idea;
 
 import io.github.bitshiftdev.mavendetective.core.deps.ChangeEffect;
 import io.github.bitshiftdev.mavendetective.core.deps.PomSimulation;
+import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
 import org.jetbrains.annotations.NotNull;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -18,9 +20,13 @@ import java.util.Map;
  */
 record SimulatedChange(@NotNull List<FixAction> fixes, @NotNull Map<Path, String> texts, @NotNull ChangeEffect effect) {
 
-    static @NotNull SimulatedChange of(@NotNull List<FixAction> fixes, @NotNull PomSimulation.Result result,
-                                       @NotNull ChangeEffect effect) {
-        return new SimulatedChange(List.copyOf(fixes), result.getTexts(), effect);
+    /** Schritte, die nichts bewirken oder sich nicht anwenden lassen, entfallen. */
+    static @NotNull SimulatedChange of(@NotNull PomSimulation.Result result, @NotNull ChangeEffect effect) {
+        List<FixAction> fixes = new ArrayList<>();
+        for (UpgradeSimulator.Step step : result.getSteps()) {
+            fixes.add(step.getFix());
+        }
+        return new SimulatedChange(fixes, result.getTexts(), effect);
     }
 
     /** Erscheint die Vorschau auch dann, wenn der Nutzer sie abgeschaltet hat? */

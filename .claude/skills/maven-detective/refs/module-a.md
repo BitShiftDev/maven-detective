@@ -87,9 +87,11 @@ Request.pinned() (--manage) forces pin; Request.property = name=value
 steps = FixActions set-version/pin-version (param current), applied in memory via PomEditor.forFix → PomLocator.withOverrides
 before + after trees both via DependencyResolver, NEVER mix real tree into simulation (real tree only for deviation)
 PomSimulation = before trees (once) + apply(List<FixAction>) in memory (PomEditor.forFix, PomLocator.withOverrides), re-resolves only modules whose touched POMs changed; UpgradeSimulator uses it, NEVER second simulation; PomSimulationDifferentialTest writes the texts and compares with MavenReference (add scenario for every new kind of change)
-ChangeEffect.of(result, module, ga) = sentences per module (RESULT/CHANGE/RISK/GAP), own module first; isIncomplete (also POMs missing before), isRisky
+ChangeEffect.of(result, module, ga) = sentences per module (RESULT/CHANGE/RISK/GAP; PLACE = step + line + reason, general), own module first; management pushes g:a below requested version ⇒ RISK (no CONFLICT in tree); isIncomplete (also POMs missing before), isRisky
 DependencyWays: every direct dep that can bring in g:a, without version choice (duplicates + displaced versions have no children in tree); Way.overruled = only effective if another version wins; cyclic graphs: may name a way too many, never too few
 ExclusionPlanner.plan → Way: getFix (ADD_EXCLUSION with type + classifier) or getBlocked (profile, POM outside project, PomEditor refuses) + getOpen
+PomSimulation.setVersion(module, Request) plans with UpgradePlanner only for that module, simulates all; requestedVersions(module, g, a) = version → requesters; plain JARs only (planner + management ignore classifier/type)
+DeclaredPlace = place of a direct dependency (blocked/open rules shared with ExclusionPlanner); removal() = one REMOVE_DEPENDENCY per identical declaration
 same <dependency> twice in a POM ⇒ Maven uses the last; PomEditor changes the last
 ModuleResult: Delta ADDED|REMOVED|UPGRADED|DOWNGRADED|SCOPE over INCLUDED per g:a:type:classifier; new Risk = CONFLICT loser requests higher version; note = target stays old (text from VersionExplainer); deviation = simulated-before vs real tree; missing = only newly missing
 localVersions(repo, g, a) for suggestions; risks public (Risk.getDirect) for editor

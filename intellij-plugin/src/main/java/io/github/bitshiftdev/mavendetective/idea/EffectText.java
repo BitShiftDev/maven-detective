@@ -42,7 +42,7 @@ final class EffectText {
     private static void append(StringBuilder out, ChangeEffect.Line line) {
         String text = Html.esc(line.getText());
         out.append("<div>").append(switch (line.getKind()) {
-            case RESULT -> text;
+            case PLACE, RESULT -> text;
             case CHANGE -> "• " + text;
             case RISK -> Html.error(text);
             case GAP -> secondary(line.getText());
