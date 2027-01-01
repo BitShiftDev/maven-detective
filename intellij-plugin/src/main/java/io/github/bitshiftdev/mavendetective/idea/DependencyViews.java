@@ -16,13 +16,13 @@ import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.VerticalFlowLayout;
 import com.intellij.ui.DoubleClickListener;
 import com.intellij.ui.components.JBList;
-import com.intellij.ui.components.JBTabbedPane;
 import com.intellij.ui.treeStructure.Tree;
 import com.intellij.util.ui.ComponentWithEmptyText;
 import com.intellij.util.ui.JBUI;
 import io.github.bitshiftdev.mavendetective.core.deps.DepNode;
 import io.github.bitshiftdev.mavendetective.core.deps.ModuleConflicts;
 import io.github.bitshiftdev.mavendetective.idea.ui.DetectivePanel;
+import io.github.bitshiftdev.mavendetective.idea.ui.FocusTabbedPane;
 import io.github.bitshiftdev.mavendetective.idea.ui.Mascot;
 import io.github.bitshiftdev.mavendetective.idea.ui.RowUnderMouse;
 import org.jetbrains.annotations.Nls;
@@ -130,7 +130,7 @@ final class DependencyViews {
 
     private final Project project;
     private final Page page;
-    private final JBTabbedPane tabs = new JBTabbedPane();
+    private final FocusTabbedPane tabs = new FocusTabbedPane();
     private final Map<Kind, DependencyView> views = new EnumMap<>(Kind.class);
     /** Ansichten, die den aktuellen Stand noch nicht zeigen; sie holen ihn beim Umschalten nach. */
     private final Set<Kind> outdated = EnumSet.allOf(Kind.class);
