@@ -527,7 +527,7 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
         if (targets.needsChoice()) {
             return MavenDetectiveBundle.message("goal.reason.choose", text(NEXT_TARGET));
         }
-        return LaunchPlanner.plan(request(entry), loaded.ide()) instanceof LaunchPlan.Blocked blocked ? blocked.reason() : null;
+        return LaunchPlanner.plan(LaunchRequest.of(entry, targets.current()), loaded.ide()) instanceof LaunchPlan.Blocked blocked ? blocked.reason() : null;
     }
 
     // ---- Start -----------------------------------------------------------------------------
@@ -562,7 +562,7 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
                 closeAndThen(() -> ProgramRunnerUtil.executeConfiguration(settings, executor));
             }
         } else if (!targets.needsChoice()) {
-            LaunchRequest request = request(entry);
+            LaunchRequest request = LaunchRequest.of(entry, targets.current());
             planning.run(check -> MavenLauncher.plan(project, request, null), plan -> {
                 if (plan instanceof LaunchPlan.Ready ready) {
                     SavedGoal saved = entry.saved();
@@ -575,11 +575,6 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
                 }
             }, e -> LOG.error("Maven Detective: Startplan gescheitert", e));
         }
-    }
-
-    private LaunchRequest request(GoalEntry entry) {
-        GoalTarget target = targets.current();
-        return LaunchRequest.of(entry, target == null ? LaunchTarget.MODULE : target.target(), target == null ? List.of() : target.poms());
     }
 
     // ---- Plugin laden ----------------------------------------------------------------------

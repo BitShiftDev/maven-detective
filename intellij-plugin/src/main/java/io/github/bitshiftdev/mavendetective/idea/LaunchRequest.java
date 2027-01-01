@@ -24,9 +24,14 @@ record LaunchRequest(@NotNull List<String> command, @NotNull LaunchTarget target
         this(command, target, poms, LaunchSwitches.CONFIGURED, Map.of(), Map.of(), null);
     }
 
-    /** Startet einen Eintrag des Popups. Ein Plugin-Goal läuft mit vollen Koordinaten, der Name des Laufs bleibt kurz. */
-    static @NotNull LaunchRequest of(@NotNull GoalEntry entry, @NotNull LaunchTarget target, @NotNull List<Path> poms) {
+    /**
+     * Startet einen Eintrag des Popups. Ein Plugin-Goal läuft mit vollen Koordinaten, der Name des Laufs bleibt kurz.
+     *
+     * @param target {@code null}: Die IDE hat noch kein Ziel; warum es dann nicht geht, sagt der {@link LaunchPlanner}
+     */
+    static @NotNull LaunchRequest of(@NotNull GoalEntry entry, @Nullable GoalTarget target) {
         String command = entry instanceof GoalEntry.PluginGoal goal ? goal.command() : entry.name();
-        return new LaunchRequest(List.of(command), target, poms, LaunchSwitches.CONFIGURED, Map.of(), Map.of(), entry.name());
+        return new LaunchRequest(List.of(command), target == null ? LaunchTarget.MODULE : target.target(),
+                target == null ? List.of() : target.poms(), LaunchSwitches.CONFIGURED, Map.of(), Map.of(), entry.name());
     }
 }

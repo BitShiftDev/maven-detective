@@ -21,6 +21,11 @@ tests with a real start: FakeMavenTestCase: MavenStartTest, MavenLauncherTest (f
 
 [starting goals]
 popup: RunGoalAction (+ InRoot) → GoalPanel; GoalEntries/GoalEntry/NameMatch (search) + GoalTarget/GoalTargets (target) = pure, no Swing, no IDE API; GoalPanel loads in background, reloads after each sync
+plugin goals: IdeMaven.goalPlugins (MavenProject.getPlugins; getPluginInfos is @Experimental; MavenArtifactUtil.readPluginInfo = platform cache per JAR path, null not cached); started as g:a:v:goal (prefix fails with -am / several modules / root), LaunchRequest.title keeps the short run name; POM without version ⇒ model says RELEASE
+missing plugin = GoalEntry.MissingPlugin → PluginDownload → PomFetcher.fetchPlugin (dependency:get, -U) ONLY on Enter/click; Esc cancels first (popup cancel key off, panel decides)
+favourites/recent: GoalMemory (pure) in ProjectGoals (workspace.xml, kind/value/name; unknown kind is skipped); run configuration ID contains its name ⇒ RunManagerListener renames; shared ones are only hidden when gone (branch switch); menu = FavouriteGoals
+GoalEntries = ordered entries + search, rebuilt on load/target/favourite; list has fixed cell size (else every key measures all rows)
+tests with plugins: GoalPluginTestCase (offline, own local repository, import with BundledMaven3, start with the fake)
 popup = modal context for the IDE: only actions with setEnabledInModalContext work inside (RunGoalAction does, but is off in real dialogs)
 popup keys = InputMap/ActionMap of the search field (never type a character, testable via SwingUtilities.processKeyBindings); start only after closing, invokeLater nonModal
 shortcuts: $default is inherited by macOS keymaps with Ctrl↔Meta swapped ⇒ plugin.xml removes meta alt R; Maven Helper first: GoalShortcuts via ActionPromoter
