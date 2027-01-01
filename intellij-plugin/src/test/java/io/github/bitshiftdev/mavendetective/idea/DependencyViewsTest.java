@@ -277,6 +277,39 @@ public class DependencyViewsTest extends BasePlatformTestCase {
         assertEquals(open, rows(tree));
     }
 
+    public void testVonEinemSprungAufgeklapptesBleibtBeimNeuladenOffenUndGewaehlt() {
+        DependenciesPanel page = page();
+        selectRow(tree(page, Kind.CONFLICTS), "2.0 (höher)");
+        Tree tree = tree(page, Kind.TREE);   // klappt „client“ auf, um die Stelle zu zeigen
+        assertReloadKeepsOpen(page, tree, "org.lib:client");
+    }
+
+    public void testVonDerAuswahlAufgeklappterKonfliktBleibtBeimNeuladenOffenUndGewaehlt() {
+        DependenciesPanel page = page();
+        Tree conflicts = tree(page, Kind.CONFLICTS);
+        selectRow(conflicts, "riskant  org.lib:core");
+        conflicts.collapsePath(conflicts.getSelectionPath());
+        Tree tree = tree(page, Kind.TREE);
+        tree.expandRow(0);
+        selectRow(tree, "org.lib:core  2.0");
+        page.views().switchTo(Kind.CONFLICTS);
+        assertReloadKeepsOpen(page, conflicts, "riskant  org.lib:core");
+    }
+
+    private void assertReloadKeepsOpen(DependenciesPanel page, Tree tree, String parent) {
+        selectRow(tree, parent);
+        settle(page);
+        List<String> open = rows(tree);
+        assertTrue("aufgeklappt: " + open, tree.isExpanded(tree.getSelectionPath()));
+
+        trees.put(files.pom("app"), DependencyViewsSample.tree());
+        page.refresh();
+        settle(page);
+
+        assertEquals(open, rows(tree));
+        assertTrue(text(tree, tree.getLeadSelectionRow()).startsWith(parent));
+    }
+
     // ---- Hintergrund ------------------------------------------------------------------------
 
     public void testSchnellerModulwechselZeigtNieDasVorigeModul() {

@@ -183,6 +183,9 @@ final class ConflictsView implements DependencyView {
                 return;
             }
             tree.setSelectionPath(path);
+            if (path.getParentPath().getLastPathComponent() instanceof Head h) {
+                open.put(h.conflict().getKey(), true);   // von der Auswahl aufgeklappt; bleibt es auch nach dem Neuladen
+            }
             TreeUtil.scrollToVisible(tree, path, false);
         } finally {
             filling = false;
