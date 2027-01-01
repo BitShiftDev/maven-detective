@@ -107,6 +107,19 @@ public final class DependencyResolver {
     private DependencyResolver() {
     }
 
+    /** Parents und BOMs, die dem Modul zu {@code model} selbst fehlen, wie sie in {@link Tree#getMissing()} stehen. */
+    static List<String> gaps(EffectiveModel model) {
+        List<String> out = new ArrayList<String>(model.getMissingParents());
+        for (EffectiveModel.ImportStep s : model.getMissingImports()) {
+            out.add(gap(s));
+        }
+        return out;
+    }
+
+    private static String gap(EffectiveModel.ImportStep missing) {
+        return missing.declaration.ga() + ":" + (missing.version.value == null ? "?" : missing.version.value);
+    }
+
     /** Baum des Moduls {@code module}, nur aus POMs im Projekt und im lokalen Repository. */
     public static Tree resolve(PomLocator locator, PomFile module) {
         return resolve(locator, module, Cancellation.NONE);
@@ -163,8 +176,7 @@ public final class DependencyResolver {
         private void addGaps(EffectiveModel model, N of) {
             missing.addAll(model.getMissingParents());
             for (EffectiveModel.ImportStep s : model.getMissingImports()) {
-                missing.add(s.declaration.ga() + ":" + (s.version.value == null ? "?" : s.version.value)
-                        + (of == null ? "" : " (" + Texts.t("resolver.bom.for", of.groupId + ":" + of.artifactId) + ")"));
+                missing.add(gap(s) + (of == null ? "" : " (" + Texts.t("resolver.bom.for", of.groupId + ":" + of.artifactId) + ")"));
             }
         }
 

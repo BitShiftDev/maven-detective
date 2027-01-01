@@ -7,6 +7,7 @@ import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator.ModuleRes
 import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator.Step;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
 import io.github.bitshiftdev.mavendetective.core.io.TextFile;
+import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel;
 import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
 import io.github.bitshiftdev.mavendetective.core.pom.PomLocator;
 
@@ -126,13 +127,13 @@ public final class PomSimulation {
      * gerade diese Stelle ist, steht in {@link Step#getReason()}; geht es nicht, in {@link Result#getProblems()}.
      *
      * <p>Kommt die Version von dort nicht an, etwa weil ein BOM zu seiner eigenen Nummer eine andere verwaltet, wird sie
-     * einzeln im {@code dependencyManagement} festgelegt. Fehlt nach der Änderung eine POM, bleibt es bei der Stelle:
-     * Ob die Version ankommt, ist dann offen.
+     * einzeln im {@code dependencyManagement} festgelegt. Fehlt nach der Änderung eine POM, an der die Version noch
+     * hängen kann, bleibt es bei der Stelle: Ob die Version ankommt, ist dann offen.
      */
     public Result setVersion(PomFile module, UpgradeSimulator.Request request) {
         Result result = planned(module, request);
         ModuleResult own = result.module(module);
-        if (own == null || arrives(own, request) || own.isIncomplete() || request.isPin() || !result.problems.isEmpty()) {
+        if (own == null || arrives(own, request) || request.isPin() || !result.problems.isEmpty() || isOpen(result, own, request)) {
             return result;
         }
         Result pinned = planned(module, request.pinned());
@@ -148,6 +149,42 @@ public final class PomSimulation {
             step.because(Texts.t("upgrade.reason.not.arriving", UpgradeSimulator.join(tried, ", "), request.ga(), request.getVersion()));
         }
         return pinned;
+    }
+
+    /**
+     * Könnte eine POM, die erst nach der Änderung fehlt, die Version des Artefakts noch ändern? Nicht, wenn das Modul sie
+     * selbst bestimmt (direkt oder im Management), und nicht, wenn nur die POM des Artefakts fehlt: Sie sagt etwas über
+     * dessen Dependencies, nicht über seine Version. Fehlt ein BOM oder Parent des Moduls, ist alles offen.
+     */
+    private static boolean isOpen(Result result, ModuleResult own, UpgradeSimulator.Request request) {
+        if (!own.isIncomplete()) {
+            return false;
+        }
+        EffectiveModel model = result.after.model(result.after.load(own.getModule().getFile()));
+        if (!Collections.disjoint(own.getMissing(), DependencyResolver.gaps(model))) {
+            return true;
+        }
+        PomFile.Dep declared = declaredJar(model, request);
+        EffectiveModel.Managed managed = model.managed(request.getGroupId(), request.getArtifactId(), "jar", null);
+        if (declared != null && model.versionOf(declared) != null || managed != null && managed.version().fixedVersion() != null) {
+            return false;
+        }
+        for (String gap : own.getMissing()) {
+            if (!gap.startsWith(request.ga() + ":")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Direkte Angabe des Artefakts als JAR ohne Classifier; {@code null}, wenn es nur transitiv kommt. */
+    private static PomFile.Dep declaredJar(EffectiveModel model, UpgradeSimulator.Request request) {
+        for (EffectiveModel.Declared d : model.getDependencies().values()) {
+            if (request.ga().equals(d.dep.ga()) && "jar".equals(d.dep.getType()) && d.dep.getClassifier() == null) {
+                return d.dep;
+            }
+        }
+        return null;
     }
 
     /** Gilt die Version aus {@code request} nach der Änderung? Auch {@code true}, wenn das Artifact vorher fehlte. */
