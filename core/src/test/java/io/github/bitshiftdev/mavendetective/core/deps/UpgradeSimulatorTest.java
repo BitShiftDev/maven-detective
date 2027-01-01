@@ -144,9 +144,14 @@ class UpgradeSimulatorTest {
     }
 
     Result simulate(Request request) {
+        return simulate(request, "pom.xml", "app/pom.xml", "tool/pom.xml");
+    }
+
+    /** {@code modules}: POMs in der Reihenfolge, in der das Projekt sie nennt. */
+    Result simulate(Request request, String... modules) {
         PomLocator locator = new PomLocator(root, repo);
         List<PomFile> poms = new ArrayList<>();
-        for (String m : new String[] {"pom.xml", "app/pom.xml", "tool/pom.xml"}) {
+        for (String m : modules) {
             poms.add(locator.load(root.resolve(m)));
         }
         return UpgradeSimulator.simulate(locator, poms, request, Map.of(), null);
@@ -209,6 +214,27 @@ class UpgradeSimulatorTest {
         assertTrue(text.contains("− fällt weg: org.c:c:1.0"), text);
         assertTrue(text.contains("Ohne Änderung: root, tool"), text);
         assertTrue(r.markdown(false).contains("| ↑ | `org.a:a` | 1.0 | 2.0 | org.lib:lib:2.0 → org.a:a:2.0 |"), r.markdown(false));
+    }
+
+    /** Die Überschrift nannte die Versionen in der Reihenfolge der Module, die Statuszeile der IDE aufsteigend. */
+    @Test
+    void currentVersionsAreAscendingWhateverTheModuleOrder() throws IOException {
+        artifact("org.g", "g", "9.0-jre", "");
+        artifact("org.g", "g", "10.0-jre", "");
+        artifact("org.g", "g", "11.0-jre", "");
+        for (String[] m : new String[][] {{"alt", "9.0-jre"}, {"neu", "10.0-jre"}}) {
+            write(m[0] + "/pom.xml", "<project><groupId>com.acme</groupId><artifactId>" + m[0] + "</artifactId><version>1.0</version>"
+                    + deps(dep("org.g", "g", m[1], "")) + "</project>");
+        }
+        Request request = Request.parse("org.g:g:11.0-jre");
+        for (String[] order : new String[][] {{"alt/pom.xml", "neu/pom.xml"}, {"neu/pom.xml", "alt/pom.xml"}}) {
+            Result r = simulate(request, order);
+            String headline = "Upgrade-Simulation: org.g:g 9.0-jre/10.0-jre → 11.0-jre";
+            assertEquals(List.of("9.0-jre", "10.0-jre"), r.getCurrentVersions());
+            assertEquals(headline, r.headline());
+            assertTrue(r.lines(false).get(0).startsWith(headline), r.lines(false).get(0));
+            assertTrue(r.markdown(false).contains(headline), r.markdown(false));
+        }
     }
 
     @Test

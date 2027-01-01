@@ -1,5 +1,5 @@
 exit 0
-### Upgrade simulation: com.google.guava:guava 33.3.1-jre/32.1.3-jre → 33.3.1-jre
+### Upgrade simulation: com.google.guava:guava 32.1.3-jre/33.3.1-jre → 33.3.1-jre
 
 **Change to the POMs** (not applied yet)
 
