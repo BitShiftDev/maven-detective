@@ -19,4 +19,24 @@ sealed interface GoalEntry {
      */
     record Configuration(@NotNull String id, @NotNull String name) implements GoalEntry {
     }
+
+    /**
+     * Goal eines Plugins; läuft für das gewählte Ziel. Gestartet wird es mit vollen Koordinaten: Das Präfix kennt Maven
+     * nur in Modulen, die das Plugin verwenden, im Root oder mit {@code -am} scheiterte es.
+     *
+     * @param plugin {@code groupId:artifactId:version}
+     * @param origin woran der Nutzer das Plugin erkennt: das Präfix, mit Version oder Gruppe, wenn es sonst nicht eindeutig ist
+     */
+    record PluginGoal(@NotNull String plugin, @NotNull String prefix, @NotNull String goal, @NotNull String origin) implements GoalEntry {
+
+        @Override
+        public @NotNull String name() {
+            return prefix + ":" + goal;
+        }
+
+        /** So versteht es Maven in jedem Modul. */
+        @NotNull String command() {
+            return plugin + ":" + goal;
+        }
+    }
 }

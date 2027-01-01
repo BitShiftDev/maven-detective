@@ -67,6 +67,7 @@ final class GoalRenderer extends JPanel implements ListCellRenderer<GoalEntries.
         return switch (entry) {
             case GoalEntry.Phase ignored -> MavenDetectiveBundle.message("goal.kind.phase");
             case GoalEntry.Configuration ignored -> MavenDetectiveBundle.message("goal.kind.configuration");
+            case GoalEntry.PluginGoal goal -> MavenDetectiveBundle.message("goal.kind.plugin", goal.origin());
         };
     }
 }

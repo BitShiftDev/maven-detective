@@ -121,7 +121,7 @@ final class LaunchPlanner {
     }
 
     private LaunchPlan plan() {
-        String typed = new RunCommand("").args(args.list()).toString().trim();
+        String title = request.title() != null ? request.title() : new RunCommand("").args(args.list()).toString().trim();
         Map<String, Boolean> profiles = profiles(ide.importProfiles(), args.takeProfiles(), request.profiles());
         boolean nonRecursive = ide.options().nonRecursive() || args.has("-N", "--non-recursive");
         boolean everything = request.target() == LaunchTarget.ROOT || modules.contains(root);
@@ -145,7 +145,7 @@ final class LaunchPlanner {
             return new LaunchPlan.Blocked(MavenDetectiveBundle.message("launch.reason.too.long", command.length()));
         }
         return new LaunchPlan.Ready(start.directory(), pom, args.list(), profiles, options, command.toString(),
-                name(ownSelection, everything, nonRecursive, typed));
+                name(ownSelection, everything, nonRecursive, title));
     }
 
     /** {@code -am} bzw. {@code -amd} des Ziels; im Befehl kann es schon stehen. */
@@ -231,9 +231,9 @@ final class LaunchPlanner {
     }
 
     /** Ziel und Befehl; der Name, den IntelliJ sonst vergibt, richtet sich nach dem Ordner und hieße immer wie das Root. */
-    private @Nls String name(boolean ownSelection, boolean everything, boolean nonRecursive, String typed) {
+    private @Nls String name(boolean ownSelection, boolean everything, boolean nonRecursive, String title) {
         String target = ownSelection ? selectors.label(root) : everything ? LaunchLabels.root(root, selectors, nonRecursive)
                 : LaunchLabels.modules(LaunchLabels.names(modules, selectors), request.target());
-        return MavenDetectiveBundle.message("launch.name", target, typed);
+        return MavenDetectiveBundle.message("launch.name", target, title);
     }
 }

@@ -17,7 +17,24 @@ class GoalEntriesTest {
         for (String name : configurations) {
             out.add(new GoalEntry.Configuration("Maven." + name, name));
         }
-        return new GoalEntries(MavenConstants.BASIC_PHASES, MavenConstants.PHASES, out);
+        return entries(out);
+    }
+
+    private static GoalEntries entries(List<GoalEntry.Configuration> configurations, GoalPlugin... plugins) {
+        return new GoalEntries(new GoalEntries.Available(MavenConstants.BASIC_PHASES, MavenConstants.PHASES, configurations,
+                List.of(plugins)));
+    }
+
+    private static GoalPlugin plugin(String artifactId, String version, String prefix, String... goals) {
+        return new GoalPlugin("org.codehaus.mojo", artifactId, version, new GoalPlugin.Description(prefix, List.of(goals)));
+    }
+
+    private static List<String> origins(GoalEntries entries, String text) {
+        List<String> out = new ArrayList<>();
+        for (GoalEntries.Hit hit : entries.find(text)) {
+            out.add(hit.entry() instanceof GoalEntry.PluginGoal goal ? goal.origin() : "");
+        }
+        return out;
     }
 
     private static List<String> names(GoalEntries entries, String text) {
@@ -29,9 +46,10 @@ class GoalEntriesTest {
     }
 
     @Test
-    void withoutTextOnlyCommonPhases() {
-        assertEquals(List.of("clean", "validate", "compile", "test", "package", "verify", "install", "deploy", "site"),
-                names(entries("Test alles"), " "));
+    void withoutTextConfigurationsAndCommonPhases() {
+        assertEquals(List.of("Test alles", "clean", "validate", "compile", "test", "package", "verify", "install", "deploy", "site"),
+                names(entries(List.of(new GoalEntry.Configuration("a", "Test alles")), plugin("versions-maven-plugin", "2.18.0", "versions", "set")),
+                        " "));
     }
 
     @Test
@@ -61,8 +79,56 @@ class GoalEntriesTest {
 
     @Test
     void configurationsWithTheSameNameStayApart() {
-        GoalEntries entries = new GoalEntries(List.of(), List.of(), List.of(
-                new GoalEntry.Configuration("a", "Nachtlauf"), new GoalEntry.Configuration("b", "Nachtlauf")));
+        GoalEntries entries = entries(List.of(new GoalEntry.Configuration("a", "Nachtlauf"), new GoalEntry.Configuration("b", "Nachtlauf")));
         assertEquals(2, entries.find("nacht").size());
+    }
+
+    // --- Plugin-Goals ---
+
+    @Test
+    void pluginGoalsComeLastAmongEqualHits() {
+        GoalEntries entries = entries(List.of(new GoalEntry.Configuration("a", "Versionen")),
+                plugin("versions-maven-plugin", "2.18.0", "versions", "set", "display-dependency-updates"));
+        assertEquals(List.of("Versionen", "verify", "versions:set", "versions:display-dependency-updates"), names(entries, "ver"));
+        assertEquals(List.of("versions:display-dependency-updates"), names(entries, "v:ddu"));
+        assertEquals("versions:set", names(entries, "versions:set").get(0));
+    }
+
+    @Test
+    void pluginGoalStartsWithFullCoordinates() {
+        GoalEntry.PluginGoal goal = (GoalEntry.PluginGoal) entries(List.of(), plugin("versions-maven-plugin", "2.18.0", "versions", "set"))
+                .find("versions:set").get(0).entry();
+        assertEquals("org.codehaus.mojo:versions-maven-plugin:2.18.0:set", goal.command());
+        assertEquals("versions", goal.origin());
+    }
+
+    @Test
+    void samePluginInSeveralModulesIsListedOnce() {
+        GoalPlugin plugin = plugin("versions-maven-plugin", "2.18.0", "versions", "set");
+        assertEquals(List.of("versions:set"), names(entries(List.of(), plugin, plugin), "versions"));
+    }
+
+    @Test
+    void differentVersionsAreListedEachWithItsVersion() {
+        GoalEntries entries = entries(List.of(), plugin("versions-maven-plugin", "2.18.0", "versions", "set"),
+                plugin("versions-maven-plugin", "2.17.0", "versions", "set"), plugin("exec-maven-plugin", "3.5.0", "exec", "java"));
+        assertEquals(List.of("versions 2.18.0", "versions 2.17.0"), origins(entries, "versions:set"));
+        assertEquals(List.of("exec"), origins(entries, "exec:java"));
+    }
+
+    @Test
+    void pluginsWithTheSamePrefixStayApart() {
+        GoalEntries entries = entries(List.of(), plugin("versions-maven-plugin", "2.18.0", "versions", "set"),
+                plugin("own-versions-maven-plugin", "1", "versions", "set"));
+        assertEquals(List.of("org.codehaus.mojo:versions-maven-plugin", "org.codehaus.mojo:own-versions-maven-plugin"),
+                origins(entries, "versions:set"));
+    }
+
+    @Test
+    void usualPrefixIsTheOneMavenDerives() {
+        assertEquals("versions", plugin("versions-maven-plugin", null, "").usualPrefix());
+        assertEquals("clean", plugin("maven-clean-plugin", null, "").usualPrefix());
+        assertEquals("plugin", plugin("maven-plugin-plugin", null, "").usualPrefix());
+        assertEquals("sonar", plugin("sonar-maven-plugin", null, "").usualPrefix());
     }
 }

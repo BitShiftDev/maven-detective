@@ -36,7 +36,7 @@ public class MavenLauncherTest extends ImportedMavenTestCase {
         for (String d : directories) {
             poms.add(pom(d));
         }
-        return new LaunchRequest(MavenLauncher.split(command), target, poms, switches, Map.of(), Map.of());
+        return new LaunchRequest(MavenLauncher.split(command), target, poms, switches, Map.of(), Map.of(), null);
     }
 
     private LaunchPlan plan(LaunchRequest request) throws Exception {
