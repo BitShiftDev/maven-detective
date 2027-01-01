@@ -1,16 +1,22 @@
 package io.github.bitshiftdev.mavendetective.core.deps;
 
 import io.github.bitshiftdev.mavendetective.core.Texts;
+import io.github.bitshiftdev.mavendetective.core.base.MavenVersion;
 import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator.Delta;
 import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator.ModuleResult;
 import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator.Risk;
+import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator.Step;
 import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
 
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Was eine Änderung an den POMs für ein Artifact und den Rest des Classpath bedeutet, in Worten und je Modul: zuerst
@@ -23,6 +29,8 @@ public final class ChangeEffect {
 
     /** Art einer Zeile. */
     public enum Kind {
+        /** Welche Stelle sich ändert und warum gerade diese. */
+        PLACE,
         /** Was für das Artifact selbst gilt, oder dass sich nichts ändert. */
         RESULT,
         /** Ein anderes Artifact fällt weg, kommt dazu oder ändert sich. */
@@ -82,6 +90,14 @@ public final class ChangeEffect {
             effect.general.add(new Line(Kind.RISK, problem));
             effect.risky = true;
         }
+        for (Step step : result.getSteps()) {
+            if (step.getReason() != null) {
+                effect.general.add(new Line(Kind.PLACE, Texts.t("effect.place", step.getDescription(), place(step), step.getReason())));
+            }
+        }
+        if (result.getSteps().isEmpty() && !result.getProblems().isEmpty()) {
+            return effect;   // nichts ließ sich anwenden; „ändert sich nichts“ je Modul sagte nichts Neues
+        }
         ModuleResult own = result.module(module);
         if (own != null) {
             effect.add(own, ga);
@@ -131,6 +147,10 @@ public final class ChangeEffect {
                 lines.add(new Line(Kind.CHANGE, d.message()));
             }
         }
+        for (String below : newlyBelowRequested(m, ga)) {
+            lines.add(new Line(Kind.RISK, below));
+            risky = true;
+        }
         for (Risk r : m.getRisks()) {
             lines.add(new Line(Kind.RISK, Texts.t("effect.risk", r.message())));
             risky = true;
@@ -164,6 +184,36 @@ public final class ChangeEffect {
             }
             lines.add(new Line(Kind.RESULT, text));
         }
+    }
+
+    /**
+     * Stellen, an denen das {@code dependencyManagement} das Artifact nach der Änderung unter die verlangte Version
+     * drückt. Im Baum fallen sie nicht auf: Dort steht nur die verwaltete Version, kein Konflikt.
+     */
+    private static Set<String> newlyBelowRequested(ModuleResult m, String ga) {
+        Set<String> after = belowRequested(m.getAfter(), ga);
+        after.removeAll(belowRequested(m.getBefore(), ga));
+        return after;
+    }
+
+    private static Set<String> belowRequested(DepNode root, String ga) {
+        int colon = ga.indexOf(':');
+        Set<String> out = new LinkedHashSet<String>();
+        for (DepNode n : root.findAll(ga.substring(0, colon), ga.substring(colon + 1))) {
+            String wanted = n.getPremanagedVersion();
+            String used = n.getState() == DepNode.State.CONFLICT ? n.getRelatedVersion() : n.getVersion();
+            if (wanted != null && used != null && n.depth() > 1 && MavenVersion.compare(wanted, used) > 0) {
+                out.add(Texts.t("effect.below", ga, used, n.getParent().gav(), wanted));
+            }
+        }
+        return out;
+    }
+
+    /** {@code modul/pom.xml:12}; bei vielen gleichnamigen POMs braucht es das Verzeichnis. */
+    private static String place(Step step) {
+        Path file = Paths.get(step.getFile());
+        Path dir = file.getParent() == null ? null : file.getParent().getFileName();
+        return (dir == null ? "" : dir + "/") + file.getFileName() + (step.getLine() > 0 ? ":" + step.getLine() : "");
     }
 
     private static Map<String, DepNode> variants(DepNode root, String groupId, String artifactId) {

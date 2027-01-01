@@ -86,8 +86,15 @@ class PomSimulationDifferentialTest {
 
     /** Simuliert, schreibt die Texte und vergleicht jedes Modul mit Maven. */
     private PomSimulation.Result likeMaven(List<FixAction> fixes) {
+        return likeMaven(simulation().apply(fixes));
+    }
+
+    private PomSimulation simulation() {
         PomLocator locator = locator();
-        PomSimulation.Result result = new PomSimulation(locator, locator.reactorPoms(), null, null).apply(fixes);
+        return new PomSimulation(locator, locator.reactorPoms(), null, null);
+    }
+
+    private PomSimulation.Result likeMaven(PomSimulation.Result result) {
         assertEquals(Collections.emptyList(), result.getProblems());
         for (Map.Entry<Path, String> e : result.getTexts().entrySet()) {
             ProjectFiles.write(e.getKey(), e.getValue());
@@ -280,6 +287,148 @@ class PomSimulationDifferentialTest {
             }
         }
         return out;
+    }
+
+    /** Legt {@code org.lib:lib} in {@code app} auf {@code version} fest und vergleicht mit Maven. */
+    private PomSimulation.Result setLib(PomFile app, String version) {
+        PomSimulation.Result result = likeMaven(simulation().setVersion(app, UpgradeSimulator.Request.artifact("org.lib", "lib", version)));
+        assertEquals(version, lib(result, app).getVersion());
+        return result;
+    }
+
+    private static List<String> general(PomSimulation.Result result, PomFile module) {
+        List<String> out = new ArrayList<>();
+        for (ChangeEffect.Line l : ChangeEffect.of(result, module, LIB).getGeneral()) {
+            out.add(l.getKind() + " " + l.getText());
+        }
+        return out;
+    }
+
+    private static List<String> effect(PomSimulation.Result result, PomFile module) {
+        List<String> out = new ArrayList<>();
+        for (ChangeEffect.Line l : ChangeEffect.of(result, module, LIB).getModules().get(0).getLines()) {
+            out.add(l.getKind() + " " + l.getText());
+        }
+        return out;
+    }
+
+    private List<FixAction> removal(PomFile module, DepNode dependency) {
+        PomLocator locator = locator();
+        Set<Path> files = new LinkedHashSet<>();
+        for (PomFile p : locator.reactorPoms()) {
+            files.add(p.getFile());
+        }
+        DeclaredPlace place = DeclaredPlace.removal(locator.model(module), dependency, files);
+        assertNull(place.getBlocked());
+        return place.getFixes();
+    }
+
+    @Test
+    void removedDependencyThatIsStillBroughtInNamesVersionAndPath() {
+        repo.pom("org.lib", "lib", "2");
+        PomFile app = write(app().managed("org.other", "other", "1").dependency("org.lib", "lib", "2"));
+
+        PomSimulation.Result result = likeMaven(removal(app, new DepNode("org.lib", "lib", "jar", null, "2", null)));
+
+        assertEquals("RESULT org.lib:lib wechselt von 2 auf 1, über org.a:a:1 → org.x:x:1 → org.lib:lib:1.", effect(result, app).get(0));
+        assertTrue(result.getTexts().values().iterator().next().contains("<artifactId>other</artifactId>"));
+    }
+
+    /** Ohne die direkte Angabe gilt das Management, und das liegt unter dem, was {@code x} verlangt. */
+    @Test
+    void removedDependencyFallsBackToTheManagement() {
+        repo.pom("org.lib", "lib", "0.9");
+        PomFile app = write(app().managed("org.lib", "lib", "0.9").dependency("org.lib", "lib", "1"));
+
+        List<String> effect = effect(likeMaven(removal(app, new DepNode("org.lib", "lib", "jar", null, "1", null))), app);
+
+        assertEquals("RESULT org.lib:lib wechselt von 1 auf 0.9, über org.a:a:1 → org.x:x:1 → org.lib:lib:0.9.", effect.get(0));
+        assertEquals("RISK Für org.lib:lib gilt dann Version 0.9, org.x:x:1 verlangt aber 1. "
+                + "Gefahr von NoSuchMethodError oder NoClassDefFoundError.", effect.get(1));
+    }
+
+    @Test
+    void removalHitsExactlyTheVariant() {
+        PomFile app = write(app().dependency("org.lib", "lib", "1").dependency("org.lib", "lib", "1", "<classifier>linux</classifier>")
+                .dependency("org.lib", "lib", "1", "<type>test-jar</type>"));
+
+        PomSimulation.Result result = likeMaven(removal(app, new DepNode("org.lib", "lib", "jar", "linux", "1", null)));
+
+        String text = result.getTexts().values().iterator().next();
+        assertTrue(!text.contains("linux") && text.contains("test-jar"), text);
+        assertEquals("RESULT org.lib:lib:linux:1 fällt weg.", effect(result, app).get(1));
+    }
+
+    @Test
+    void dependencyDeclaredTwiceIsRemovedCompletely() {
+        repo.pom("org.only", "only", "1");
+        repo.pom("org.only", "only", "2");
+        PomFile app = write(app().dependency("org.only", "only", "1").dependency("org.only", "only", "2"));
+
+        PomSimulation.Result result = likeMaven(removal(app, new DepNode("org.only", "only", "jar", null, "2", null)));
+
+        assertEquals(2, result.getSteps().size());
+        assertNull(result.module(app).getAfter().findIncluded("org.only", "only"));
+    }
+
+    @Test
+    void transitiveVersionIsSetInTheManagement() {
+        repo.pom("org.lib", "lib", "2");
+        PomFile app = write(app());
+
+        PomSimulation.Result result = setLib(app, "2");
+
+        assertEquals("PLACE <dependencyManagement> mit org.lib:lib:2 angelegt (app/pom.xml:7). "
+                + "Kommt nur transitiv – ein Eintrag im dependencyManagement gilt für alle Vorkommen.",
+                general(result, app).get(0));
+        assertEquals("RESULT org.lib:lib wechselt von 1 auf 2, über org.a:a:1 → org.x:x:1 → org.lib:lib:2.", effect(result, app).get(0));
+    }
+
+    @Test
+    void versionBelowARequestedOneWarns() {
+        repo.pom("org.lib", "lib", "0.9");
+        PomFile app = write(app());
+
+        List<String> effect = effect(setLib(app, "0.9"), app);
+
+        assertTrue(effect.get(1).startsWith("RISK Für org.lib:lib gilt dann Version 0.9, org.x:x:1 verlangt aber 1."), effect.toString());
+    }
+
+    @Test
+    void versionIsSetWhereItComesFrom() {
+        repo.pom("org.lib", "lib", "2");
+        repo.pom("org.lib", "lib", "3");
+        PomFile direct = write(app().dependency("org.lib", "lib", "2"));
+        assertTrue(general(setLib(direct, "3"), direct).get(0).contains("Direkt angegeben in app"));
+
+        PomFile property = write(app().property("lib.version", "2").dependency("org.lib", "lib", "${lib.version}"));
+        assertTrue(general(setLib(property, "3"), property).get(0).contains("über die Property ${lib.version}, definiert in app"));
+
+        PomFile managed = write(app().managed("org.lib", "lib", "2"));
+        assertTrue(general(setLib(managed, "3"), managed).get(0).contains("Verwaltet in app"));
+    }
+
+    /** Ein anderes Modul mit eigener Angabe bleibt unberührt; geplant wird nur für das gewählte. */
+    @Test
+    void otherModulesKeepTheirOwnVersion() {
+        repo.pom("org.lib", "lib", "2");
+        PomFile app = write(app().dependency("org.lib", "lib", "1"));
+        PomFile other = write(TestPom.of("org.app", "other", "1").dependency("org.lib", "lib", "1"));
+
+        PomSimulation.Result result = setLib(app, "2");
+
+        assertEquals("1", lib(result, other).getVersion());
+        assertEquals(1, result.getTexts().size());
+    }
+
+    @Test
+    void requestedVersionsNameTheirRequesters() {
+        repo.pom(TestPom.of("org.c", "c", "1").dependency("org.lib", "lib", "10"));
+        repo.pom("org.lib", "lib", "10");
+        PomFile app = write(app().managed("org.lib", "lib", "2").dependency("org.c", "c", "1").dependency("org.lib", "lib", "3"));
+        repo.pom("org.lib", "lib", "3");
+
+        assertEquals("{10=[org.c:c:1], 3=[], 1=[org.x:x:1]}", simulation().requestedVersions(app, "org.lib", "lib").toString());
     }
 
     private static FixAction remove(PomFile pom, String ga, String classifier, String type) {
