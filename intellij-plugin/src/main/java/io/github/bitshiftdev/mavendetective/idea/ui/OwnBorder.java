@@ -25,10 +25,18 @@ public final class OwnBorder extends JComponent {
         add(field, BorderLayout.CENTER);
     }
 
+    /** Beim Wechsel des Themes wächst das Feld erst nach dem Zeichnen auf seine Höhe; ohne dies blieben Reste stehen. */
+    @Override
+    public void doLayout() {
+        super.doLayout();
+        repaint();
+    }
+
     @Override
     public void updateUI() {
         super.updateUI();
-        ApplicationManager.getApplication().invokeLater(this::renewEditor, ModalityState.any());   // erst kommt noch das Feld selbst an die Reihe
+        // Erst kommt noch das Feld selbst an die Reihe
+        ApplicationManager.getApplication().invokeLater(this::renewEditor, ModalityState.any());
     }
 
     /** Ein Editorfeld gibt seinen Editor ab, sobald es aus der Oberfläche verschwindet, und legt beim Einfügen einen neuen an. */
