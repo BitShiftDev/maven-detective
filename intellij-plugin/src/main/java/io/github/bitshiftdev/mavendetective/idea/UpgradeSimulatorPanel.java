@@ -26,6 +26,7 @@ import com.intellij.ui.table.JBTable;
 import com.intellij.util.ui.JBUI;
 import io.github.bitshiftdev.mavendetective.core.Cancellation;
 import io.github.bitshiftdev.mavendetective.core.deps.DepNode;
+import io.github.bitshiftdev.mavendetective.core.deps.PlanProblem;
 import io.github.bitshiftdev.mavendetective.core.deps.PomFetcher;
 import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator;
 import io.github.bitshiftdev.mavendetective.core.env.BuildSetup;
@@ -618,8 +619,15 @@ public final class UpgradeSimulatorPanel extends DetectivePanel {
             }
             sb.append("</ol>");
         }
-        for (String p : res.getProblems()) {
-            sb.append("<p>⚠ ").append(esc(p)).append("</p>");
+        for (PlanProblem p : res.getPlanProblems()) {
+            sb.append("<p>⚠ ");
+            if (p.getOpen() == null) {
+                sb.append(esc(p.getText()));
+            } else {
+                sb.append(esc(p.getReason())).append(" – ")
+                        .append(Html.pomLink(p.getOpen().param("file"), Integer.parseInt(p.getOpen().param("line"))));
+            }
+            sb.append("</p>");
         }
         if (!res.isComplete()) {
             List<String> m = res.getMissing();

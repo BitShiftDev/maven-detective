@@ -20,6 +20,7 @@ import java.util.Map;
 
 import static io.github.bitshiftdev.mavendetective.core.testkit.Diagnoses.assertFirstFix;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -75,6 +76,14 @@ class UpgradePlannerTest {
         assertEquals(1, r.getProblems().size(), r.getProblems().toString());
     }
 
+    /** Das einzige Problem nennt die Stelle in der POM von {@code module} ohne deren Pfad. */
+    void assertPlace(Result r, String module) {
+        PlanProblem problem = r.getPlanProblems().get(0);
+        assertEquals(file(module), problem.getOpen().param("file"));
+        assertTrue(Integer.parseInt(problem.getOpen().param("line")) > 1, problem.getOpen().toString());
+        assertFalse(problem.getReason().contains(root.toString()), problem.getReason());
+    }
+
     @Test
     void parentAusserhalbWirdImModulAngehoben() {
         repo.pom(TestPom.of("org.ext", "parent", "1").packaging("pom"));
@@ -93,6 +102,7 @@ class UpgradePlannerTest {
                 rootPom().parent("org.ext", "parent", "${parent.version}"), app());
         assertEquals(Target.PARENT, r.getTarget());
         assertNoStep(r);
+        assertPlace(r, "");
     }
 
     @Test
@@ -155,6 +165,7 @@ class UpgradePlannerTest {
         Result r = simulate(Request.artifact("org.lib", "lib", "2.0"), rootPom().property("major", "1"),
                 app().dependency("org.lib", "lib", "${major}.0"));
         assertNoStep(r);
+        assertPlace(r, "app");
     }
 
     @Test
@@ -256,6 +267,7 @@ class UpgradePlannerTest {
                 app().dependency("org.lib", "lib", null));
         assertNoStep(r);
         assertTrue(r.getProblems().get(0).contains("Profil lib1"), r.getProblems().toString());
+        assertPlace(r, "");
     }
 
     @Test
@@ -266,6 +278,7 @@ class UpgradePlannerTest {
                 app().dependency("org.lib", "lib", "${lib.version}"));
         assertNoStep(r);
         assertTrue(r.getProblems().get(0).contains("Profil lib1"), r.getProblems().toString());
+        assertPlace(r, "");
     }
 
     @Test

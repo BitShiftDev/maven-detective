@@ -88,8 +88,8 @@ public final class ChangeEffect {
      */
     public static ChangeEffect of(PomSimulation.Result result, PomFile module, String ga) {
         ChangeEffect effect = new ChangeEffect();
-        for (String problem : result.getProblems()) {
-            effect.general.add(new Line(Kind.RISK, problem));
+        for (PlanProblem problem : result.getPlanProblems()) {
+            effect.general.add(new Line(Kind.RISK, problem.getReason()));
             effect.risky = true;
         }
         for (Step step : result.getSteps()) {

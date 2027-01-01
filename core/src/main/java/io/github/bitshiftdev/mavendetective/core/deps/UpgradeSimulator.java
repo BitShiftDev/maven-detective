@@ -361,7 +361,7 @@ public final class UpgradeSimulator {
         Target target = Target.ARTIFACT;
         private final List<Step> steps = new ArrayList<Step>();
         private final List<ModuleResult> modules = new ArrayList<ModuleResult>();
-        final List<String> problems = new ArrayList<String>();
+        final List<PlanProblem> problems = new ArrayList<PlanProblem>();
         private final Set<String> missing = new LinkedHashSet<String>();
         private final Set<String> currentVersions = new LinkedHashSet<String>();
 
@@ -375,7 +375,9 @@ public final class UpgradeSimulator {
         public List<Step> getSteps() { return Collections.unmodifiableList(steps); }
         public List<ModuleResult> getModules() { return Collections.unmodifiableList(modules); }
         /** Was sich nicht planen oder anwenden ließ. */
-        public List<String> getProblems() { return Collections.unmodifiableList(problems); }
+        public List<String> getProblems() { return PlanProblem.texts(problems); }
+        /** Wie {@link #getProblems()}, mit der Stelle in der POM. */
+        public List<PlanProblem> getPlanProblems() { return Collections.unmodifiableList(problems); }
         /** Was für den neuen Baum lokal fehlt (Koordinaten zuerst); leer = Simulation vollständig. */
         public List<String> getMissing() { return new ArrayList<String>(missing); }
         /** Heutige Version(en) – bei Artifacts aus den Bäumen, sonst aus der geänderten Stelle. */
@@ -454,9 +456,9 @@ public final class UpgradeSimulator {
 
         PomSimulation.Result simulated = simulation.applySteps(steps.values());
         result.steps.addAll(simulated.getSteps());
-        result.problems.addAll(simulated.getProblems());
+        result.problems.addAll(simulated.getPlanProblems());
         if (result.steps.isEmpty() && !steps.isEmpty() && result.problems.isEmpty()) {
-            result.problems.add(Texts.t("upgrade.up.to.date", request.label(), request.version));
+            result.problems.add(PlanProblem.of(Texts.t("upgrade.up.to.date", request.label(), request.version)));
         }
         for (ModuleResult m : simulated.getModules()) {
             result.missing.addAll(m.missing);

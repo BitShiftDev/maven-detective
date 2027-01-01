@@ -173,6 +173,54 @@ public class RemoveAndSetVersionTest extends ChangeTestCase {
         assertFalse(text(panel), text(panel).contains("Konflikt"));
     }
 
+    public void testVersionImProfilNenntUndOeffnetDieStelle() throws Exception {
+        module("");
+        profile("<dependencies>\n<dependency>\n<groupId>org.lib</groupId><artifactId>lib</artifactId><version>1</version></dependency></dependencies>");
+
+        assertBlocked("Steht im Profil extra von app. Profile werden nicht automatisch geändert.", "<dependency>");
+    }
+
+    public void testPropertyImProfilNenntUndOeffnetDieStelle() throws Exception {
+        module(ModelProject.dep("org.lib:lib:${lib.version}"));
+        profile("<properties>\n<lib.version>1</lib.version></properties>");
+
+        assertBlocked("Die Version kommt aus ${lib.version} im Profil extra von app.", "<lib.version>");
+    }
+
+    public void testManagementImProfilNenntUndOeffnetDieStelle() throws Exception {
+        profile("<dependencyManagement><dependencies>\n<dependency><groupId>org.lib</groupId><artifactId>lib</artifactId>\n"
+                + "<version>1</version></dependency></dependencies></dependencyManagement>");
+
+        assertBlocked("Die Version kommt aus dem dependencyManagement im Profil extra von app.", "<dependency><groupId>org.lib");
+    }
+
+    private void profile(String content) throws Exception {
+        write(app, Files.readString(app).replace("</project>", """
+                  <profiles><profile><id>extra</id><activation><activeByDefault>true</activeByDefault></activation>
+                  %s</profile></profiles>
+                </project>""".formatted(content)));
+    }
+
+    /** Der Link führt zu der Zeile, in der {@code place} zuletzt steht; nach einer anderen Eingabe ist er weg. */
+    private void assertBlocked(String reason, String place) throws Exception {
+        repoPom("org.lib", "lib", "2");
+        VersionPanel panel = version();
+        type(panel, "2");
+
+        contains(text(panel), reason);
+        contains(text(panel), "An dieser Stelle ändert das Plugin nichts.");
+        assertFalse(text(panel), text(panel).contains(root.toString()));
+        assertNull(panel.change());
+        UIUtil.findComponentOfType(panel.component(), ActionLink.class).doClick();
+        String pom = Files.readString(app);
+        long line = pom.substring(0, pom.lastIndexOf(place)).lines().count() + (pom.charAt(pom.lastIndexOf(place) - 1) == '\n' ? 1 : 0);
+        assertEquals(List.of(app + ":" + line), opened);
+
+        type(panel, "1");
+        assertFalse(text(panel), text(panel).contains(reason));
+        assertNull(UIUtil.findComponentOfType(panel.component(), ActionLink.class));
+    }
+
     public void testVersionOhneLokalePomIstUnvollstaendig() {
         VersionPanel panel = version();
         type(panel, "9");

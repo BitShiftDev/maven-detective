@@ -39,7 +39,7 @@ public final class PomSimulation {
     public static final class Result {
         private final List<Step> steps = new ArrayList<Step>();
         private final List<ModuleResult> modules = new ArrayList<ModuleResult>();
-        private final List<String> problems = new ArrayList<String>();
+        private final List<PlanProblem> problems = new ArrayList<PlanProblem>();
         private final Map<Path, String> texts = new LinkedHashMap<Path, String>();
         private PomLocator after;
         private UpgradeSimulator.Request request;
@@ -52,7 +52,9 @@ public final class PomSimulation {
         /** Alle Module; ohne {@link #getProblems() Problem} beim Lesen der neuen Texte nie leer. */
         public List<ModuleResult> getModules() { return Collections.unmodifiableList(modules); }
         /** Was sich nicht anwenden ließ. */
-        public List<String> getProblems() { return Collections.unmodifiableList(problems); }
+        public List<String> getProblems() { return PlanProblem.texts(problems); }
+        /** Wie {@link #getProblems()}, mit der Stelle in der POM. */
+        public List<PlanProblem> getPlanProblems() { return Collections.unmodifiableList(problems); }
         /** Neuer Text je geänderter POM. */
         public Map<Path, String> getTexts() { return Collections.unmodifiableMap(texts); }
 
@@ -271,15 +273,15 @@ public final class PomSimulation {
                 result.texts.put(file, next);
                 result.steps.add(s);
             } catch (IOException e) {
-                result.problems.add(Texts.t("upgrade.unreadable", s.getFile(), e.getMessage()));
+                result.problems.add(PlanProblem.of(Texts.t("upgrade.unreadable", s.getFile(), e.getMessage())));
             } catch (IllegalArgumentException e) {
-                result.problems.add(Texts.t("upgrade.step.failed", s.getFix().getLabel(), e.getMessage()));
+                result.problems.add(PlanProblem.of(Texts.t("upgrade.step.failed", s.getFix().getLabel(), e.getMessage())));
             }
         }
         try {
             result.after = locator.withOverrides(result.texts);
         } catch (IllegalArgumentException e) {
-            result.problems.add(e.getMessage());
+            result.problems.add(PlanProblem.of(e.getMessage()));
             return result;
         }
         for (PomFile p : poms) {

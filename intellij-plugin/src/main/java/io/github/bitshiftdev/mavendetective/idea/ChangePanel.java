@@ -10,6 +10,7 @@ import com.intellij.ui.components.JBScrollPane;
 import com.intellij.util.ui.JBFont;
 import com.intellij.util.ui.JBUI;
 import io.github.bitshiftdev.mavendetective.core.Cancellation;
+import io.github.bitshiftdev.mavendetective.core.deps.PlanProblem;
 import io.github.bitshiftdev.mavendetective.core.deps.PomSimulation;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
 import io.github.bitshiftdev.mavendetective.idea.ui.DetectiveColors;
@@ -26,6 +27,7 @@ import javax.swing.ScrollPaneConstants;
 import java.awt.BorderLayout;
 import java.awt.event.ActionListener;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
 
@@ -171,10 +173,16 @@ abstract class ChangePanel<P> implements Disposable {
         }
         nothing(MavenDetectiveBundle.message("change.calculating"));
         background.run(c -> current.change(work.apply(current.simulation(c)), target.ga()), result -> {
-            effect.show(EffectText.html(result.effect()));
+            boolean impossible = result.texts().isEmpty() && !result.blocked().isEmpty();
+            effect.show(impossible ? Html.esc(MavenDetectiveBundle.message("remove.impossible")) : EffectText.html(result.effect()));
             change = result.texts().isEmpty() ? null : result;
+            showBlocked(result.blocked());
             host.changed();
         }, this::failed);
+    }
+
+    /** Die heutige Wahl ist ausgerechnet; {@code blocked} sind die Stellen, an denen sie scheitert, meist keine. */
+    protected void showBlocked(@NotNull List<PlanProblem> blocked) {
     }
 
     /** Die POMs; erst vorhanden, wenn {@link #show} aufgerufen wird. */
@@ -222,11 +230,19 @@ abstract class ChangePanel<P> implements Disposable {
 
     /** Warum sich eine Stelle nicht ändern lässt, mit Link dorthin, wenn es die Datei gibt. */
     protected final void blocked(@Nls @NotNull String reason, @Nullable FixAction open) {
-        detail(secondary(reason));
-        if (open != null) {
-            String location = Locations.of(open.param("file"), Integer.parseInt(open.param("line")));
-            detail(new ActionLink(MavenDetectiveBundle.message("change.open"), (ActionListener) e -> host.open(location)));
+        for (JComponent line : blockedLines(reason, open)) {
+            detail(line);
         }
+    }
+
+    /** Die Zeilen von {@link #blocked}. */
+    protected final @NotNull List<JComponent> blockedLines(@Nls @NotNull String reason, @Nullable FixAction open) {
+        if (open == null) {
+            return List.of(secondary(reason));
+        }
+        String location = Locations.of(open.param("file"), Integer.parseInt(open.param("line")));
+        return List.of(secondary(reason),
+                new ActionLink(MavenDetectiveBundle.message("change.open"), (ActionListener) e -> host.open(location)));
     }
 
     private void refreshed() {
