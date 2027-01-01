@@ -20,6 +20,7 @@ import javax.swing.Timer;
 import javax.swing.event.DocumentEvent;
 import javax.swing.text.JTextComponent;
 import java.awt.BorderLayout;
+import java.awt.Dimension;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -44,13 +45,24 @@ final class VersionPanel extends ChangePanel<VersionPanel.Versions> {
     /** Eine feste Version: keine Property, kein Bereich, kein Markup. */
     private static final Pattern FIXED_VERSION = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._+\\-]*");
 
-    private final ComboBox<String> versions = new ComboBox<>();
+    private final ComboBox<String> versions = new VersionBox();
     /** Warum und wo die gewählte Version nicht festgelegt werden kann; meist leer. */
     private final JPanel obstacles = new JPanel(new VerticalFlowLayout(VerticalFlowLayout.TOP, 0, JBUI.scale(2), true, false));
     private final Timer delay = new Timer(DELAY_MS, e -> versionChanged());
     /** Getippt, aber noch nicht gerechnet; der Timer selbst gilt schon vor seinem Ereignis als abgelaufen. */
     private boolean typing;
     private @Nullable Versions offered;
+
+    /**
+     * Das Feld hat immer dieselbe Breite, seine Liste die des längsten Eintrags. Eine gesetzte Breite
+     * ({@code setPreferredSize}) gälte auch für die Liste und schnitte die Einträge ab.
+     */
+    private static final class VersionBox extends ComboBox<String> {
+        @Override
+        public Dimension getPreferredSize() {
+            return new Dimension(JBUI.scale(COMBO_WIDTH), super.getPreferredSize().height);
+        }
+    }
 
     VersionPanel(@NotNull Project project, @NotNull Target target, @NotNull Host host) {
         super(project, target, host, FIT_CONTENT, MavenDetectiveBundle.message("version.runtime.hint"));
@@ -80,7 +92,6 @@ final class VersionPanel extends ChangePanel<VersionPanel.Versions> {
         row.add(label, BorderLayout.WEST);
         JPanel field = new JPanel(new BorderLayout());
         field.add(versions, BorderLayout.WEST);
-        versions.setPreferredSize(JBUI.size(COMBO_WIDTH, versions.getPreferredSize().height));
         row.add(field, BorderLayout.CENTER);
 
         String module = session.module().getArtifactId();
