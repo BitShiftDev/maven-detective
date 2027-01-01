@@ -17,6 +17,7 @@ import com.intellij.util.ui.UIUtil;
 import io.github.bitshiftdev.mavendetective.core.Cancellation;
 import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator;
 
+import javax.swing.SwingUtilities;
 import javax.swing.border.Border;
 import java.awt.event.ComponentEvent;
 import java.nio.charset.StandardCharsets;
@@ -194,6 +195,10 @@ public class UpgradeFlowTest extends PomFixtureTestCase {
             resize(panel, 1400);
             assertFalse("breit angeordnet", panel.isNarrow());
             assertEquals("wieder breit", before, artifactBorder(panel).getClass());
+
+            SwingUtilities.updateComponentTreeUI(panel);
+            PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue();
+            assertEquals("nach dem Wechsel des Themes", before, artifactBorder(panel).getClass());
         } finally {
             panel.removeNotify();
         }
