@@ -130,7 +130,7 @@ class ExclusionPlannerTest {
 
         assertEquals("[org.gone:gone:1]", plan.getMissing().toString());
         assertTrue(effect.isIncomplete());
-        assertEquals("GAP Das Ergebnis ist unvollständig. Lokal fehlt 1 POM: org.gone:gone:1. Was darunter hängt, ist nicht berücksichtigt.",
+        assertEquals("GAP Das Ergebnis ist unvollständig. Lokal fehlt 1 POM: org.gone:gone:1. Was davon abhängt, ist nicht berücksichtigt.",
                 texts(effect).get(1));
     }
 

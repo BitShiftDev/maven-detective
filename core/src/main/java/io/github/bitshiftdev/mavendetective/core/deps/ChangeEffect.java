@@ -100,7 +100,7 @@ public final class ChangeEffect {
         }
         ModuleResult own = result.module(module);
         if (own != null) {
-            effect.add(own, ga);
+            effect.add(own, ga, result.request());
         }
         for (ModuleResult m : result.getModules()) {
             if (m == own || !m.isTouched()) {
@@ -109,7 +109,7 @@ public final class ChangeEffect {
             if (m.isUnchanged() && !hasGaps(m)) {
                 effect.unchanged.add(m.getName());
             } else {
-                effect.add(m, ga);
+                effect.add(m, ga, null);
             }
         }
         if (effect.modules.isEmpty() && effect.unchanged.isEmpty() && effect.general.isEmpty()) {
@@ -135,13 +135,23 @@ public final class ChangeEffect {
     /** Es entsteht ein neuer riskanter Konflikt, oder ein Schritt ließ sich nicht anwenden. */
     public boolean isRisky() { return risky; }
 
-    private void add(ModuleResult m, String ga) {
+    /** @param request Version, die in diesem Modul gelten soll; {@code null}, wenn hier keine gewünscht ist */
+    private void add(ModuleResult m, String ga, UpgradeSimulator.Request request) {
         List<Line> lines = new ArrayList<Line>();
         if (m.isUnchanged() && !m.isIncomplete()) {   // bei neuen Lücken meldet der Vergleich nicht alles
             lines.add(new Line(Kind.RESULT, Texts.t("effect.nothing")));
         }
         int colon = ga.indexOf(':');
-        addTarget(lines, m, ga.substring(0, colon), ga.substring(colon + 1));
+        boolean arrives = request == null || PomSimulation.arrives(m, request);
+        if (arrives || !m.isIncomplete()) {
+            addTarget(lines, m, ga.substring(0, colon), ga.substring(colon + 1));
+        } else {   // die Version im Baum käme nur daher, dass eine POM fehlt
+            lines.add(new Line(Kind.RESULT, Texts.t("effect.open", ga, request.getVersion())));
+        }
+        if (!arrives && !m.isIncomplete()) {
+            lines.add(new Line(Kind.RISK, Texts.t("effect.not.arriving", request.getVersion(), ga)));
+            risky = true;
+        }
         for (Delta d : m.getDeltas()) {
             if (!ga.equals(d.ga()) || d.getKind() == UpgradeSimulator.Kind.ADDED || d.getKind() == UpgradeSimulator.Kind.SCOPE) {
                 lines.add(new Line(Kind.CHANGE, d.message()));

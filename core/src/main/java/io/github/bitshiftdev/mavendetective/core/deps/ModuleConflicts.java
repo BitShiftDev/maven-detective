@@ -19,7 +19,6 @@ import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -223,9 +222,7 @@ public final class ModuleConflicts {
     /** Konflikte im Baum, den {@link DependencyResolver} aus lokalen POMs nachbaut. */
     public static ModuleConflicts resolve(PomLocator locator, PomFile module) {
         DependencyResolver.Tree tree = DependencyResolver.resolve(locator, module);
-        Set<String> missing = ownGaps(locator, locator.model(module));
-        missing.addAll(tree.getMissing());
-        return new ModuleConflicts(module, find(locator, module, tree.getRoot(), Cancellation.NONE), missing, tree.isTruncated());
+        return new ModuleConflicts(module, find(locator, module, tree.getRoot(), Cancellation.NONE), tree.getMissing(), tree.isTruncated());
     }
 
     public PomFile getModule() { return module; }
@@ -261,20 +258,6 @@ public final class ModuleConflicts {
             }
         }
         return OriginFinder.unknownPlace(Origin.Type.DIRECT);
-    }
-
-    /** Fehlende Parents und BOMs des Moduls selbst; {@link DependencyResolver} meldet nur die der Dependencies. */
-    private static Set<String> ownGaps(PomLocator locator, EffectiveModel model) {
-        Set<String> gaps = new LinkedHashSet<String>();
-        List<PomFile> chain = model.getChain();
-        PomFile last = chain.get(chain.size() - 1);
-        if (last.hasParent() && locator.parentOf(last) == null) {
-            gaps.add(last.parentGav());
-        }
-        for (ImportStep s : model.getMissingImports()) {
-            gaps.add(s.declaration.ga() + ":" + (s.version.value == null ? "?" : s.version.value));
-        }
-        return gaps;
     }
 
     // ------------------------------------------------------------------ Baum auswerten

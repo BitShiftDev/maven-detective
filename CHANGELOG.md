@@ -16,7 +16,7 @@
 - The views can hide the `groupId` and show the size of the JARs in *List* and *Tree*. Artifacts with the same `artifactId` always keep their `groupId`; a JAR that is missing in the local repository is named as missing. Filter, display and direction of the tree are remembered per project.
 - *Exclude…* in the context menu of every view of *Why This Version?* removes a transitive dependency. The dialog lists all direct dependencies that bring the artifact in, including those the tree only shows as duplicates or whose version was displaced, and shows the effect of the selection right away: which version applies afterwards or that the artifact is gone, what else changes, new risky conflicts, and every affected module if the change belongs into a parent. If nothing changes or POMs are missing locally, it says so. Places in profiles or outside the project are named, not changed. Everything is calculated from the local POMs without network.
 - *Remove…* in the same context menu deletes a direct dependency from the POM that declares it, also from a parent in the project. The dialog names file and line and shows what applies afterwards, including the version and the path if the artifact still comes in transitively. An entry in `dependencyManagement` stays, and a dependency that is declared twice is removed completely.
-- *Set Version…* in the same context menu sets the version of an artifact. It offers the versions requested in the module together with who requests them, and accepts any other fixed version. The dialog says where the version is changed and why there, and warns if the chosen version is below a requested one.
+- *Set Version…* in the same context menu sets the version of an artifact. It offers the versions requested in the module together with who requests them, and accepts any other fixed version. The dialog says where the version is changed and why there, and warns if the chosen version is below a requested one. If the version comes from a BOM that does not bring the chosen version, it is set on its own.
 - The preview of a POM change names its effect above the diff if it was calculated. If the preview is turned off, the effect is part of the notification, and the preview still appears if the result is incomplete or a new risky conflict appears.
 
 ### Changed
@@ -26,6 +26,7 @@
 ### Fixed
 
 - *Why This Version?* no longer lists an artifact with another type or classifier, such as a test JAR, as a displaced version.
+- The upgrade simulator names a BOM or a parent of the module that is missing locally, so that it can be loaded, instead of only the versions that depend on it.
 - If the same dependency is declared twice in a POM, quick fixes change the last one, which is the one Maven uses.
 
 ## [0.1.8] - 2026-12-26

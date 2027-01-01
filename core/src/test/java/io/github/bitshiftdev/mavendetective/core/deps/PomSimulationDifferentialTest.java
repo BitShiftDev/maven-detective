@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -406,6 +407,75 @@ class PomSimulationDifferentialTest {
 
         PomFile managed = write(app().managed("org.lib", "lib", "2"));
         assertTrue(general(setLib(managed, "3"), managed).get(0).contains("Verwaltet in app"));
+    }
+
+    /** {@code lib-bom:2} verwaltet {@code lib:2}; {@code x} verlangt {@code lib:1}. */
+    private PomFile withBom(String version) {
+        repo.pom(TestPom.of("org.lib", "lib-bom", "2").packaging("pom").managed("org.lib", "lib", "2"));
+        repo.pom("org.lib", "lib", "2");
+        repo.pom("org.lib", "lib", "3");
+        return write(app().property("bom.version", "2").bom("org.lib", "lib-bom", version));
+    }
+
+    @Test
+    void bomWithTheSameNumberIsRaised() {
+        PomFile app = withBom("2");
+        repo.pom(TestPom.of("org.lib", "lib-bom", "3").packaging("pom").managed("org.lib", "lib", "3"));
+
+        assertTrue(general(setLib(app, "3"), app).get(0).contains("das BOM wird gehoben"));
+    }
+
+    /** Das BOM 3 verwaltet noch lib 2: Gehoben brächte es die gewählte Version nicht. */
+    @ParameterizedTest
+    @ValueSource(strings = {"2", "${bom.version}"})
+    void versionTheRaisedBomDoesNotBringIsSetOnItsOwn(String bomVersion) {
+        PomFile app = withBom(bomVersion);
+        repo.pom(TestPom.of("org.lib", "lib-bom", "3").packaging("pom").managed("org.lib", "lib", "2"));
+
+        PomSimulation.Result result = setLib(app, "3");
+
+        String place = general(result, app).get(0);
+        assertTrue(place.contains("allein brächte org.lib:lib nicht auf Version 3 – der eigene Eintrag"), place);
+        assertTrue(result.getTexts().values().iterator().next().contains("<version>" + bomVersion + "</version>"));
+    }
+
+    /** Ohne die POM des neuen BOMs gälte im Baum lib 1. Das sagt nichts darüber, was Maven nimmt. */
+    @Test
+    void missingBomLeavesTheVersionOpen() {
+        PomFile app = withBom("2");
+
+        PomSimulation.Result result = simulation().setVersion(app, UpgradeSimulator.Request.artifact("org.lib", "lib", "3"));
+
+        assertEquals(Arrays.asList("RESULT Ob für org.lib:lib danach Version 3 gilt, ist offen: Dafür fehlt lokal eine POM.",
+                "GAP Das Ergebnis ist unvollständig. Lokal fehlt 1 POM: org.lib:lib-bom:3. Was davon abhängt, ist nicht berücksichtigt."),
+                effect(result, app));
+        assertTrue(ChangeEffect.of(result, app, LIB).isIncomplete());
+    }
+
+    /** Ein Eintrag im Management ändert nichts an einer direkten Angabe mit eigener Version. */
+    @Test
+    void versionThatDoesNotArriveWarns() {
+        repo.pom("org.lib", "lib", "2");
+        PomFile app = write(app().dependency("org.lib", "lib", "1"));
+
+        PomSimulation.Result result = likeMaven(simulation().setVersion(app,
+                UpgradeSimulator.Request.artifact("org.lib", "lib", "2").pinned()));
+
+        assertTrue(effect(result, app).contains("RISK Die gewählte Version 2 kommt bei org.lib:lib nicht an."), effect(result, app).toString());
+        assertTrue(ChangeEffect.of(result, app, LIB).isRisky());
+    }
+
+    @Test
+    void gapsOfTheModuleItselfMakeEveryResultIncomplete() {
+        repo.pom(TestPom.of("org.lib", "lib-bom", "2").packaging("pom").parent("org.lib", "lib-parent", "2"));
+        PomFile app = write(app().bom("org.lib", "lib-bom", "2").bom("org.gone", "gone-bom", "1"));
+
+        PomSimulation.Result result = simulation().apply(fixes(plan(app, LIB)));
+
+        List<String> effect = effect(result, app);
+        assertEquals("GAP Das Ergebnis ist unvollständig. Lokal fehlen 2 POMs: org.lib:lib-parent:2, org.gone:gone-bom:1. "
+                + "Was davon abhängt, ist nicht berücksichtigt.", effect.get(effect.size() - 1));
+        assertEquals(Arrays.asList("org.lib:lib-parent:2", "org.gone:gone-bom:1"), plan(app, LIB).getMissing());
     }
 
     /** Ein anderes Modul mit eigener Angabe bleibt unberührt; geplant wird nur für das gewählte. */

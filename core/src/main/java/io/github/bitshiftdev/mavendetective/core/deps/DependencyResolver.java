@@ -156,6 +156,16 @@ public final class DependencyResolver {
             this.locator = locator;
             this.module = module;
             this.consumer = locator.model(module);
+            addGaps(consumer, null);   // fehlt ein Parent oder BOM des Moduls, sind alle Versionen von dort offen
+        }
+
+        /** @param of Dependency, zu der {@code model} gehört; {@code null}: das Modul selbst */
+        private void addGaps(EffectiveModel model, N of) {
+            missing.addAll(model.getMissingParents());
+            for (EffectiveModel.ImportStep s : model.getMissingImports()) {
+                missing.add(s.declaration.ga() + ":" + (s.version.value == null ? "?" : s.version.value)
+                        + (of == null ? "" : " (" + Texts.t("resolver.bom.for", of.groupId + ":" + of.artifactId) + ")"));
+            }
         }
 
         N root() {
@@ -202,15 +212,7 @@ public final class DependencyResolver {
                 return out;
             }
             EffectiveModel owner = locator.model(pom);
-            for (EffectiveModel.ImportStep s : owner.getMissingImports()) {
-                missing.add(s.declaration.ga() + ":" + (s.version.value == null ? "?" : s.version.value)
-                        + " (" + Texts.t("resolver.bom.for", n.groupId + ":" + n.artifactId) + ")");
-            }
-            List<PomFile> chain = owner.getChain();
-            PomFile last = chain.get(chain.size() - 1);
-            if (last.hasParent() && locator.parentOf(last) == null) {
-                missing.add(last.parentGav());
-            }
+            addGaps(owner, n);
             for (Declared d : owner.getDependencies().values()) {
                 PomFile.Dep dep = d.dep;
                 if (dep.isOptional() || dep.isImport() || excluded(n.exclusions, dep)) {
