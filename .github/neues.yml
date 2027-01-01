@@ -1,6 +1,10 @@
 # Ein Satz je Release für die Website, das neueste zuerst. bitshiftdev.de liest die Datei am Tag des
 # Releases, der Eintrag gehört also vor den Tag. Texte in Anführungszeichen, auf Deutsch und Englisch.
 
+- version: "0.2.0"
+  de: "Zeigt die Versionskonflikte eines Moduls nach Risiko und alle Dependencies als Liste oder Baum, auch in einem Tab direkt in der pom.xml. Beim Ausschließen, Entfernen und Festlegen einer Version siehst du vorher, was sich ändert."
+  en: "Shows the version conflicts of a module by risk and all dependencies as a list or a tree, also in a tab right in your pom.xml. When you exclude or remove a dependency or set its version, you see what changes beforehand."
+
 - version: "0.1.8"
   de: "Findet die Ursache auch in Logs aus der Windows-Konsole, aus Docker-Builds und aus Zitaten. Erklärt gescheiterte Veröffentlichungen genauer und erkennt als 29. Fehlerart Java-Programme, die in exec:java abbrechen."
   en: "Finds the cause in logs from the Windows console, from Docker builds and from quotes, too. Explains failed releases in more detail and recognizes Java programs that fail in exec:java as the 29th kind of failure."

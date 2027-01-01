@@ -7,19 +7,21 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2027-01-01
+
 ### Added
 
 - *Why This Version?* shows the dependencies of a module in three views. **Conflicts** lists the version conflicts of the module with the version that applies and everyone who requests another one, the risky ones first. **List** is the previous view. **Tree** shows the complete dependency tree and says which entries are displaced, duplicate or set by `dependencyManagement`. Search, selection, *Jump to Source* and *Copy* work in all three, and the explanation of the selected version stays next to them.
 - Conflicts are rated. *Risky* means that a higher version was displaced. *Set by the project* means that `dependencyManagement` replaced a requested version, with a warning if it pushes the version below the requested one, which the dependency tree does not show at first glance. *Harmless* means that only lower versions were displaced.
-- The tree can be turned around with *Reversed*: below every artifact stands who brings it in, up to the module, including those whose version was displaced and those the normal tree only lists as duplicates. *Who Brings This In?* in the context menu of every view opens it at the selected artifact.
+- The tree can be turned around with *Reversed*: below every artifact you see who brings it in, up to the module. This includes requests whose version was displaced and entries the normal tree only lists as duplicates. *Who Brings This In?* in the context menu of every view opens it at the selected artifact.
 - The views can be limited to the scopes `compile`, `runtime`, `provided`, `test` and `system`. The filter only hides entries, it never changes the rating of a conflict or the version that applies. A line above the views names the active filter, and a jump to a hidden artifact offers to reset it.
 - The views can hide the `groupId` and show the size of the JARs in *List* and *Tree*. Filter, display and direction of the tree are remembered per project.
 - *Exclude…* in the context menu of every view removes a transitive dependency. The dialog lists all direct dependencies that bring the artifact in, also through entries the tree marks as duplicate or displaced, and you choose where to exclude it.
 - *Remove…* in the same menu deletes a direct dependency from the POM that declares it. An entry in `dependencyManagement` stays.
 - *Set Version…* in the same menu sets the version of an artifact. It offers the versions requested in the module together with who requests them, and accepts any other fixed version. The dialog says where the version is changed and why there, and warns if the chosen version is below a requested one.
-- *Exclude…*, *Remove…* and *Set Version…* show the effect before anything is written: which version applies afterwards or that the artifact is gone, what else changes, new risky conflicts, and every affected module if the change belongs into a parent in the project. Everything is calculated from the local POMs without network; if POMs are missing, the dialog says so. Places in profiles or outside the project are named, not changed.
+- *Exclude…*, *Remove…* and *Set Version…* show the effect before anything is written: which version applies afterwards or that the artifact is gone, what else changes, new risky conflicts, and every affected module if the change belongs in a parent in the project. Everything is calculated from the local POMs without network; if POMs are missing, the dialog says so. Places in profiles or outside the project are named, not changed.
 - The tab *Dependencies* next to the text of every `pom.xml` shows the same views, explanation and actions for the module of that file. It is only loaded when you look at it. IntelliJ IDEA opens a `pom.xml` in the tab you used last, *Text* or *Dependencies*.
-- *Settings → Tools → Maven Detective* turns the tab *Dependencies* on or off. As long as you have not chosen, it is off while the plugin Maven Helper is active, because that adds a similar tab.
+- *Settings → Tools → Maven Detective* turns the tab *Dependencies* on or off. Until you choose, it is off while the plugin Maven Helper is active, because that adds a similar tab.
 - The preview of a POM change names its effect above the diff if it was calculated. If the preview is turned off, the effect is part of the notification, and the preview still appears if the result is incomplete or a new risky conflict appears.
 - CLI: `conflicts` lists the version conflicts per module, rated in the same way, with the place that sets the version (file and line). Works from the local POMs without network, or with `--tree` from the output of `mvn dependency:tree -Dverbose`; prints text or Markdown and names missing POMs. The exit code is 3 if there is a risky conflict.
 
@@ -35,15 +37,14 @@
 - Upgrade simulator and `upgrade` no longer report a conflict as new when the same dependency already asked for a higher version than the one in use. If the version in use rises without being high enough, or the dependency asks for a lower one, they say that the conflict remains, and the exit code is no longer 3 because of it. If the version in use drops or the dependency asks for a higher one, the warning says that an existing conflict gets worse.
 - *Copy* in the context menu of *Why This Version?* and of the history in the *Build Doctor* takes the row you right-click. Until now it took the row selected before.
 - The introductions of *Upgrade Simulator* and *Exclusions* show `<dependency>`, `<parent>` and `<exclusion>` again instead of fragments such as `lt;exclusiongt;`.
-- The diagnosis of a runtime conflict names the page *Why This Version?* without the internal name “module A”. The descriptions of the two inspections no longer contain such names either.
+- The diagnosis of a runtime conflict, the descriptions of the two inspections and the help of the command line tool no longer contain internal names such as “module A”.
 - The history of the *Build Doctor* marks only the selected run. Until now, all rows turned blue after the first selection.
 - The list of modules in *Why This Version?* is sorted by name.
 - The card of the *Build Doctor* opens at the top. Until now, a card with long texts could open scrolled down.
-- The field *Artifact* in the *Upgrade Simulator* is only as high as its text needs, and the text stands in the middle. Until now the field filled the whole row. It also keeps its border when the tool window changes its size or the IDE its theme.
+- The field *Artifact* in the *Upgrade Simulator* is only as high as its text needs. Until now it filled the whole row. It also keeps its border when the size of the tool window or the theme of the IDE changes.
 - If the version comes from a profile, the *Upgrade Simulator* and its result tab link to the place in the POM instead of showing the full path of the file.
-- CLI: the help says what each command does, without internal names such as “module A”.
-- If modules use different versions of an artifact, a parent or a BOM, the *Upgrade Simulator* names all of them as the current ones, or the lowest and the highest, and suggests a newer version as soon as one module is below it. Until now it only knew the version of one module.
-- *Why This Version?* has the button to cancel like the other pages, as long as it loads. Afterwards it says what is missing and offers to load it again.
+- If modules use different versions of an artifact, a parent or a BOM, the *Upgrade Simulator* shows them all as current, from three on the lowest and the highest, and suggests a newer version as soon as one module is below it. Until now it only knew the version of one module.
+- Loading *Why This Version?* can be cancelled, like the other pages. The page then says what is missing and offers to load it again.
 
 ## [0.1.8] - 2026-12-26
 
@@ -276,7 +277,8 @@ First public release: IntelliJ plugin, Maven core extension and command line sha
 - Maven core extension (`-Dmaven.ext.class.path=…`) prints the diagnosis card into the Maven log and can write structured events; runs on Maven 3.9 with Java 8 and later and never changes the build.
 - Release workflow prepared for Maven Central (`io.github.bitshiftdev.mavendetective:maven-detective-core` and `io.github.bitshiftdev.mavendetective:maven-detective-extension`); the artifacts are not on Central yet, so `.mvn/extensions.xml` does not work until then – use the JAR from the GitHub release.
 
-[Unreleased]: https://github.com/BitShiftDev/maven-detective/compare/v0.1.8...HEAD
+[Unreleased]: https://github.com/BitShiftDev/maven-detective/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/BitShiftDev/maven-detective/compare/v0.1.8...v0.2.0
 [0.1.8]: https://github.com/BitShiftDev/maven-detective/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/BitShiftDev/maven-detective/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/BitShiftDev/maven-detective/compare/v0.1.5...v0.1.6
