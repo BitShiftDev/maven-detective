@@ -100,6 +100,55 @@ public class RightClickTest extends ChangeTestCase {
         contains(page.markdown(), LIB);
     }
 
+    /** Die Erklärung lädt noch, wenn das Menü aufgeht; „Jump to Source“ steht trotzdem da und wartet auf das Ziel. */
+    public void testJumpToSourceSchonBeimErstenRechtsklick() {
+        HeadlessDataManager.fallbackToProductionDataManager(getTestRootDisposable());
+        DependenciesPanel page = page();
+        for (Kind kind : new Kind[] {Kind.LIST, Kind.TREE}) {
+            page.views().switchTo(kind);
+            JComponent view = page.views().view(kind).view();
+            page.views().select(page.views().data().find("org.a", "a"));
+            settle(page);
+            int row = B;   // im Baum sind a und b zugeklappt
+
+            Clicks.right(view, Clicks.row(view, row));
+            assertEquals("org.b:b", page.views().selection().ga());
+            Navigatable target = CommonDataKeys.NAVIGATABLE.getData(DataManager.getInstance().getDataContext(view));
+            assertNotNull(kind.name(), target);
+            assertTrue(target.canNavigateToSource());
+            target.navigate(true);
+            settle(page);
+
+            Editor editor = FileEditorManager.getInstance(getProject()).getSelectedTextEditor();
+            assertNotNull(kind.name(), editor);
+            assertEquals(app, editor.getVirtualFile().toNioPath());
+            String text = editor.getDocument().getText();
+            assertEquals(text.substring(0, text.indexOf("<artifactId>b<")).split("\n").length,
+                    editor.getCaretModel().getLogicalPosition().line, 1);
+            FileEditorManager.getInstance(getProject()).closeFile(editor.getVirtualFile());
+        }
+    }
+
+    public void testJumpToSourceOhneZielSagtEsUndBleibtDanachWeg() throws Exception {
+        HeadlessDataManager.fallbackToProductionDataManager(getTestRootDisposable());
+        Files.delete(repo.resolve("org/x/x/1/x-1.pom"));
+        DependenciesPanel page = page();
+        page.views().switchTo(Kind.LIST);
+        JComponent view = page.views().view(Kind.LIST).view();
+
+        Clicks.right(view, Clicks.row(view, LIB_ROW));
+        CommonDataKeys.NAVIGATABLE.getData(DataManager.getInstance().getDataContext(view)).navigate(true);
+        settle(page);
+
+        assertEmpty(FileEditorManager.getInstance(getProject()).getOpenFiles());
+        List<String> labels = new ArrayList<>();
+        for (JLabel label : UIUtil.findComponentsOfType(page, JLabel.class)) {
+            labels.add(label.getText());
+        }
+        assertContainsElements(labels, "Zu org.lib:lib ist keine Stelle in einer POM bekannt.");
+        assertNull(CommonDataKeys.NAVIGATABLE.getData(DataManager.getInstance().getDataContext(view)));
+    }
+
     public void testUnterDerLetztenZeileGiltKeinEintragDerAltenAuswahl() {
         page();
         for (Kind kind : Kind.values()) {

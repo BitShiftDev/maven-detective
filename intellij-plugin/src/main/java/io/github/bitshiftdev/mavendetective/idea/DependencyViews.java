@@ -588,7 +588,7 @@ final class DependencyViews {
         return staleBar.text();
     }
 
-    private void updateStatus() {
+    void updateStatus() {
         String text = views.get(current()).status();
         page.status(text == null && page.isMeasuring() ? MavenDetectiveBundle.message("views.size.loading") : text);
     }

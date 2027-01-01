@@ -9,6 +9,7 @@ import com.intellij.openapi.ui.ComboBox;
 import com.intellij.openapi.util.text.StringUtil;
 import com.intellij.openapi.vfs.LocalFileSystem;
 import com.intellij.openapi.vfs.VirtualFile;
+import com.intellij.pom.Navigatable;
 import com.intellij.ui.JBSplitter;
 import com.intellij.ui.SearchTextField;
 import com.intellij.ui.components.JBScrollPane;
@@ -100,6 +101,10 @@ public final class DependenciesPanel extends DetectivePanel {
     /** Wohin F4 führen soll, und das Ergebnis, sobald es feststeht. */
     private @Nullable Target target;
     private @Nullable String targetPlace;
+    /** Der Nutzer will schon dorthin; der Sprung folgt, sobald das Ziel feststeht. */
+    private boolean jumpWhenFound;
+    /** In der Statuszeile steht, dass es für die Auswahl kein Ziel gibt. */
+    private boolean noPlaceSaid;
     /** Der Grund für den Abbruch steht schon in der Statuszeile und soll dort bleiben. */
     private boolean aborting;
     /** Die Auswahlliste der Module wird gerade befüllt. */
@@ -482,6 +487,7 @@ public final class DependenciesPanel extends DetectivePanel {
         shown = null;
         target = null;
         targetPlace = null;
+        jumpWhenFound = false;
         details.showMessage(MavenDetectiveBundle.message("why.start"));
     }
 
@@ -500,6 +506,7 @@ public final class DependenciesPanel extends DetectivePanel {
             clearExplanation();
         }
         if (targetPlace == null && !places.isRunning()) {
+            jumpWhenFound = false;
             target = null;   // die nächste Auswahl sucht den Ort neu, auch für dieselbe Zeile
         }
     }
@@ -546,7 +553,12 @@ public final class DependenciesPanel extends DetectivePanel {
         }
         target = next;
         targetPlace = null;
+        jumpWhenFound = false;
         places.cancel();
+        if (noPlaceSaid) {
+            noPlaceSaid = false;
+            views.updateStatus();
+        }
         Path pom = shownPom;
         if (next == null || pom == null) {
             return;
@@ -566,7 +578,52 @@ public final class DependenciesPanel extends DetectivePanel {
             // F4 findet nur Dateien, die die IDE kennt; POMs im lokalen Repository kennt sie oft noch nicht
             LocalFileSystem.getInstance().refreshAndFindFileByNioFile(origin.getFile());
             return Locations.of(origin.getFile(), origin.getLine());
-        }, found -> targetPlace = found);
+        }, found -> {
+            targetPlace = found;
+            if (jumpWhenFound) {
+                jumpWhenFound = false;
+                jumpTo(next);
+            }
+        });
+    }
+
+    @Override
+    protected @Nullable Navigatable pendingTarget() {
+        Target wanted = target;
+        if (wanted == null || targetPlace != null || !places.isRunning()) {
+            return null;
+        }
+        return new Navigatable() {
+            @Override
+            public void navigate(boolean requestFocus) {
+                jumpTo(wanted);
+            }
+
+            @Override
+            public boolean canNavigate() {
+                return true;
+            }
+
+            @Override
+            public boolean canNavigateToSource() {
+                return true;
+            }
+        };
+    }
+
+    /** Öffnet das Ziel der Auswahl, auch wenn es noch gesucht wird; gilt sie nicht mehr, passiert nichts. */
+    private void jumpTo(@NotNull Target wanted) {
+        if (!wanted.equals(target)) {
+            return;
+        }
+        if (targetPlace != null) {
+            Locations.open(project, targetPlace);
+        } else if (places.isRunning()) {
+            jumpWhenFound = true;
+        } else {
+            noPlaceSaid = true;
+            setStatus(MavenDetectiveBundle.message("dependencies.no.place", ModuleConflicts.label(wanted.node())));
+        }
     }
 
     /**
