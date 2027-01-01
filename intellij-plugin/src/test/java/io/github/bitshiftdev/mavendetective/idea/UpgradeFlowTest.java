@@ -1,6 +1,8 @@
 package io.github.bitshiftdev.mavendetective.idea;
 
+import com.intellij.openapi.application.WriteIntentReadAction;
 import com.intellij.openapi.editor.Editor;
+import com.intellij.openapi.editor.ex.EditorEx;
 import com.intellij.openapi.fileEditor.FileEditor;
 import com.intellij.openapi.fileEditor.FileEditorManager;
 import com.intellij.openapi.ui.ComboBox;
@@ -15,6 +17,8 @@ import com.intellij.util.ui.UIUtil;
 import io.github.bitshiftdev.mavendetective.core.Cancellation;
 import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator;
 
+import javax.swing.border.Border;
+import java.awt.event.ComponentEvent;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -135,6 +139,38 @@ public class UpgradeFlowTest extends PomFixtureTestCase {
 
         assertTrue("ausgelegt", artifact.getHeight() > 0);
         assertEquals(artifact.getPreferredSize().height, artifact.getHeight());
+    }
+
+    public void testFeldArtifactBehaeltSeinenRahmenWennDieBreiteWechselt() {
+        UpgradeSimulatorPanel panel = panel();
+        panel.addNotify();   // wie im Tool-Window: erst angezeigt hat das Feld einen Editor
+        try {
+            Class<?> before = artifactBorder(panel).getClass();
+
+            resize(panel, 1400);
+            assertEquals("erste Größe", before, artifactBorder(panel).getClass());
+            resize(panel, 300);
+            assertTrue("schmal angeordnet", panel.isNarrow());
+            assertEquals("schmal", before, artifactBorder(panel).getClass());
+            resize(panel, 1400);
+            assertFalse("breit angeordnet", panel.isNarrow());
+            assertEquals("wieder breit", before, artifactBorder(panel).getClass());
+        } finally {
+            panel.removeNotify();
+        }
+    }
+
+    private static Border artifactBorder(UpgradeSimulatorPanel panel) {
+        EditorEx editor = (EditorEx) UIUtil.findComponentOfType(panel, EditorTextField.class).getEditor();
+        assertNotNull("das Feld hat seinen Editor", editor);
+        return editor.getScrollPane().getBorder();
+    }
+
+    private static void resize(UpgradeSimulatorPanel panel, int width) {
+        panel.setSize(JBUI.scale(width), JBUI.scale(400));
+        // wie die Event-Queue der IDE; die der Tests reicht die neue Breite ohne Sperre weiter
+        WriteIntentReadAction.run((Runnable) () -> panel.dispatchEvent(new ComponentEvent(panel, ComponentEvent.COMPONENT_RESIZED)));
+        UIUtil.layoutRecursively(panel);
     }
 
     public void testErgebnisTabVerlinktDieStelleImProfilStattDenPfadZuZeigen() throws Exception {

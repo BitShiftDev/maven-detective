@@ -39,6 +39,7 @@ import io.github.bitshiftdev.mavendetective.idea.ui.Html;
 import io.github.bitshiftdev.mavendetective.idea.ui.HtmlView;
 import io.github.bitshiftdev.mavendetective.idea.ui.Locations;
 import io.github.bitshiftdev.mavendetective.idea.ui.Mascot;
+import io.github.bitshiftdev.mavendetective.idea.ui.OwnBorder;
 import io.github.bitshiftdev.mavendetective.idea.ui.Responsive;
 import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.NotNull;
@@ -46,6 +47,7 @@ import org.jetbrains.annotations.Nullable;
 
 import javax.swing.Icon;
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JTable;
 import javax.swing.ListSelectionModel;
@@ -76,6 +78,7 @@ import static io.github.bitshiftdev.mavendetective.idea.ui.Html.esc;
 public final class UpgradeSimulatorPanel extends DetectivePanel {
 
     private final TextFieldWithAutoCompletion<String> artifact;
+    private final JComponent artifactField;
     private final ComboBox<String> version = new ComboBox<>();
     private final JBCheckBox manage = new JBCheckBox(MavenDetectiveBundle.message("upgrade.manage"));
     /** Eingabe in der Toolbar; breit eine Zeile, schmal zwei ({@link #arrangeForm}). */
@@ -113,6 +116,7 @@ public final class UpgradeSimulatorPanel extends DetectivePanel {
         artifact = TextFieldWithAutoCompletion.create(project, List.of(), true, null);
         artifact.setPreferredWidth(JBUI.scale(320));
         artifact.setToolTipText(MavenDetectiveBundle.message("upgrade.artifact.tooltip"));
+        artifactField = new OwnBorder(artifact);
         artifact.setPlaceholder(MavenDetectiveBundle.message("upgrade.artifact.placeholder"));
         artifact.addDocumentListener(new DocumentListener() {
             @Override
@@ -223,7 +227,7 @@ public final class UpgradeSimulatorPanel extends DetectivePanel {
             c.weightx = 1;
             c.fill = GridBagConstraints.HORIZONTAL;
             c.insets = JBUI.insets(1, 0, 1, 4);
-            form.add(artifact, c);
+            form.add(artifactField, c);
             c.gridy = 1;
             c.gridx = 0;
             c.weightx = 0;
@@ -240,7 +244,7 @@ public final class UpgradeSimulatorPanel extends DetectivePanel {
             // mittig statt gestreckt: das Feld „Artifact“ füllte sonst die Höhe der ganzen Zeile
             form.setLayout(new HorizontalLayout(JBUI.scale(6), SwingConstants.CENTER));
             form.add(artifactLabel);
-            form.add(artifact);
+            form.add(artifactField);
             form.add(versionLabel);
             form.add(version);
             form.add(manage);
