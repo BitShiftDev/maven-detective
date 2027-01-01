@@ -190,28 +190,17 @@ final class IdeMaven {
             MavenRunnerSettings runner = cfg.getRunnerSettings() != null ? cfg.getRunnerSettings()
                     : MavenRunner.getInstance(project).getSettings();
             StartLine start = new StartLine(line(process), params.getGoals());
-            RunCommand c = new RunCommand(general.getMavenHomeType() instanceof MavenWrapper ? "mvnw" : "mvn");
-            c.args(params.getGoals());
             // --projects=… und das Optionen-Feld, je ein Argument; der Start auf einem Target lässt beides weg
+            List<String> options = new ArrayList<>();
             for (String option : params.getOptions()) {
                 if (!start.omits(option)) {
-                    c.args(List.of(option));
+                    options.add(option);
                 }
             }
             String pom = params.getPomFileName();
-            if (pom != null && !pom.isBlank() && !FileUtil.namesEqual(MavenConstants.POM_XML, pom)) {
-                c.args(List.of("-f", pom));
-            }
-            c.profiles(params.getProfilesMap());
-            if (runner.isSkipTests()) {
-                c.raw("-DskipTests");
-            }
-            Map<String, String> props = runner.getMavenProperties();
-            if (props != null) {
-                props.forEach(c::property);
-            }
-            settings(c, general, start);
-            return c.toString();
+            boolean otherPom = pom != null && !pom.isBlank() && !FileUtil.namesEqual(MavenConstants.POM_XML, pom);
+            return RunCommand.of(executable(general), params.getGoals(), options, otherPom ? pom : null, params.getProfilesMap(),
+                    passed(options(general, runner), start)).toString();
         } catch (ProcessCanceledException e) {
             throw e;
         } catch (RuntimeException e) {
@@ -220,22 +209,26 @@ final class IdeMaven {
         }
     }
 
-    /** Schalter der Maven-Einstellungen, die beim Start dabei waren. */
-    private static void settings(@NotNull RunCommand c, @NotNull MavenGeneralSettings general, @NotNull StartLine start) {
+    private static @NotNull String executable(@NotNull MavenGeneralSettings general) {
+        return general.getMavenHomeType() instanceof MavenWrapper ? "mvnw" : "mvn";
+    }
+
+    private static @NotNull MavenOptions options(@NotNull MavenGeneralSettings general, @NotNull MavenRunnerSettings runner) {
+        Map<String, String> properties = runner.getMavenProperties();
+        return new MavenOptions(runner.isSkipTests(), properties == null ? Map.of() : new LinkedHashMap<>(properties),
+                general.isWorkOffline(), general.isAlwaysUpdateSnapshots(), general.isNonRecursive(), general.isPrintErrorStackTraces(),
+                general.getOutputLevel() == MavenExecutionOptions.LoggingLevel.DEBUG, general.getThreads(),
+                general.getFailureBehavior().getCommandLineOption(), general.getChecksumPolicy().getCommandLineOption());
+    }
+
+    /** Nur die Schalter der Maven-Einstellungen, die beim Start dabei waren. */
+    private static @NotNull MavenOptions passed(@NotNull MavenOptions o, @NotNull StartLine start) {
         // „Work offline“, Fehlerverhalten und Prüfsummen übergibt das mvn-Skript nicht oder nicht in jeder IDE-Version
-        c.option(general.isWorkOffline() && start.passes("--offline"), "-o", "--offline");
-        c.option(general.isAlwaysUpdateSnapshots() && !start.omits("--update-snapshots"), "-U", "--update-snapshots");
-        c.option(general.isNonRecursive() && !start.omits("--non-recursive"), "-N", "--non-recursive");
-        c.option(general.isPrintErrorStackTraces() && !start.omits("--errors"), "-e", "--errors");
-        c.option(general.getOutputLevel() == MavenExecutionOptions.LoggingLevel.DEBUG && !start.omits("--debug"), "-X", "--debug");
-        String threads = general.getThreads();
-        if (threads != null && !threads.isBlank() && !start.omits("-T")) {
-            c.raw("-T " + threads.trim());
-        }
-        String failure = general.getFailureBehavior().getCommandLineOption();
-        c.option(!failure.isEmpty() && start.passes(failure), failure, failure);
-        String checksums = general.getChecksumPolicy().getCommandLineOption();
-        c.option(!checksums.isEmpty() && start.passes(checksums), checksums, checksums);
+        return new MavenOptions(o.skipTests(), o.properties(), o.offline() && start.passes("--offline"),
+                o.updateSnapshots() && !start.omits("--update-snapshots"), o.nonRecursive() && !start.omits("--non-recursive"),
+                o.errors() && !start.omits("--errors"), o.debug() && !start.omits("--debug"),
+                start.omits("-T") ? null : o.threads(), start.passes(o.failure()) ? o.failure() : "",
+                start.passes(o.checksums()) ? o.checksums() : "");
     }
 
     /**
