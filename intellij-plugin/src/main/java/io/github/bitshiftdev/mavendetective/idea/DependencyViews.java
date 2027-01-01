@@ -36,6 +36,7 @@ import javax.swing.KeyStroke;
 import javax.swing.tree.TreePath;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
+import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
@@ -165,7 +166,7 @@ final class DependencyViews {
                 tabs.addTab(title(kind), null, rows, tooltip(kind));
             }
             if (kind != Kind.TREE) {
-                installShowInTree(view.view());
+                installShowInTree(view.view(), kind);
             }
         }
         tabs.addTab(title(Kind.TREE), null, treeCards, tooltip(Kind.TREE));
@@ -223,8 +224,11 @@ final class DependencyViews {
         };
     }
 
-    /** Enter und, wo er nichts auf- oder zuklappt, der Doppelklick springen zur Stelle im Baum. */
-    private void installShowInTree(JComponent view) {
+    /**
+     * Enter und der Doppelklick springen zur Stelle im Baum. In „Konflikte“ klappt der Doppelklick Zeilen mit Kindern auf
+     * und zu; im umgekehrten Baum springt er überall wie Enter.
+     */
+    private void installShowInTree(JComponent view, Kind kind) {
         view.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "md.tree");
         view.getActionMap().put("md.tree", new AbstractAction() {
             @Override
@@ -239,13 +243,23 @@ final class DependencyViews {
             @Override
             protected boolean onDoubleClick(@NotNull MouseEvent e) {
                 DepNode node = dependency();
-                if (node == null || !RowUnderMouse.isSelected(view, e.getPoint()) || view instanceof Tree t && !isLeafAt(t, e)) {
+                if (node == null || !RowUnderMouse.isSelected(view, e.getPoint()) || view instanceof Tree t && isToggle(t, kind, e)) {
                     return false;
                 }
                 showInTree(node);
                 return true;
             }
         }.installOn(view);
+    }
+
+    private static boolean isToggle(Tree tree, Kind kind, MouseEvent e) {
+        return kind == Kind.REVERSE ? isBeforeRow(tree, e) : !isLeafAt(tree, e);
+    }
+
+    /** Links vom Inhalt der gewählten Zeile steht der Pfeil zum Aufklappen. */
+    private static boolean isBeforeRow(Tree tree, MouseEvent e) {
+        Rectangle row = tree.getPathBounds(tree.getSelectionPath());
+        return row != null && e.getX() < row.x;
     }
 
     private static boolean isLeafAt(Tree tree, MouseEvent e) {

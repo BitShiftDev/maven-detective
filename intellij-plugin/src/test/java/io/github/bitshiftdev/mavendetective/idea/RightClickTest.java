@@ -6,7 +6,9 @@ import com.intellij.openapi.util.Disposer;
 import com.intellij.testFramework.TestActionEvent;
 import com.intellij.ui.UiInterceptors;
 import com.intellij.ui.components.JBList;
+import com.intellij.ui.treeStructure.Tree;
 import com.intellij.util.ui.UIUtil;
+import com.intellij.util.ui.tree.TreeUtil;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.Diagnosis;
 import io.github.bitshiftdev.mavendetective.core.model.BuildFailure;
 import io.github.bitshiftdev.mavendetective.idea.DependencyViews.Kind;
@@ -124,6 +126,49 @@ public class RightClickTest extends ChangeTestCase {
         Clicks.twice(list, Clicks.row(list, LIB_ROW));
         assertEquals(Kind.TREE, views.current());
         assertEquals("org.lib:lib", views.selection().ga());
+    }
+
+    public void testDoppelklickImUmgekehrtenBaumSpringtWieEnter() {
+        views = page().views();
+        views.switchTo(Kind.REVERSE);
+        Tree tree = (Tree) views.view(Kind.REVERSE).view();
+        TreeUtil.expandAll(tree);
+        int lib = reverseRow(tree, "org.lib:lib");
+        assertTrue("eine Zeile mit Kindern", tree.isExpanded(lib));
+        assertEquals("der Doppelklick klappt nicht zusätzlich", 0, tree.getToggleClickCount());
+        for (int row : new int[] {lib, lib + 1}) {
+            views.switchTo(Kind.REVERSE);
+            tree.setSelectionRow(row);
+            String chosen = views.selection().ga();
+            Clicks.twice(tree, Clicks.row(tree, row));
+            assertEquals(Kind.TREE, views.current());
+            assertEquals(chosen, views.selection().ga());
+        }
+        assertEquals("nur dieser Baum", 2, ((Tree) views.view(Kind.TREE).view()).getToggleClickCount());
+    }
+
+    public void testDoppelklickAufDenPfeilImUmgekehrtenBaumKlapptNur() {
+        views = page().views();
+        views.switchTo(Kind.REVERSE);
+        Tree tree = (Tree) views.view(Kind.REVERSE).view();
+        int lib = reverseRow(tree, "org.lib:lib");
+        tree.setSelectionRow(lib);
+        Point arrow = Clicks.row(tree, lib);
+        arrow.x = 0;
+        while (!TreeUtil.isLocationInExpandControl(tree, arrow.x, arrow.y)) {
+            assertTrue("kein Pfeil", ++arrow.x < tree.getWidth());
+        }
+        Clicks.twice(tree, arrow);
+        assertEquals(Kind.REVERSE, views.current());
+    }
+
+    private static int reverseRow(Tree tree, String ga) {
+        for (int i = 0; i < tree.getRowCount(); i++) {
+            if (tree.getPathForRow(i).getLastPathComponent() instanceof ReverseDependencies.Item item && ga.equals(item.node().ga())) {
+                return i;
+            }
+        }
+        throw new AssertionError(ga + " fehlt");
     }
 
     public void testVerlaufImBuildDoctor() {
