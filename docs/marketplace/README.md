@@ -1,6 +1,6 @@
 # Images for the JetBrains Marketplace
 
-Eight images for the *Media* section of the plugin page, 2560 × 1600 px (16:10, double pixel density; JetBrains recommends
+Nine images for the *Media* section of the plugin page, 2560 × 1600 px (16:10, double pixel density; JetBrains recommends
 at least 1200 × 760 and consistent aspect ratios). Each image = a headline + a crop of a **real screenshot**
 from the demo project [`demo/`](demo/README.md). Upload order = file name.
 
@@ -14,6 +14,7 @@ from the demo project [`demo/`](demo/README.md). Upload order = file name.
 | `06-usage.html` | `usage.webp` | Undeclared/unused, with the diff preview "Clean up dependencies" below |
 | `07-preflight.html` | `preflight.webp` | Preflight red (`http://` repository) with the fix "Switch the URL to https" |
 | `08-overview.html` | `overview.webp` | Overview with tiles |
+| `09-pom-tab.html` | `pom-tab.webp` | Tab *Dependencies* of a `pom.xml`: tree with displaced versions and the context menu |
 
 **Local, not in Git:** the screenshots in `shots/` and the rendered `*.png` (see `.gitignore`). The repository only contains
 the frames (`src/`), `render.sh` and the demo project. Smaller WebP copies of the rendered slides (1600 × 1000) are
