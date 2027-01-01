@@ -11,6 +11,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /** Lädt ein Plugin mit Maven ins lokale Repository. Nur aufrufen, wenn der Nutzer das gerade verlangt hat. */
 final class PluginDownload {
@@ -20,7 +21,9 @@ final class PluginDownload {
     static final long TIMEOUT_SECONDS = 900;
     /** Was Maven sonst noch sagt, steht im Log der IDE. */
     private static final int MAX_ERROR_CHARS = 300;
-    private static final String ERROR = "[ERROR]";
+    /** Welches Goal Maven dafür ausgeführt hat, sagt dem Nutzer nichts; die Ursache steht dahinter. */
+    private static final Pattern PREFIX =
+            Pattern.compile("^\\[ERROR]\\s*(?:Failed to execute goal \\S+ \\([^)]*\\) on project [^:]+: )?");
 
     private PluginDownload() {
     }
@@ -48,7 +51,7 @@ final class PluginDownload {
 
     private static String reason(List<String> errors) {
         String first = errors.isEmpty() ? "" : errors.get(0);
-        String text = Secrets.mask((first.startsWith(ERROR) ? first.substring(ERROR.length()) : first).trim());
+        String text = Secrets.mask(PREFIX.matcher(first).replaceFirst("").trim());
         return text.length() <= MAX_ERROR_CHARS ? text : text.substring(0, MAX_ERROR_CHARS) + "…";
     }
 }

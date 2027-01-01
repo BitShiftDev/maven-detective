@@ -160,6 +160,21 @@ class PomFetcherTest {
         }
     }
 
+    /** Ausgabe von Maven 3.9.11 und 4.0.0-rc-7 für ein Plugin, das es nicht gibt. */
+    @Test
+    void errorsNameTheCauseInMaven3And4() {
+        String cause = "[ERROR] Failed to execute goal org.apache.maven.plugins:maven-dependency-plugin:3.8.1:get (default-cli) "
+                + "on project b: Couldn't download artifact: Could not find artifact org.demo:stamp-maven-plugin:jar:9 in central";
+        String more = "[ERROR] For more information about the errors and possible solutions, please read the following articles:";
+        String article = "[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoExecutionException";
+        assertEquals(List.of(cause), new PomFetcher.Outcome(List.of(), 1, List.of("[INFO] BUILD FAILURE", cause + " -> [Help 1]",
+                "[ERROR] ", "[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.",
+                "[ERROR] Re-run Maven using the -X switch to enable full debug logging.", "[ERROR] ", more, article)).errors());
+        assertEquals(List.of(cause), new PomFetcher.Outcome(List.of(), 1, List.of("[ERROR] BUILD FAILURE", cause + " -> [Help 1]",
+                "[ERROR] ", "[ERROR] To see the full stack trace of the errors, re-run Maven with the '-e' switch",
+                "[ERROR] Re-run Maven using the '-X' switch to enable verbose output", "[ERROR] ", more, article)).errors());
+    }
+
     /** Review #57: Abbruch beendet auch Kindprozesse (unter Windows läuft Maven als Kind von cmd.exe). */
     @Test
     void destroyTreeEndsChildProcesses() throws Exception {

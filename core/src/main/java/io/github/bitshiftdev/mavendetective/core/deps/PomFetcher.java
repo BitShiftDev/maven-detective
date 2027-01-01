@@ -46,6 +46,7 @@ public final class PomFetcher {
     private static final String PLUGIN = "org.apache.maven.plugins:maven-dependency-plugin:3.8.1:";
     public static final String GOAL = PLUGIN + "collect";
     private static final String GET = PLUGIN + "get";
+    private static final Pattern HELP = Pattern.compile(" -> \\[Help \\d+\\]\\s*$");
 
     /** Version nur aus Zeichen, die in Versionen und Bereichen vorkommen – nichts, was XML bildet. */
     private static final Pattern GAV = Pattern.compile("^([\\w.\\-]+):([\\w.\\-]+):([\\w.\\-+\\[\\](),]+)(\\s.*)?$");
@@ -152,14 +153,18 @@ public final class PomFetcher {
         /** Die letzten Zeilen der Ausgabe. */
         public List<String> getOutput() { return output; }
 
-        /** Die aussagekräftigsten Zeilen bei einem Fehler ({@code [ERROR]}), sonst das Ende. */
+        /**
+         * Die aussagekräftigsten Zeilen bei einem Fehler ({@code [ERROR]}), sonst das Ende. Die Ursache steht vor dem Verweis
+         * auf die Hilfe ({@code -> [Help 1]}); {@code BUILD FAILURE} ist erst in Maven 4 ein Fehler.
+         */
         public List<String> errors() {
             List<String> out = new ArrayList<String>();
             for (String l : output) {
-                if (l.startsWith("[ERROR]") && !l.trim().equals("[ERROR]") && !l.contains("-> [Help") && !l.contains("re-run Maven")
+                if (l.startsWith("[ERROR]") && !l.trim().equals("[ERROR]") && !l.contains("BUILD FAILURE")
+                        && !l.toLowerCase(Locale.ROOT).contains("re-run maven")
                         && !l.contains("full stack trace") && !l.contains("For more information") && !l.contains("http://cwiki")
                         && !l.contains("https://cwiki")) {
-                    out.add(l);
+                    out.add(HELP.matcher(l).replaceFirst(""));
                 }
             }
             return out.isEmpty() ? output : out;

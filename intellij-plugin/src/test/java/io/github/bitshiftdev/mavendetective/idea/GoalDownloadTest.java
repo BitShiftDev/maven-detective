@@ -102,8 +102,10 @@ public class GoalDownloadTest extends GoalPluginTestCase {
     }
 
     public void testFehlerStehtImPopupUndEinZweiterVersuchGeht() throws Exception {
-        downloadsWith("echo '[ERROR] Could not find artifact in https://user:geheim@repo.example.com -> [Help 1]'; "
-                + "echo '[ERROR] No route to https://user:geheim@repo.example.com'; exit 1");
+        downloadsWith("echo '[ERROR] BUILD FAILURE'; "
+                + "echo '[ERROR] Failed to execute goal org.apache.maven.plugins:maven-dependency-plugin:3.8.1:get (default-cli) "
+                + "on project fetch: No route to https://user:geheim@repo.example.com -> [Help 1]'; "
+                + "echo '[ERROR] Re-run Maven using the -X switch to enable full debug logging.'; exit 1");
         missingPlugin("1.0");
         search("stamp");
         enter();
