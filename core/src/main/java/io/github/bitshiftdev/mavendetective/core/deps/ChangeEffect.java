@@ -12,11 +12,9 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Was eine Änderung an den POMs für ein Artifact und den Rest des Classpath bedeutet, in Worten und je Modul: zuerst
@@ -37,7 +35,7 @@ public final class ChangeEffect {
         CHANGE,
         /** Ein riskanter Konflikt, der entsteht oder sich verschärft, oder etwas, das sich nicht anwenden ließ. */
         RISK,
-        /** Ein Konflikt von heute, den die Änderung nicht löst: Die Version steigt, reicht aber noch nicht. */
+        /** Ein Konflikt von heute, den die Änderung nicht löst, aber auch nicht verschärft. */
         REMAINING,
         /** Warum das Ergebnis unvollständig oder unsicher ist. */
         GAP
@@ -204,26 +202,30 @@ public final class ChangeEffect {
     /**
      * Stellen, an denen das {@code dependencyManagement} das Artifact nach der Änderung unter die verlangte Version
      * drückt. Im Baum fallen sie nicht auf: Dort steht nur die verwaltete Version, kein Konflikt. Gab es dieselbe
-     * Stelle schon, zählt sie wie bei {@link Risk}: Sinkt die Version, ist es eine Warnung, steigt sie, bleibt der
-     * Konflikt bestehen, und bei gleicher Version steht nichts da.
+     * Stelle schon, zählt sie wie bei {@link Risk}.
      */
     private static List<Line> belowRequested(ModuleResult m, String ga) {
         int colon = ga.indexOf(':');
-        DisplacedVersions before = DisplacedVersions.of(m.getBefore());
-        Set<String> seen = new HashSet<String>();
-        List<Line> out = new ArrayList<Line>();
+        List<DepNode> below = new ArrayList<DepNode>();
         for (DepNode n : m.getAfter().findAll(ga.substring(0, colon), ga.substring(colon + 1))) {
             String wanted = n.getPremanagedVersion();
             String used = DisplacedVersions.effective(n);
-            if (wanted == null || used == null || n.depth() <= 1 || MavenVersion.compare(wanted, used) <= 0) {
+            // Konflikte, die der Baum zeigt, stehen schon unter den riskanten
+            if (wanted != null && used != null && n.depth() > 1 && MavenVersion.compare(wanted, used) > 0
+                    && !UpgradeSimulator.isLoser(n)) {
+                below.add(n);
+            }
+        }
+        DisplacedVersions before = DisplacedVersions.of(m.getBefore());
+        List<Line> out = new ArrayList<Line>();
+        for (DepNode n : DisplacedVersions.highest(below)) {
+            DisplacedVersions.Change change = before.change(n);
+            if (change == DisplacedVersions.Change.NONE) {
                 continue;
             }
-            String previous = before.effectiveFor(n);
-            int change = previous == null ? -1 : MavenVersion.compare(used, previous);
-            String text = Texts.t(change > 0 ? "effect.below.remains" : "effect.below", ga, used, n.getParent().gav(), wanted);
-            if (change != 0 && seen.add(text)) {
-                out.add(new Line(change > 0 ? Kind.REMAINING : Kind.RISK, text));
-            }
+            boolean remains = change == DisplacedVersions.Change.REMAINS;
+            out.add(new Line(remains ? Kind.REMAINING : Kind.RISK, Texts.t(remains ? "effect.below.remains" : "effect.below",
+                    ga, DisplacedVersions.effective(n), n.getParent().gav(), n.getPremanagedVersion())));
         }
         return out;
     }

@@ -765,7 +765,7 @@ public final class UpgradeSimulatorPanel extends DetectivePanel {
         @Override
         protected void customizeCellRenderer(@NotNull JTable t, @Nullable Object value, boolean selected, boolean focus, int row, int column) {
             Row r = model.rows.get(t.convertRowIndexToModel(row));
-            boolean risky = r.risk != null && !r.risk.isEased() || r.delta != null && r.delta.getKind() == UpgradeSimulator.Kind.DOWNGRADED;
+            boolean risky = r.risk != null && !r.risk.isRemaining() || r.delta != null && r.delta.getKind() == UpgradeSimulator.Kind.DOWNGRADED;
             if (risky && !selected) {
                 setBackground(DetectiveColors.ERROR_BACKGROUND);
             }

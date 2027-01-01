@@ -165,7 +165,7 @@ public class RemoveAndSetVersionTest extends ChangeTestCase {
         assertFalse(panel.change().needsPreview());
 
         type(panel, "1");
-        contains(text(panel), "Bestehender Konflikt verschärft sich (bisher gilt 2): org.lib:lib: org.b:b:1 verlangt 4");
+        contains(text(panel), "Bestehender Konflikt verschärft sich (bisher 4 verlangt, 2 im Classpath): org.lib:lib: org.b:b:1 verlangt 4");
         assertFalse(text(panel), text(panel).contains("Neuer"));
         assertTrue(panel.change().needsPreview());
 

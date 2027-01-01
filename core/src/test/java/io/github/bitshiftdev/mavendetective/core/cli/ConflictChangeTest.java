@@ -52,6 +52,8 @@ class ConflictChangeTest {
         }
         repo.pom(TestPom.of("org.acme", "commons", "1").dependency("com.fasterxml", "databind", "2.18.2"));
         repo.pom(TestPom.of("org.acme", "commons", "2").dependency("com.fasterxml", "databind", "2.18.2"));
+        repo.pom(TestPom.of("org.acme", "commons", "3").dependency("com.fasterxml", "databind", "2.17.2"));
+        repo.pom(TestPom.of("org.acme", "commons", "4").dependency("com.fasterxml", "databind", "2.19.0"));
     }
 
     private PomFile gateway(String databind) {
@@ -98,7 +100,7 @@ class ConflictChangeTest {
         assertTrue(effect.isRisky());
         assertReported(gateway, "2.14.0", 0, 1, 0);
         String out = commandLine(3, "2.14.0");
-        assertTrue(out.contains("  ! Bestehender Konflikt verschärft sich (bisher gilt 2.15.4): " + DATABIND + ": org.acme:commons:1 verlangt 2.18.2"), out);
+        assertTrue(out.contains("  ! Bestehender Konflikt verschärft sich (bisher 2.18.2 verlangt, 2.15.4 im Classpath): " + DATABIND + ": org.acme:commons:1 verlangt 2.18.2"), out);
         assertTrue(out.contains("1 gesenkt, 1 verschärfter Konflikt"), out);
     }
 
@@ -126,6 +128,34 @@ class ConflictChangeTest {
         assertTrue(module.getRemaining().isEmpty());
     }
 
+    @Test
+    void requesterThatWantsLessLeavesTheConflict() {
+        PomFile gateway = gateway("2.15.4");
+
+        Request request = Request.artifact("org.acme", "commons", "3");
+        ChangeEffect effect = effect(gateway, request);
+        assertEquals("[REMAINING Der Konflikt bleibt bestehen: " + DATABIND + ": org.acme:commons:3 verlangt 2.17.2, im Classpath "
+                + "landet 2.15.4 (nearest wins) – Gefahr von NoSuchMethodError/NoClassDefFoundError]", conflicts(effect).toString());
+        assertFalse(effect.isRisky());
+        assertReported(gateway, request, 0, 0, 1);
+        String out = commandLine(0, request);
+        assertTrue(out.contains("1 gehoben, 1 Konflikt bleibt"), out);
+    }
+
+    @Test
+    void requesterThatWantsMoreMakesTheConflictWorse() {
+        PomFile gateway = gateway("2.15.4");
+
+        Request request = Request.artifact("org.acme", "commons", "4");
+        ChangeEffect effect = effect(gateway, request);
+        assertEquals(1, conflicts(effect).size(), conflicts(effect).toString());
+        assertTrue(conflicts(effect).get(0).startsWith("RISK Bestehender Konflikt verschärft sich (bisher 2.18.2 verlangt, "
+                + "2.15.4 im Classpath): " + DATABIND + ": org.acme:commons:4 verlangt 2.19.0"), conflicts(effect).get(0));
+        assertTrue(effect.isRisky());
+        assertReported(gateway, request, 0, 1, 0);
+        assertTrue(commandLine(3, request).contains("1 gehoben, 1 verschärfter Konflikt"));
+    }
+
     /** Verwaltet die POM die Version, zeigt der Baum keinen Konflikt; verlangt wird trotzdem mehr. */
     @Test
     void managedVersionBelowTheRequestedOneCountsTheSameWay() {
@@ -135,6 +165,18 @@ class ConflictChangeTest {
         assertEquals(REMAINS, conflicts(effect(gateway, request("2.17.2"))).toString());
         assertEquals("[RISK Für com.fasterxml:databind gilt dann Version 2.14.0, org.acme:commons:1 verlangt aber 2.18.2. "
                 + "Gefahr von NoSuchMethodError oder NoClassDefFoundError.]", conflicts(effect(gateway, request("2.14.0"))).toString());
+    }
+
+    @Test
+    void otherRequestBelowTheManagedVersionCountsTheSameWay() {
+        PomFile gateway = ProjectFiles.read(ProjectFiles.module(project, TestPom.of("org.acme", "gateway", "1")
+                .managed("com.fasterxml", "databind", "2.15.4").dependency("org.acme", "commons", "1")));
+
+        assertEquals("[REMAINING Der Konflikt bleibt bestehen: Für com.fasterxml:databind gilt dann Version 2.15.4, org.acme:commons:3 "
+                + "verlangt aber 2.17.2.]", conflicts(effect(gateway, Request.artifact("org.acme", "commons", "3"))).toString());
+        assertEquals("[RISK Für com.fasterxml:databind gilt dann Version 2.15.4, org.acme:commons:4 verlangt aber 2.19.0. "
+                        + "Gefahr von NoSuchMethodError oder NoClassDefFoundError.]",
+                conflicts(effect(gateway, Request.artifact("org.acme", "commons", "4"))).toString());
     }
 
     /** Vorher ein Konflikt im Baum, nachher eine verwaltete Version: derselbe Konflikt. */
@@ -162,7 +204,11 @@ class ConflictChangeTest {
     }
 
     private void assertReported(PomFile module, String version, int added, int worse, int remaining) {
-        UpgradeSimulator.Result result = simulate(module, request(version));
+        assertReported(module, request(version), added, worse, remaining);
+    }
+
+    private void assertReported(PomFile module, Request request, int added, int worse, int remaining) {
+        UpgradeSimulator.Result result = simulate(module, request);
         ModuleResult m = result.getModules().get(0);
         assertEquals(added, m.countNewRisks());
         assertEquals(worse, m.getRisks().size() - m.countNewRisks());
@@ -171,9 +217,13 @@ class ConflictChangeTest {
     }
 
     private String commandLine(int expectedCode, String version) {
+        return commandLine(expectedCode, request(version));
+    }
+
+    private String commandLine(int expectedCode, Request request) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         PrintStream print = new PrintStream(out, true, StandardCharsets.UTF_8);
-        String[] args = {"upgrade", DATABIND + ":" + version, "--project", project.toString(), "--local-repo", repo.root().toString()};
+        String[] args = {"upgrade", request.ga() + ":" + request.getVersion(), "--project", project.toString(), "--local-repo", repo.root().toString()};
         int code = Main.run(args, print, print, new ByteArrayInputStream(new byte[0]));
         String text = out.toString(StandardCharsets.UTF_8);
         assertEquals(expectedCode, code, text);

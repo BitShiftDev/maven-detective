@@ -218,27 +218,25 @@ public final class UpgradeSimulator {
     /** Ein Konflikt: Ein Artifact verlangt eine höhere Version, als im Classpath landet. */
     public static final class Risk {
         private final DepNode loser;
-        private final String previous;
+        private final DisplacedVersions.Change change;
+        /** Derselbe Konflikt vor der Änderung; {@code null} bei einem neuen. */
+        private final DisplacedVersions.Displaced previous;
 
-        private Risk(DepNode loser, String previous) {
+        private Risk(DepNode loser, DisplacedVersions.Change change, DisplacedVersions.Displaced previous) {
             this.loser = loser;
+            this.change = change;
             this.previous = previous;
         }
 
         public String ga() { return loser.ga(); }
         /** Version, die verlangt wird (und verliert). */
-        public String getWanted() { return loser.getVersion(); }
+        public String getWanted() { return DisplacedVersions.requested(loser); }
         /** Version, die gewinnt. */
         public String getChosen() { return loser.getRelatedVersion(); }
-        /**
-         * Version, die vor der Änderung gewann, wenn es denselben Konflikt schon gab: derselbe Verlangende, dieselbe
-         * verlangte Version. {@code null} bei einem neuen Konflikt und ohne Vergleich ({@link #risks}).
-         */
-        public String getPrevious() { return previous; }
-        /** Bestand der Konflikt schon, und es gilt jetzt eine höhere Version, die aber noch nicht reicht? */
-        public boolean isEased() {
-            return previous != null && MavenVersion.compare(getChosen(), previous) > 0;
-        }
+        /** War die Version, die dieser Verlangende will, vorher nicht verdrängt? Ohne Vergleich ({@link #risks}) immer. */
+        public boolean isNew() { return change == DisplacedVersions.Change.NEW; }
+        /** Bestand der Konflikt schon, und ist er durch die Änderung nicht schlimmer geworden? */
+        public boolean isRemaining() { return change == DisplacedVersions.Change.REMAINS; }
         /** Wer die höhere Version verlangt ({@code g:a:v}). */
         public String getRequester() { return loser.getParent() == null ? "?" : loser.getParent().gav(); }
         public String getPath() { return loser.pathText(); }
@@ -254,10 +252,11 @@ public final class UpgradeSimulator {
 
         /** Wie {@link #message()}, davor, was die Änderung an dem Konflikt bewirkt: neu, verschärft oder bleibt. */
         public String describe() {
-            if (previous == null) {
+            if (isNew()) {
                 return Texts.t("upgrade.risk.new", message());
             }
-            return isEased() ? Texts.t("upgrade.risk.remains", message()) : Texts.t("upgrade.risk.worse", message(), previous);
+            return isRemaining() ? Texts.t("upgrade.risk.remains", message())
+                    : Texts.t("upgrade.risk.worse", message(), previous.requested, previous.effective);
         }
     }
 
@@ -301,16 +300,16 @@ public final class UpgradeSimulator {
         /** Simulierter Baum nach der Änderung. */
         public DepNode getAfter() { return after; }
         public List<Delta> getDeltas() { return Collections.unmodifiableList(deltas); }
-        /** Konflikte, die durch die Änderung entstehen oder sich verschärfen, weil die geltende Version sinkt. */
+        /** Konflikte, die durch die Änderung entstehen oder sich verschärfen: Die geltende Version sinkt, oder die verlangte steigt. */
         public List<Risk> getRisks() { return Collections.unmodifiableList(risks); }
-        /** Konflikte von heute, bei denen die geltende Version steigt, aber noch nicht reicht. */
+        /** Konflikte von heute, bei denen sich die Versionen nähern, die geltende aber noch nicht reicht. */
         public List<Risk> getRemaining() { return Collections.unmodifiableList(remaining); }
 
         /** So viele von {@link #getRisks()} gab es vorher nicht. */
         public int countNewRisks() {
             int n = 0;
             for (Risk r : risks) {
-                if (r.previous == null) {
+                if (r.isNew()) {
                     n++;
                 }
             }
@@ -534,10 +533,12 @@ public final class UpgradeSimulator {
                 m.deltas.add(new Delta(Kind.REMOVED, e.getValue(), null));
             }
         }
-        for (Risk r : risks(m.after, DisplacedVersions.of(m.before))) {
-            if (r.isEased()) {
+        DisplacedVersions displaced = DisplacedVersions.of(m.before);
+        for (DepNode loser : DisplacedVersions.highest(losers(m.after))) {
+            Risk r = new Risk(loser, displaced.change(loser), displaced.get(loser));
+            if (r.isRemaining()) {
                 m.remaining.add(r);
-            } else if (r.previous == null || MavenVersion.compare(r.getChosen(), r.previous) < 0) {
+            } else if (r.change != DisplacedVersions.Change.NONE) {
                 m.risks.add(r);
             }
         }
@@ -569,25 +570,33 @@ public final class UpgradeSimulator {
      * eines Moduls die Kandidaten für {@code NoSuchMethodError} (Gutter-Icon in der IDE).
      */
     public static List<Risk> risks(DepNode root) {
-        return risks(root, null);
+        List<Risk> out = new ArrayList<Risk>();
+        for (DepNode loser : losers(root)) {
+            out.add(new Risk(loser, DisplacedVersions.Change.NEW, null));
+        }
+        return out;
     }
 
-    /** @param before verdrängte Versionen vor der Änderung oder {@code null} ohne Vergleich */
-    private static List<Risk> risks(DepNode root, DisplacedVersions before) {
-        List<Risk> out = new ArrayList<Risk>();
+    private static List<DepNode> losers(DepNode root) {
+        List<DepNode> out = new ArrayList<DepNode>();
         List<DepNode> level = new ArrayList<DepNode>(root.getChildren());
         for (int guard = 0; !level.isEmpty() && guard < 100; guard++) {
             List<DepNode> next = new ArrayList<DepNode>();
             for (DepNode n : level) {
-                if (n.getState() == DepNode.State.CONFLICT && n.getRelatedVersion() != null && n.getVersion() != null
-                        && MavenVersion.compare(n.getVersion(), n.getRelatedVersion()) > 0) {
-                    out.add(new Risk(n, before == null ? null : before.effectiveFor(n)));
+                if (isLoser(n)) {
+                    out.add(n);
                 }
                 next.addAll(n.getChildren());
             }
             level = next;
         }
         return out;
+    }
+
+    /** Zeigt der Baum hier einen Konflikt, den die niedrigere Version gewonnen hat? */
+    static boolean isLoser(DepNode n) {
+        return n.getState() == DepNode.State.CONFLICT && n.getRelatedVersion() != null && n.getVersion() != null
+                && MavenVersion.compare(n.getVersion(), n.getRelatedVersion()) > 0;
     }
 
     /** Wie weit weicht der simulierte heutige Baum vom echten ab? {@code null} = gar nicht. */

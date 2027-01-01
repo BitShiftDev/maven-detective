@@ -96,16 +96,16 @@ final class UpgradeLabels {
 
     /** Zeichen für einen Konflikt; einer, der nur bestehen bleibt, ist keine Warnung. */
     static @NotNull String symbol(@NotNull UpgradeSimulator.Risk risk) {
-        return risk.isEased() ? "=" : "!";
+        return risk.isRemaining() ? "=" : "!";
     }
 
     static @Nls @NotNull String word(@NotNull UpgradeSimulator.Risk risk) {
-        return MavenDetectiveBundle.message(risk.getPrevious() == null ? "upgrade.kind.risk"
-                : risk.isEased() ? "upgrade.kind.risk.remains" : "upgrade.kind.risk.worse");
+        return MavenDetectiveBundle.message(risk.isNew() ? "upgrade.kind.risk"
+                : risk.isRemaining() ? "upgrade.kind.risk.remains" : "upgrade.kind.risk.worse");
     }
 
     static @NotNull SimpleTextAttributes symbolAttributes(@NotNull UpgradeSimulator.Risk risk) {
-        return risk.isEased() ? SimpleTextAttributes.GRAYED_BOLD_ATTRIBUTES : riskAttributes();
+        return risk.isRemaining() ? SimpleTextAttributes.GRAYED_BOLD_ATTRIBUTES : riskAttributes();
     }
 
     /** Neuer oder verschärfter Konflikt (verdrängte höhere Version): rotes „!“. */

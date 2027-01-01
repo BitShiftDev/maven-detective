@@ -32,7 +32,7 @@
 - *Why This Version?* no longer lists an artifact with another type or classifier, such as a test JAR, as a displaced version.
 - The upgrade simulator names a BOM or a parent of the module that is missing locally, so that it can be loaded, instead of only the versions that depend on it.
 - If the same dependency is declared twice in a POM, quick fixes change the last one, which is the one Maven uses.
-- Upgrade simulator and `upgrade` no longer report a conflict as new when it existed before and the version in use only rises without being high enough. They say that the conflict remains, and the exit code is no longer 3 because of it. If the version in use drops, the warning says that an existing conflict gets worse.
+- Upgrade simulator and `upgrade` no longer report a conflict as new when the same dependency already asked for a higher version than the one in use. If the version in use rises without being high enough, or the dependency asks for a lower one, they say that the conflict remains, and the exit code is no longer 3 because of it. If the version in use drops or the dependency asks for a higher one, the warning says that an existing conflict gets worse.
 - *Copy* in the context menu of *Why This Version?* and of the history in the *Build Doctor* takes the row you right-click. Until now it took the row selected before.
 
 ## [0.1.8] - 2026-12-26
