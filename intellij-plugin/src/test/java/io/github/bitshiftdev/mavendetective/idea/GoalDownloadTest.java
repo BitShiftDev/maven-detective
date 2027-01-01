@@ -75,7 +75,7 @@ public class GoalDownloadTest extends GoalPluginTestCase {
         search("stamp-maven-plugin");
         enter();
         assertTrue(panel.isDownloading());
-        assertEquals("Downloading plugin stamp-maven-plugin. Escape: Cancel", reason());
+        assertEquals("Downloading plugin stamp-maven-plugin…", reason());
         assertTrue(panel.cancelLink.isVisible());
         downloaded();
         assertNull(reason());

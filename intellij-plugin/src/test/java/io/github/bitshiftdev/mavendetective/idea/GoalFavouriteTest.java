@@ -98,6 +98,21 @@ public class GoalFavouriteTest extends GoalPluginTestCase {
         started("Run", STAMP + ":2.0:set", "-pl", ":app", "-o");
     }
 
+    public void testDerGrundSchiebtDieListeNichtWeg() throws Exception {
+        sync(7);
+        ProjectGoals.of(getProject()).toggleFavourite(SavedGoal.phase("verify"));
+        ProjectGoals.of(getProject()).toggleFavourite(SavedGoal.pluginGoal(new PluginId("org.demo", "stamp-maven-plugin", "1.0"),
+                "set", "stamp:set"));
+        openFor(editor(file("core/src/main/java/A.java")));
+        panel.setSize(panel.getPreferredSize());
+        panel.addNotify();   // ohne das ordnet Swing nichts an
+        panel.validate();
+        down();
+        assertEquals("The selection does not use the plugin stamp-maven-plugin.", reason());
+        assertTrue(panel.notice.getHeight() > 0 && panel.notice.getHeight() < panel.getHeight() / 4);
+        assertEquals("die erste Zeile bleibt zu sehen", 0, panel.list.getVisibleRect().y);
+    }
+
     public void testPluginDasDemModulFehltStehtGrauDaUndNenntDenGrund() throws Exception {
         install("stamp-maven-plugin", "1.0", "stamp", "set");
         use("app", "stamp-maven-plugin", "1.0");

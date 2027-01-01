@@ -52,6 +52,7 @@ import javax.swing.event.DocumentEvent;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Dimension;
+import java.awt.Insets;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
@@ -91,7 +92,7 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
     private static final String LABEL = "label";
 
     private static final int VISIBLE_ROWS = 10;
-    private static final int WIDTH = 560;
+    private static final int WIDTH = 600;
 
     /** Ein Start, bevor die Module bekannt waren: der Eintrag, der beim Tastendruck gewählt war. */
     private record Early(@NotNull GoalEntry entry, @NotNull Executor executor) {
@@ -206,7 +207,6 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
 
     private JScrollPane center() {
         list.setFocusable(false);
-        list.setVisibleRowCount(VISIBLE_ROWS);
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         list.setBackground(JBUI.CurrentTheme.Popup.BACKGROUND);
         GoalRenderer renderer = new GoalRenderer();
@@ -224,7 +224,10 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
                 }
             }
         });
-        return ScrollPaneFactory.createScrollPane(list, true);
+        JScrollPane scroll = ScrollPaneFactory.createScrollPane(list, true);
+        // Die Liste wünscht sich sonst weniger Platz, solange sie weniger Einträge hat, und die meisten kommen erst noch
+        scroll.setPreferredSize(new Dimension(JBUI.scale(WIDTH), VISIBLE_ROWS * list.getFixedCellHeight()));
+        return scroll;
     }
 
     private boolean selectRow(Point at) {
@@ -255,7 +258,7 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
         notice.setVisible(false);
 
         JBLabel keys = new JBLabel(MavenDetectiveBundle.message("goal.keys", text(RUN), text(DEBUG), text(NEXT_TARGET),
-                text(PREVIOUS_TARGET), text(UP), text(DOWN), text(FAVOURITE), text(CLOSE)));
+                text(PREVIOUS_TARGET), text(FAVOURITE)));
         keys.setFont(JBFont.small());
         keys.setForeground(DetectiveColors.SECONDARY);
         keys.setBorder(JBUI.Borders.compound(JBUI.Borders.customLineTop(JBUI.CurrentTheme.Popup.separatorColor()),
@@ -483,10 +486,14 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
         boolean resized = notice.isVisible() != (why != null);
         notice.setVisible(why != null);
         cancelLink.setVisible(isDownloading());
+        notice.setOpaque(!isDownloading());   // farbig ist nur, was den Nutzer aufhält
         revalidate();
         repaint();
         if (resized) {
-            // Der Grund nimmt der Liste Platz weg, die Auswahl soll trotzdem zu sehen sein
+            // Der Grund nimmt der Liste Platz weg, die Auswahl soll trotzdem zu sehen sein. Ohne Breite bräche er nach
+            // jedem Zeichen um und ließe der Liste für einen Moment gar keinen Platz; sie würde grundlos rollen.
+            Insets border = notice.getInsets();
+            reason.setSize(Math.max(1, getWidth() - border.left - border.right), Short.MAX_VALUE);
             validate();
             list.ensureIndexIsVisible(list.getSelectedIndex());
         }
@@ -509,7 +516,7 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
     /** Warum sich der gewählte Eintrag jetzt nicht starten lässt; {@code null}: er lässt sich, oder es ist noch nicht bekannt. */
     private @Nls @Nullable String whyNot() {
         if (isDownloading()) {
-            return MavenDetectiveBundle.message("goal.download.running", download.artifactId(), text(CLOSE));
+            return MavenDetectiveBundle.message("goal.download.running", download.artifactId());
         }
         GoalEntry entry = selected();
         if (entry == null || entry instanceof GoalEntry.Configuration) {
@@ -527,7 +534,8 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
         if (targets.needsChoice()) {
             return MavenDetectiveBundle.message("goal.reason.choose", text(NEXT_TARGET));
         }
-        return LaunchPlanner.plan(LaunchRequest.of(entry, targets.current()), loaded.ide()) instanceof LaunchPlan.Blocked blocked ? blocked.reason() : null;
+        LaunchPlan plan = LaunchPlanner.plan(LaunchRequest.of(entry, targets.current()), loaded.ide());
+        return plan instanceof LaunchPlan.Blocked blocked ? blocked.reason() : null;
     }
 
     // ---- Start -----------------------------------------------------------------------------
@@ -591,7 +599,8 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
             return new Downloaded(error == null ? GoalSelection.load(project, selection, check) : null, error);
         }, this::downloaded, e -> {
             LOG.error("Maven Detective: Plugin nicht geladen", e);
-            downloaded(new Downloaded(null, MavenDetectiveBundle.message("goal.download.failed", plugin.artifactId(), String.valueOf(e.getMessage()))));
+            downloaded(new Downloaded(null,
+                    MavenDetectiveBundle.message("goal.download.failed", plugin.artifactId(), String.valueOf(e.getMessage()))));
         });
         showState();
     }
