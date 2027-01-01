@@ -186,14 +186,10 @@ public final class DependenciesPanel extends DetectivePanel {
         }
 
         @Override
-        public void measure(@NotNull ModuleDependencies data, @NotNull Consumer<JarSizes> done) {
+        public void measure(@NotNull ModuleDependencies data, @NotNull Consumer<@Nullable JarSizes> done) {
             Path pom = shownPom;
             if (pom != null) {
-                sizes.run(c -> readSizes(project, pom, data, c), read -> {
-                    if (read != null) {
-                        done.accept(read);
-                    }
-                });
+                sizes.run(c -> readSizes(project, pom, data, c), done);
             }
         }
 

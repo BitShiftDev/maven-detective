@@ -25,6 +25,7 @@ import io.github.bitshiftdev.mavendetective.core.pom.PomLocator;
 import io.github.bitshiftdev.mavendetective.idea.DependencyViews.Kind;
 import io.github.bitshiftdev.mavendetective.idea.ui.LazyTreeModel;
 
+import javax.swing.JLabel;
 import javax.swing.JTabbedPane;
 import java.awt.Component;
 import java.awt.datatransfer.DataFlavor;
@@ -660,6 +661,26 @@ public class DependencyViewsTest extends BasePlatformTestCase {
         page.views().apply(page.views().options().withSizes(false));
         assertFalse("nichts läuft weiter", page.isRunning());
         assertEquals("client  1.0", rows(tree(page, Kind.TREE)).get(0));
+    }
+
+    public void testOhneLesbarePomBleibtKeineMeldungZurGroesseStehen() throws Exception {
+        DependenciesPanel page = page();
+        page.views().switchTo(Kind.TREE);
+        Files.writeString(files.pom("app"), "<project>");
+        IdeCaches.clear();
+        page.refresh();
+        settle(page);
+        assertNotNull("der Baum aus dem IDE-Modell ist trotzdem da", page.views().data().tree());
+        assertNull(page.views().data().conflicts());
+        page.views().apply(page.views().options().withSizes(true));
+        assertNotNull(status(page, "JAR-Größen werden gelesen…"));
+        settle(page);
+        assertNull(status(page, "JAR-Größen werden gelesen…"));
+    }
+
+    /** Sichtbare Statuszeile mit diesem Text; {@code null}, wenn sie nicht dasteht. */
+    private static JLabel status(DependenciesPanel page, String text) {
+        return UIUtil.uiTraverser(page).filter(JLabel.class).filter(l -> l.isVisible() && text.equals(l.getText())).first();
     }
 
     // ---- Sprünge und Bedienung --------------------------------------------------------------

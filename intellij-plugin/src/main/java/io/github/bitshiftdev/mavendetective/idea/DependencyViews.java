@@ -92,8 +92,11 @@ final class DependencyViews {
         /** Lädt das Maven-Projekt neu. */
         void reload();
 
-        /** Liest die Größe der JARs im Hintergrund; ein neuer Aufruf verwirft den vorigen. */
-        void measure(@NotNull ModuleDependencies data, @NotNull Consumer<JarSizes> done);
+        /**
+         * Liest die Größe der JARs im Hintergrund; ein neuer Aufruf verwirft den vorigen. {@code done} bekommt
+         * {@code null}, wenn die POM des Moduls nicht lesbar ist.
+         */
+        void measure(@NotNull ModuleDependencies data, @NotNull Consumer<@Nullable JarSizes> done);
 
         void stopMeasuring();
 
