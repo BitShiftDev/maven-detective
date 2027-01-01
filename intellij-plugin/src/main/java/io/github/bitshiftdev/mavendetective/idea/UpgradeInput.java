@@ -6,13 +6,16 @@ import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator;
 import io.github.bitshiftdev.mavendetective.core.pom.EffectiveModel;
 import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
 import io.github.bitshiftdev.mavendetective.core.pom.PomLocator;
+import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableSet;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 /** Eingaben des Upgrade-Simulators (A6) ohne Swing: Vorschläge, neuere lokale Version, Anfrage aus den Feldern. */
 final class UpgradeInput {
@@ -21,30 +24,42 @@ final class UpgradeInput {
     }
 
     /**
-     * Was sich heben lässt, mit heutiger Version: alles im Classpath (eingebundene Knoten der Bäume), Parents und
-     * importierte BOMs der Projekt-POMs. Sortiert; bei doppeltem {@code g:a} gilt der erste Fund.
+     * Was sich heben lässt, mit allen heute geltenden Versionen: alles im Classpath (eingebundene Knoten der Bäume),
+     * Parents und importierte BOMs der Projekt-POMs. Nach {@code g:a} sortiert, die Versionen aufsteigend; leer, wenn
+     * keine bekannt ist.
      */
-    static @NotNull Map<String, String> suggestions(@NotNull Collection<DepNode> trees, @NotNull List<PomFile> poms,
+    static @NotNull Map<String, List<String>> suggestions(@NotNull Collection<DepNode> trees, @NotNull List<PomFile> poms,
                                                     @NotNull PomLocator locator) {
-        Map<String, String> found = new TreeMap<>();
+        Map<String, NavigableSet<String>> found = new TreeMap<>();
         for (DepNode tree : trees) {
             collect(tree, found);
         }
         for (PomFile p : poms) {
             if (p.hasParent()) {
-                found.putIfAbsent(p.getParentGroupId() + ":" + p.getParentArtifactId(), p.getParentVersion());
+                add(found, p.getParentGroupId() + ":" + p.getParentArtifactId(), p.getParentVersion());
             }
             for (EffectiveModel.ImportStep s : locator.model(p).getImports()) {
-                found.putIfAbsent(s.declaration.ga(), s.version.value);
+                add(found, s.declaration.ga(), s.version.value);
             }
         }
-        return found;
+        Map<String, List<String>> out = new TreeMap<>();
+        for (Map.Entry<String, NavigableSet<String>> e : found.entrySet()) {
+            out.put(e.getKey(), List.copyOf(e.getValue()));
+        }
+        return out;
     }
 
-    private static void collect(DepNode n, Map<String, String> out) {
+    private static void add(Map<String, NavigableSet<String>> found, String ga, @Nullable String version) {
+        NavigableSet<String> versions = found.computeIfAbsent(ga, k -> new TreeSet<>(MavenVersion::compare));
+        if (version != null) {
+            versions.add(version);
+        }
+    }
+
+    private static void collect(DepNode n, Map<String, NavigableSet<String>> out) {
         for (DepNode c : n.getChildren()) {
             if (c.getState() == DepNode.State.INCLUDED) {
-                out.putIfAbsent(c.ga(), c.getVersion());
+                add(out, c.ga(), c.getVersion());
                 collect(c, out);
             }
         }
@@ -56,13 +71,27 @@ final class UpgradeInput {
         return p.length == 2 && !p[0].isEmpty() && !p[1].isEmpty() ? p : null;
     }
 
-    /** Höchste lokale Version über {@code current}; {@code null}, wenn es keine gibt oder {@code current} unbekannt ist. */
-    static @Nullable String newer(@NotNull List<String> local, @Nullable String current) {
-        if (current == null || local.isEmpty()) {
+    /**
+     * Höchste lokale Version, wenn sie über der niedrigsten in {@code current} (aufsteigend) liegt: Dann hebt sie mindestens
+     * ein Modul. Sonst {@code null}, auch ohne bekannte heutige Version.
+     */
+    static @Nullable String newer(@NotNull List<String> local, @NotNull List<String> current) {
+        if (current.isEmpty() || local.isEmpty()) {
             return null;
         }
         String best = MavenVersion.max(local);
-        return best != null && MavenVersion.compare(best, current) > 0 ? best : null;
+        return best != null && MavenVersion.compare(best, current.get(0)) > 0 ? best : null;
+    }
+
+    /** Geltende Versionen (aufsteigend, mindestens eine) für die Statuszeile; ab drei nur die niedrigste und die höchste. */
+    static @Nls @NotNull String versions(@NotNull List<String> current) {
+        String lowest = current.get(0);
+        String highest = current.get(current.size() - 1);
+        return switch (current.size()) {
+            case 1 -> lowest;
+            case 2 -> MavenDetectiveBundle.message("upgrade.versions.two", lowest, highest);
+            default -> MavenDetectiveBundle.message("upgrade.versions.range", lowest, highest);
+        };
     }
 
     /**

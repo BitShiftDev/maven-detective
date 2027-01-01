@@ -1,10 +1,13 @@
 package io.github.bitshiftdev.mavendetective.idea;
 
+import com.intellij.openapi.ui.ComboBox;
 import com.intellij.ui.components.ActionLink;
+import com.intellij.ui.components.JBList;
 import com.intellij.util.ui.UIUtil;
 import io.github.bitshiftdev.mavendetective.core.deps.DepNode;
 import io.github.bitshiftdev.mavendetective.idea.DependencyViews.Kind;
 
+import java.awt.Component;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
@@ -178,6 +181,23 @@ public class RemoveAndSetVersionTest extends ChangeTestCase {
         profile("<dependencies>\n<dependency>\n<groupId>org.lib</groupId><artifactId>lib</artifactId><version>1</version></dependency></dependencies>");
 
         assertBlocked("Steht im Profil extra von app. Profile werden nicht automatisch geändert.", "<dependency>");
+    }
+
+    public void testListeDerVersionenIstSoBreitWieIhrLaengsterEintrag() throws Exception {
+        String longName = "ein-artefakt-mit-einem-ausgesprochen-langen-namen";
+        repoPom("org.b", longName, "1.0.0-SNAPSHOT", "org.lib:lib:1.5");
+        repoPom("org.lib", "lib", "1.5");
+        module(ModelProject.dep("org.a:a:1") + ModelProject.dep("org.b:" + longName + ":1.0.0-SNAPSHOT"));
+        ComboBox<String> versions = version().versions();
+
+        int widest = 0;
+        for (int i = 0; i < versions.getItemCount(); i++) {
+            Component row = versions.getRenderer().getListCellRendererComponent(new JBList<>(), versions.getItemAt(i), i, false, false);
+            widest = Math.max(widest, row.getPreferredSize().width);
+        }
+
+        assertTrue("breiter als das Feld: " + widest, widest > versions.getPreferredSize().width);
+        assertTrue(versions.getMinimumPopupWidth() + " < " + widest, versions.getMinimumPopupWidth() >= widest);
     }
 
     public void testPropertyImProfilNenntUndOeffnetDieStelle() throws Exception {

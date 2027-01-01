@@ -40,7 +40,8 @@ which lacks ObjectNode.withObjectProperty() … loses against 2.15.4 (nearest wi
 3. Put the caret on `jackson-databind`, **Alt+Enter → Why This Version?** The popup shows the BOM import, `${jackson.version}` and
    the version displaced by `jjwt-jackson`.
 
-**03 Conflict matrix** – *Dependencies → Conflict Matrix*: 3 divergences (jackson-databind, guava, snakeyaml). Select the row
+**03 Conflict matrix** – *Dependencies → Conflict Matrix*: 7 divergences (jackson-databind, guava, snakeyaml, and the
+artifacts that come with guava: error_prone_annotations, failureaccess, j2objc-annotations, checker-qual). Select the row
 `jackson-databind` so that the suggestion "Pin 2.18.2 in shop-platform" appears below.
 
 **04 Upgrade simulator** – `billing/pom.xml`, right-click the `guava` dependency → *Simulate Upgrade…* → `33.3.1-jre`

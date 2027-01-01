@@ -96,6 +96,8 @@ public final class DependenciesPanel extends DetectivePanel {
     private @Nullable Topic jump;
     private @Nullable Topic topic;
     private @Nullable VersionExplanation shown;
+    /** Rechts steht, dass die Erklärung ermittelt wird. */
+    private boolean explaining;
     /** Modul, dessen Stand die Ansichten zeigen oder gerade laden. */
     private @Nullable Path shownPom;
     /** Wohin F4 führen soll, und das Ergebnis, sobald es feststeht. */
@@ -107,6 +109,8 @@ public final class DependenciesPanel extends DetectivePanel {
     private boolean noPlaceSaid;
     /** Der Grund für den Abbruch steht schon in der Statuszeile und soll dort bleiben. */
     private boolean aborting;
+    /** Der Nutzer bricht gerade ab; sonst endet eine Rechnung mit einem Fehler. */
+    private boolean cancelling;
     /** Die Auswahlliste der Module wird gerade befüllt. */
     private boolean filling;
     /** Nur im Editor: Der Tab dieser Seite ist gewählt. */
@@ -146,6 +150,7 @@ public final class DependenciesPanel extends DetectivePanel {
         });
         DefaultActionGroup actions = new DefaultActionGroup();
         actions.add(registered("MavenDetective.Refresh"));
+        actions.add(registered("MavenDetective.Stop"));
         actions.add(registered("MavenDetective.CopyMarkdown"));
         actions.addSeparator();
         actions.addAll(views.settings());
@@ -300,6 +305,11 @@ public final class DependenciesPanel extends DetectivePanel {
         @Override
         public void reload() {
             IdeMaven.reimport(project);
+        }
+
+        @Override
+        public void refresh() {
+            DependenciesPanel.this.refresh();
         }
 
         @Override
@@ -490,10 +500,42 @@ public final class DependenciesPanel extends DetectivePanel {
         places.cancel();
         topic = null;
         shown = null;
+        explaining = false;
         target = null;
         targetPlace = null;
         jumpWhenFound = false;
         details.showMessage(MavenDetectiveBundle.message("why.start"));
+    }
+
+    /** Sagt an jeder Stelle, an der jetzt etwas fehlt, warum, und bietet an, es neu zu laden. */
+    @Override
+    public void cancelRunning() {
+        boolean tree = trees.isRunning();
+        boolean measuring = sizes.isRunning();
+        Topic unexplained = explanations.isRunning() ? topic : null;
+        cancelling = true;
+        try {
+            super.cancelRunning();
+        } finally {
+            cancelling = false;
+        }
+        if (unexplained != null) {
+            topic = unexplained;   // auch „Aktualisieren“ erklärt es dann wieder
+            String artifact = unexplained.groupId() + ":" + unexplained.artifactId();
+            details.showMessage(MavenDetectiveBundle.message("why.cancelled", artifact),
+                    MavenDetectiveBundle.message("empty.cancelled.reload"), () -> explainAgain(unexplained));
+        }
+        if (tree && !isUnresolved(views.data().state())) {
+            views.showCancelled(MavenDetectiveBundle.message("empty.cancelled.stale"));
+        } else if (measuring) {
+            views.showCancelled(MavenDetectiveBundle.message("empty.cancelled.sizes"));
+        }
+    }
+
+    private void explainAgain(@NotNull Topic cancelled) {
+        views.select(views.selection());   // sucht auch das Ziel von F4 wieder
+        views.updateStatus();
+        explain(cancelled);
     }
 
     /** Abbruch oder Fehler: nichts als „lädt“ stehen lassen, was nicht mehr lädt. */
@@ -502,12 +544,13 @@ public final class DependenciesPanel extends DetectivePanel {
         if (views.data().state() == ModuleDependencies.State.LOADING && !trees.isRunning()) {
             aborting = true;
             try {
-                views.show(ModuleDependencies.without(ModuleDependencies.State.NOT_LOADED));
+                views.show(ModuleDependencies.without(cancelling ? ModuleDependencies.State.CANCELLED
+                        : ModuleDependencies.State.NOT_LOADED));
             } finally {
                 aborting = false;
             }
         }
-        if (shown == null && !explanations.isRunning()) {
+        if (explaining && !explanations.isRunning()) {
             clearExplanation();
         }
         if (targetPlace == null && !places.isRunning()) {
@@ -527,12 +570,14 @@ public final class DependenciesPanel extends DetectivePanel {
         }
         topic = next;
         shown = null;
+        explaining = true;
         // Ungespeicherte Änderungen an POMs sollen in die Erklärung eingehen
         saveUnsavedPoms();
         DepNode tree = views.data().tree();
         details.showMessage(MavenDetectiveBundle.message("why.loading", next.groupId() + ":" + next.artifactId()));
         explanations.run(c -> explainNow(project, pom, next.groupId(), next.artifactId(), tree), x -> {
             shown = x;
+            explaining = false;
             if (x == null) {
                 details.showMessage(MavenDetectiveBundle.message("popup.why.unreadable"));
                 return;

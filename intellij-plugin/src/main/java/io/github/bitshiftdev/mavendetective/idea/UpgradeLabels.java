@@ -10,6 +10,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.awt.Color;
 import java.util.EnumSet;
+import java.util.List;
 
 /**
  * Kennzeichen im Upgrade-Simulator (UI-Plan U5): Marker für Versionsvorschläge (heute, neuer, älter,
@@ -24,17 +25,27 @@ final class UpgradeLabels {
     private UpgradeLabels() {
     }
 
-    /** Marker für {@code candidate}; ohne heutige Version keine. */
-    static @NotNull EnumSet<Marker> markers(@NotNull String candidate, @Nullable String current) {
+    /**
+     * Marker für {@code candidate}; ohne heutige Version keine.
+     *
+     * @param current heute geltende Versionen, aufsteigend; jede ist „heute“, alles andere misst sich an der niedrigsten
+     */
+    static @NotNull EnumSet<Marker> markers(@NotNull String candidate, @NotNull List<String> current) {
         EnumSet<Marker> out = EnumSet.noneOf(Marker.class);
-        if (current == null || current.isEmpty()) {
+        if (current.isEmpty()) {
             return out;
         }
-        int c = MavenVersion.compare(candidate, current);
-        out.add(c == 0 ? Marker.CURRENT : c > 0 ? Marker.NEWER : Marker.OLDER);
+        for (String version : current) {
+            if (MavenVersion.compare(candidate, version) == 0) {
+                out.add(Marker.CURRENT);
+                return out;
+            }
+        }
+        String lowest = current.get(0);
+        out.add(MavenVersion.compare(candidate, lowest) > 0 ? Marker.NEWER : Marker.OLDER);
         String a = major(candidate);
-        String b = major(current);
-        if (c != 0 && a != null && b != null && !a.equals(b)) {
+        String b = major(lowest);
+        if (a != null && b != null && !a.equals(b)) {
             out.add(Marker.MAJOR);
         }
         return out;

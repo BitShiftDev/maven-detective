@@ -37,6 +37,7 @@ class TextsTest {
     private static final Pattern KEY_CHOICE = Pattern.compile("Texts\\.t\\([^\"()]*\\?\\s*\"([a-z0-9._]+)\"\\s*:\\s*\"([a-z0-9._]+)\"");
     /** Schlüssel als Konstante (Tabellen wie {@code new Known("usage.known.jdbc", …)}). */
     private static final Pattern KEY_LITERAL = Pattern.compile("\"((?:dup\\.known|usage\\.known)\\.[a-z0-9.]+)\"");
+    private static final Pattern INTERNAL = Pattern.compile("(?i)\\bmodule? [ab]\\d?\\b|\\bgate \\d");
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{(\\d)");
 
     @AfterEach
@@ -117,17 +118,31 @@ class TextsTest {
         assertEquals(List.of(), missing);
     }
 
-    /** „Modul A“ heißt es nur in den Kommentaren; der Nutzer kennt die Namen der Seiten. */
+    /** „Modul A“ und „Gate 1“ heißt es nur in den Kommentaren; der Nutzer kennt die Namen der Seiten und Befehle. */
     @Test
     void katalogNenntKeineInternenNamen() throws IOException {
-        Pattern internal = Pattern.compile("(?i)\\bmodule? [ab]\\d?\\b");
         List<String> found = new ArrayList<>();
         for (String line : Files.readAllLines(CATALOG, StandardCharsets.UTF_8)) {
-            if (!line.trim().startsWith("#") && internal.matcher(line).find()) {
+            if (!line.trim().startsWith("#") && INTERNAL.matcher(line).find()) {
                 found.add(line.trim());
             }
         }
         assertEquals(List.of(), found);
+    }
+
+    @Test
+    void texteNennenKeineInternenNamen() {
+        Set<String> found = new TreeSet<>();
+        for (String file : List.of("texts", "texts_de")) {
+            Properties texts = Texts.load("/io/github/bitshiftdev/mavendetective/core/" + file + ".properties");
+            for (String key : texts.stringPropertyNames()) {
+                Matcher m = INTERNAL.matcher(texts.getProperty(key));
+                while (m.find()) {
+                    found.add(file + " " + key + ": " + m.group());
+                }
+            }
+        }
+        assertEquals(Set.of(), found);
     }
 
     @Test

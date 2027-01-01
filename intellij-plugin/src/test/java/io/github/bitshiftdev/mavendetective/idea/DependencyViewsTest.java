@@ -4,12 +4,15 @@ import com.intellij.ide.DataManager;
 import com.intellij.ide.impl.HeadlessDataManager;
 import com.intellij.ide.util.PropertiesComponent;
 import com.intellij.openapi.actionSystem.ActionManager;
+import com.intellij.openapi.actionSystem.ActionToolbar;
 import com.intellij.openapi.actionSystem.AnAction;
+import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.actionSystem.CommonDataKeys;
 import com.intellij.openapi.actionSystem.DefaultActionGroup;
 import com.intellij.openapi.actionSystem.KeepPopupOnPerform;
 import com.intellij.openapi.actionSystem.PlatformDataKeys;
 import com.intellij.openapi.actionSystem.ToggleAction;
+import com.intellij.openapi.actionSystem.impl.SimpleDataContext;
 import com.intellij.openapi.fileEditor.OpenFileDescriptor;
 import com.intellij.openapi.ide.CopyPasteManager;
 import com.intellij.openapi.ui.ComboBox;
@@ -18,6 +21,7 @@ import com.intellij.openapi.util.io.FileUtil;
 import com.intellij.openapi.util.text.StringUtil;
 import com.intellij.pom.Navigatable;
 import com.intellij.testFramework.PlatformTestUtil;
+import com.intellij.testFramework.TestActionEvent;
 import com.intellij.testFramework.fixtures.BasePlatformTestCase;
 import com.intellij.ui.SearchTextField;
 import com.intellij.ui.SimpleColoredComponent;
@@ -30,8 +34,10 @@ import io.github.bitshiftdev.mavendetective.core.deps.DepNode;
 import io.github.bitshiftdev.mavendetective.core.deps.ModuleConflicts;
 import io.github.bitshiftdev.mavendetective.core.pom.PomLocator;
 import io.github.bitshiftdev.mavendetective.idea.DependencyViews.Kind;
+import io.github.bitshiftdev.mavendetective.idea.ui.DetectivePanel;
 import io.github.bitshiftdev.mavendetective.idea.ui.LazyTreeModel;
 
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JTabbedPane;
 import java.awt.Component;
@@ -277,6 +283,39 @@ public class DependencyViewsTest extends BasePlatformTestCase {
         assertEquals(open, rows(tree));
     }
 
+    public void testVonEinemSprungAufgeklapptesBleibtBeimNeuladenOffenUndGewaehlt() {
+        DependenciesPanel page = page();
+        selectRow(tree(page, Kind.CONFLICTS), "2.0 (höher)");
+        Tree tree = tree(page, Kind.TREE);   // klappt „client“ auf, um die Stelle zu zeigen
+        assertReloadKeepsOpen(page, tree, "org.lib:client");
+    }
+
+    public void testVonDerAuswahlAufgeklappterKonfliktBleibtBeimNeuladenOffenUndGewaehlt() {
+        DependenciesPanel page = page();
+        Tree conflicts = tree(page, Kind.CONFLICTS);
+        selectRow(conflicts, "riskant  org.lib:core");
+        conflicts.collapsePath(conflicts.getSelectionPath());
+        Tree tree = tree(page, Kind.TREE);
+        tree.expandRow(0);
+        selectRow(tree, "org.lib:core  2.0");
+        page.views().switchTo(Kind.CONFLICTS);
+        assertReloadKeepsOpen(page, conflicts, "riskant  org.lib:core");
+    }
+
+    private void assertReloadKeepsOpen(DependenciesPanel page, Tree tree, String parent) {
+        selectRow(tree, parent);
+        settle(page);
+        List<String> open = rows(tree);
+        assertTrue("aufgeklappt: " + open, tree.isExpanded(tree.getSelectionPath()));
+
+        trees.put(files.pom("app"), DependencyViewsSample.tree());
+        page.refresh();
+        settle(page);
+
+        assertEquals(open, rows(tree));
+        assertTrue(text(tree, tree.getLeadSelectionRow()).startsWith(parent));
+    }
+
     // ---- Hintergrund ------------------------------------------------------------------------
 
     public void testSchnellerModulwechselZeigtNieDasVorigeModul() {
@@ -308,7 +347,98 @@ public class DependencyViewsTest extends BasePlatformTestCase {
         assertTrue(page.isRunning());
         page.cancelRunning();
         assertFalse(page.isRunning());
-        assertEquals(ModuleDependencies.State.NOT_LOADED, page.views().data().state());
+        assertEquals(ModuleDependencies.State.CANCELLED, page.views().data().state());
+    }
+
+    public void testAbbruchDesBaumsZeigtNichtsVomVorigenModulUndLaedtAufWunschNeu() {
+        DependenciesPanel page = page();
+        selectRow(tree(page, Kind.TREE), "org.lib:core  1.0");
+        settle(page);
+        CountDownLatch web = new CountDownLatch(1);
+        slow.put(files.pom("web"), web);
+        page.show(files.pom("web"), "org.web", "only");
+        pressStop(page);
+
+        Tree tree = tree(page, Kind.TREE);
+        assertEquals(List.of(), rows(tree));
+        String empty = tree.getEmptyText().toString();
+        assertTrue(empty, empty.contains("Das Laden wurde abgebrochen."));
+        assertTrue(empty, empty.contains("Neu laden"));
+        assertFalse("keine Erklärung aus dem vorigen Modul", page.canCopyMarkdown());
+
+        web.countDown();
+        page.refresh();
+        settle(page);
+        assertTrue("der Sprung von vorhin: " + explained(page), explained(page).contains("org.web:only"));
+    }
+
+    public void testAbbruchDesNeuladensNenntDenVorigenStand() {
+        DependenciesPanel page = page();
+        CountDownLatch app = new CountDownLatch(1);
+        slow.put(files.pom("app"), app);
+        page.refresh();
+        pressStop(page);
+        assertEquals("Das Neuladen wurde abgebrochen. Zu sehen ist der vorige Stand.", page.views().cancelledText());
+
+        app.countDown();
+        clickReload(page);
+        settle(page);
+        assertEquals("", page.views().cancelledText());
+        assertEquals(ModuleDependencies.State.LOADED, page.views().data().state());
+    }
+
+    public void testAbbruchDerErklaerungBietetSieErneutAn() {
+        DependenciesPanel page = page();
+        selectRow(tree(page, Kind.TREE), "org.lib:core  1.0");
+        pressStop(page);
+        assertFalse(page.canCopyMarkdown());
+
+        // Ein weiterer Abbruch betrifft nur die Größen; der Hinweis zur Erklärung bleibt stehen
+        page.views().apply(page.views().options().withSizes(true));
+        pressStop(page);
+        page.views().apply(page.views().options().withSizes(false));
+
+        clickReload(page);
+        settle(page);
+        assertTrue(explained(page), explained(page).contains("org.lib:core"));
+    }
+
+    public void testAbbruchDerGroessenBietetSieErneutAn() {
+        DependenciesPanel page = page();
+        page.views().apply(page.views().options().withSizes(true));
+        pressStop(page);
+        assertEquals("Die Größen der JARs fehlen: Das Lesen wurde abgebrochen.", page.views().cancelledText());
+
+        clickReload(page);
+        settle(page);
+        assertEquals("", page.views().cancelledText());
+    }
+
+    /** „Abbrechen“ aus der Symbolleiste der Seite; aktiv genau so lange, wie etwas lädt. */
+    private static void pressStop(DependenciesPanel page) {
+        AnAction stop = ActionManager.getInstance().getAction("MavenDetective.Stop");
+        boolean found = false;
+        for (JComponent c : UIUtil.findComponentsOfType(page, JComponent.class)) {
+            found |= c instanceof ActionToolbar toolbar
+                    && List.of(((DefaultActionGroup) toolbar.getActionGroup()).getChildren(ActionManager.getInstance())).contains(stop);
+        }
+        assertTrue("Die Symbolleiste hat keinen Knopf zum Abbrechen", found);
+        AnActionEvent event = TestActionEvent.createTestEvent(stop, SimpleDataContext.getSimpleContext(DetectivePanel.KEY, page));
+        stop.update(event);
+        assertTrue("aktiv beim Laden", event.getPresentation().isEnabled());
+        stop.actionPerformed(event);
+        stop.update(event);
+        assertFalse("danach nicht mehr", event.getPresentation().isEnabled());
+    }
+
+    private static void clickReload(DependenciesPanel page) {
+        for (ActionLink link : UIUtil.findComponentsOfType(page, ActionLink.class)) {
+            if ("Neu laden".equals(link.getText()) && link.getParent().isVisible()) {
+                link.doClick();
+                return;
+            }
+        }
+        fail("kein Link zum Neuladen");
     }
 
     // ---- Große Bäume ------------------------------------------------------------------------

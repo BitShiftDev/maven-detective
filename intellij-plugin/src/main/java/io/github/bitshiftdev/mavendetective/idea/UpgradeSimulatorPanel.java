@@ -39,6 +39,7 @@ import io.github.bitshiftdev.mavendetective.idea.ui.Html;
 import io.github.bitshiftdev.mavendetective.idea.ui.HtmlView;
 import io.github.bitshiftdev.mavendetective.idea.ui.Locations;
 import io.github.bitshiftdev.mavendetective.idea.ui.Mascot;
+import io.github.bitshiftdev.mavendetective.idea.ui.OwnBorder;
 import io.github.bitshiftdev.mavendetective.idea.ui.Responsive;
 import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.NotNull;
@@ -46,6 +47,7 @@ import org.jetbrains.annotations.Nullable;
 
 import javax.swing.Icon;
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JTable;
 import javax.swing.ListSelectionModel;
@@ -76,6 +78,7 @@ import static io.github.bitshiftdev.mavendetective.idea.ui.Html.esc;
 public final class UpgradeSimulatorPanel extends DetectivePanel {
 
     private final TextFieldWithAutoCompletion<String> artifact;
+    private final JComponent artifactField;
     private final ComboBox<String> version = new ComboBox<>();
     private final JBCheckBox manage = new JBCheckBox(MavenDetectiveBundle.message("upgrade.manage"));
     /** Eingabe in der Toolbar; breit eine Zeile, schmal zwei ({@link #arrangeForm}). */
@@ -94,8 +97,10 @@ public final class UpgradeSimulatorPanel extends DetectivePanel {
     private final Background simulation = background(MavenDetectiveBundle.message("loading.simulate"));
     private final Background suggestions = background(null);
     private final Background localVersions = background(null);
-    /** Je {@code g:a} die heutige(n) Version(en) im Projekt – für Vorschläge und den Status. */
-    private volatile Map<String, String> current = Map.of();
+    /** Je {@code g:a} die heutigen Versionen im Projekt, aufsteigend – für Vorschläge und den Status. */
+    private volatile Map<String, List<String>> current = Map.of();
+    /** Mit {@link #show} vorbelegt, bevor {@link #current} feststand; dann gleich noch einmal. */
+    private @Nullable String shownEarly;
     private UpgradeSimulator.Result result;
     /** Fehlermeldung des letzten Ladens fehlender POMs. */
     private String fetchError;
@@ -113,6 +118,7 @@ public final class UpgradeSimulatorPanel extends DetectivePanel {
         artifact = TextFieldWithAutoCompletion.create(project, List.of(), true, null);
         artifact.setPreferredWidth(JBUI.scale(320));
         artifact.setToolTipText(MavenDetectiveBundle.message("upgrade.artifact.tooltip"));
+        artifactField = new OwnBorder(artifact);
         artifact.setPlaceholder(MavenDetectiveBundle.message("upgrade.artifact.placeholder"));
         artifact.addDocumentListener(new DocumentListener() {
             @Override
@@ -131,7 +137,7 @@ public final class UpgradeSimulatorPanel extends DetectivePanel {
                 append(value);
                 // Vorschläge stammen aus dem lokalen Repository; dazu die Einordnung gegenüber heute
                 append("  " + MavenDetectiveBundle.message("upgrade.marker.local"), SimpleTextAttributes.GRAYED_SMALL_ATTRIBUTES);
-                for (UpgradeLabels.Marker m : UpgradeLabels.markers(value, current.get(text(artifact)))) {
+                for (UpgradeLabels.Marker m : UpgradeLabels.markers(value, current.getOrDefault(text(artifact), List.of()))) {
                     append("  " + UpgradeLabels.markerText(m), switch (m) {
                         case MAJOR -> new SimpleTextAttributes(SimpleTextAttributes.STYLE_BOLD, DetectiveColors.DELTA_SCOPE);
                         case NEWER -> new SimpleTextAttributes(SimpleTextAttributes.STYLE_PLAIN, DetectiveColors.DELTA_UP);
@@ -223,7 +229,7 @@ public final class UpgradeSimulatorPanel extends DetectivePanel {
             c.weightx = 1;
             c.fill = GridBagConstraints.HORIZONTAL;
             c.insets = JBUI.insets(1, 0, 1, 4);
-            form.add(artifact, c);
+            form.add(artifactField, c);
             c.gridy = 1;
             c.gridx = 0;
             c.weightx = 0;
@@ -240,7 +246,7 @@ public final class UpgradeSimulatorPanel extends DetectivePanel {
             // mittig statt gestreckt: das Feld „Artifact“ füllte sonst die Höhe der ganzen Zeile
             form.setLayout(new HorizontalLayout(JBUI.scale(6), SwingConstants.CENTER));
             form.add(artifactLabel);
-            form.add(artifact);
+            form.add(artifactField);
             form.add(versionLabel);
             form.add(version);
             form.add(manage);
@@ -304,8 +310,10 @@ public final class UpgradeSimulatorPanel extends DetectivePanel {
 
     /** Von der Editor-Aktion: Artifact vorbelegen, Versionen laden, bei lokal vorhandener neuerer Version gleich simulieren. */
     void show(@NotNull String groupId, @NotNull String artifactId) {
-        artifact.setText(groupId + ":" + artifactId);
-        loadVersions(groupId + ":" + artifactId);
+        String ga = groupId + ":" + artifactId;
+        artifact.setText(ga);
+        shownEarly = current.isEmpty() && suggestions.isRunning() ? ga : null;
+        loadVersions(ga);
     }
 
     // ---- Zustand für den Editor-Tab ------------------------------------------------------------
@@ -379,6 +387,11 @@ public final class UpgradeSimulatorPanel extends DetectivePanel {
         }, found -> {
             current = found;
             artifact.setVariants(found.keySet());
+            String early = shownEarly;
+            shownEarly = null;
+            if (early != null && early.equals(text(artifact)) && text(version).isEmpty()) {
+                loadVersions(early);
+            }
         });
     }
 
@@ -389,7 +402,7 @@ public final class UpgradeSimulatorPanel extends DetectivePanel {
         if (p == null) {
             return;
         }
-        String now = current.get(ga);
+        List<String> now = current.getOrDefault(ga, List.of());
         localVersions.run(c -> {
             Path repo = DependenciesPanel.locator(project, IdeMaven.reactorRoot(project)).getLocalRepository();
             return UpgradeSimulator.localVersions(repo, p[0], p[1]);
@@ -403,7 +416,8 @@ public final class UpgradeSimulatorPanel extends DetectivePanel {
             }
             String newer = UpgradeInput.newer(versions, now);
             version.setSelectedItem(newer);
-            setStatus(now == null ? null : MavenDetectiveBundle.message(newer == null ? "upgrade.status.current.only" : "upgrade.status.current", now));
+            setStatus(now.isEmpty() ? null : MavenDetectiveBundle.message(
+                    newer == null ? "upgrade.status.current.only" : "upgrade.status.current", UpgradeInput.versions(now)));
             if (autoSimulateFor != null && newer != null) {
                 simulate();
             } else if (autoSimulateFor != null) {

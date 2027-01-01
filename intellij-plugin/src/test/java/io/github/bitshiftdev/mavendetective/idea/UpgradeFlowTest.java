@@ -1,6 +1,8 @@
 package io.github.bitshiftdev.mavendetective.idea;
 
+import com.intellij.openapi.application.WriteIntentReadAction;
 import com.intellij.openapi.editor.Editor;
+import com.intellij.openapi.editor.ex.EditorEx;
 import com.intellij.openapi.fileEditor.FileEditor;
 import com.intellij.openapi.fileEditor.FileEditorManager;
 import com.intellij.openapi.ui.ComboBox;
@@ -15,6 +17,9 @@ import com.intellij.util.ui.UIUtil;
 import io.github.bitshiftdev.mavendetective.core.Cancellation;
 import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator;
 
+import javax.swing.SwingUtilities;
+import javax.swing.border.Border;
+import java.awt.event.ComponentEvent;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -126,6 +131,45 @@ public class UpgradeFlowTest extends PomFixtureTestCase {
         assertTrue(editor.isValid());
     }
 
+    public void testMehrereHeutigeVersionenSimulierenGleichMitDerHoechstenLokalen() throws Exception {
+        repoPom("org.up", "bom", "1.0");
+        repoPom("org.up", "bom", "2.0");
+        writePom("""
+                <project>
+                  <modelVersion>4.0.0</modelVersion>
+                  <groupId>org.example</groupId>
+                  <artifactId>parent</artifactId>
+                  <version>1</version>
+                  <packaging>pom</packaging>
+                  <modules><module>a</module><module>b</module></modules>
+                </project>
+                """);
+        bomModule("a", "2.0");
+        bomModule("b", "1.0");
+        UpgradeSimulatorPanel panel = new UpgradeSimulatorPanel(getProject());   // die Versionen von heute laden noch
+        Disposer.register(getTestRootDisposable(), panel);
+
+        panel.show("org.up", "bom");
+
+        PlatformTestUtil.waitWithEventsDispatching("simuliert nicht", () -> panel.result() != null && !panel.isBusy(), 20);
+        assertEquals("2.0", panel.result().getRequest().getVersion());
+        assertEquals(1, panel.result().getSteps().size());
+        assertEquals(root.resolve("b").resolve("pom.xml").toString(), panel.result().getSteps().get(0).getFile());
+    }
+
+    private void bomModule(String name, String bom) throws Exception {
+        write(root.resolve(name).resolve("pom.xml"), """
+                <project>
+                  <modelVersion>4.0.0</modelVersion>
+                  <parent><groupId>org.example</groupId><artifactId>parent</artifactId><version>1</version></parent>
+                  <artifactId>%s</artifactId>
+                  <dependencyManagement><dependencies><dependency>
+                    <groupId>org.up</groupId><artifactId>bom</artifactId><version>%s</version><type>pom</type><scope>import</scope>
+                  </dependency></dependencies></dependencyManagement>
+                </project>
+                """.formatted(name, bom));
+    }
+
     public void testFeldArtifactIstBreitNichtHoeherAlsNoetig() {
         UpgradeSimulatorPanel panel = panel();
         panel.setSize(JBUI.scale(1400), JBUI.scale(400));
@@ -135,6 +179,42 @@ public class UpgradeFlowTest extends PomFixtureTestCase {
 
         assertTrue("ausgelegt", artifact.getHeight() > 0);
         assertEquals(artifact.getPreferredSize().height, artifact.getHeight());
+    }
+
+    public void testFeldArtifactBehaeltSeinenRahmenWennDieBreiteWechselt() {
+        UpgradeSimulatorPanel panel = panel();
+        panel.addNotify();   // wie im Tool-Window: erst angezeigt hat das Feld einen Editor
+        try {
+            Class<?> before = artifactBorder(panel).getClass();
+
+            resize(panel, 1400);
+            assertEquals("erste Größe", before, artifactBorder(panel).getClass());
+            resize(panel, 300);
+            assertTrue("schmal angeordnet", panel.isNarrow());
+            assertEquals("schmal", before, artifactBorder(panel).getClass());
+            resize(panel, 1400);
+            assertFalse("breit angeordnet", panel.isNarrow());
+            assertEquals("wieder breit", before, artifactBorder(panel).getClass());
+
+            SwingUtilities.updateComponentTreeUI(panel);
+            PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue();
+            assertEquals("nach dem Wechsel des Themes", before, artifactBorder(panel).getClass());
+        } finally {
+            panel.removeNotify();
+        }
+    }
+
+    private static Border artifactBorder(UpgradeSimulatorPanel panel) {
+        EditorEx editor = (EditorEx) UIUtil.findComponentOfType(panel, EditorTextField.class).getEditor();
+        assertNotNull("das Feld hat seinen Editor", editor);
+        return editor.getScrollPane().getBorder();
+    }
+
+    private static void resize(UpgradeSimulatorPanel panel, int width) {
+        panel.setSize(JBUI.scale(width), JBUI.scale(400));
+        // wie die Event-Queue der IDE; die der Tests reicht die neue Breite ohne Sperre weiter
+        WriteIntentReadAction.run((Runnable) () -> panel.dispatchEvent(new ComponentEvent(panel, ComponentEvent.COMPONENT_RESIZED)));
+        UIUtil.layoutRecursively(panel);
     }
 
     public void testErgebnisTabVerlinktDieStelleImProfilStattDenPfadZuZeigen() throws Exception {

@@ -151,6 +151,10 @@ final class DependencyTreeView implements DependencyView {
             }
             TreePath path = treePath(node);
             tree.setSelectionPath(path);
+            // Die Auswahl klappt die Zweige darüber auf: offen wie vom Nutzer aufgeklappt, auch nach dem Neuladen
+            for (DepNode parent = node.getParent(); parent != null && parent != root; parent = parent.getParent()) {
+                branches.remember(pathKey(parent), true);
+            }
             TreeUtil.scrollToVisible(tree, path, false);
         } finally {
             filling = false;

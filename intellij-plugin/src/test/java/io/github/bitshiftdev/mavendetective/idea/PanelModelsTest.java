@@ -20,6 +20,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -409,12 +410,64 @@ class PanelModelsTest {
             lib.add(new DepNode("org.lib", "json", "jar", null, "2.0", "compile"));
             root.add(new DepNode("org.lib", "json", "jar", null, "2.5", "compile")).setState(DepNode.State.CONFLICT);
 
-            Map<String, String> s = UpgradeInput.suggestions(List.of(root), poms, locator);
+            Map<String, List<String>> s = UpgradeInput.suggestions(List.of(root), poms, locator);
 
-            assertEquals("1.0", s.get("org.lib:lib"));
-            assertEquals("2.0", s.get("org.lib:json"), "nur eingebundene Knoten");
-            assertEquals("1", s.get("org.example:parent"), "Parent der Module");
+            assertEquals(List.of("1.0"), s.get("org.lib:lib"));
+            assertEquals(List.of("2.0"), s.get("org.lib:json"), "nur eingebundene Knoten");
+            assertEquals(List.of("1"), s.get("org.example:parent"), "Parent der Module");
             assertEquals(List.copyOf(s.keySet()).stream().sorted().toList(), List.copyOf(s.keySet()), "sortiert");
+        }
+
+        @Test
+        void alleGeltendenVersionenAufsteigendInJederReihenfolgeDerModule() throws Exception {
+            PomLocator locator = new ModelProject(tmp).locator();
+            DepNode a = module("a", "1.10");
+            DepNode b = module("b", "1.9");
+            DepNode c = module("c", "1.10");
+
+            assertEquals(List.of("1.9", "1.10"), UpgradeInput.suggestions(List.of(a, b, c), List.of(), locator).get("org.lib:lib"));
+            assertEquals(List.of("1.9", "1.10"), UpgradeInput.suggestions(List.of(b, a, c), List.of(), locator).get("org.lib:lib"));
+        }
+
+        private DepNode module(String name, String lib) {
+            DepNode root = new DepNode("org.example", name, "jar", null, "1", null);
+            root.add(new DepNode("org.lib", "lib", "jar", null, lib, "compile"));
+            return root;
+        }
+
+        @Test
+        void verschiedeneVersionenVonParentsUndImportiertenBoms() throws Exception {
+            ModelProject p = new ModelProject(tmp);
+            PomLocator locator = p.locator();
+            List<PomFile> poms = List.of(locator.load(pom("a", "2.0", "3.1")), locator.load(pom("b", "1.0", "3.0")));
+
+            Map<String, List<String>> s = UpgradeInput.suggestions(List.of(), poms, locator);
+
+            assertEquals(List.of("1.0", "2.0"), s.get("org.up:parent"));
+            assertEquals(List.of("3.0", "3.1"), s.get("org.up:bom"));
+        }
+
+        private Path pom(String name, String parent, String bom) throws Exception {
+            Path file = Files.createDirectories(tmp.resolve(name)).resolve("pom.xml");
+            Files.writeString(file, """
+                    <project>
+                      <modelVersion>4.0.0</modelVersion>
+                      <parent><groupId>org.up</groupId><artifactId>parent</artifactId><version>%s</version></parent>
+                      <groupId>org.example</groupId>
+                      <artifactId>%s</artifactId>
+                      <dependencyManagement><dependencies><dependency>
+                        <groupId>org.up</groupId><artifactId>bom</artifactId><version>%s</version><type>pom</type><scope>import</scope>
+                      </dependency></dependencies></dependencyManagement>
+                    </project>
+                    """.formatted(parent, name, bom));
+            return file;
+        }
+
+        @Test
+        void statusNenntJedeVersionOderDenBereich() {
+            assertEquals("1.0", UpgradeInput.versions(List.of("1.0")));
+            assertEquals("1.0 und 2.0", UpgradeInput.versions(List.of("1.0", "2.0")));
+            assertEquals("1.0 bis 3.0", UpgradeInput.versions(List.of("1.0", "2.0", "3.0")));
         }
 
         @ParameterizedTest(name = "lokal {0}, heute {1} → {2}")
@@ -426,10 +479,11 @@ class PanelModelsTest {
                 "'2.0', -, -",
                 "'', 1.0, -",
                 "'1.0-SNAPSHOT,1.0', 1.0-SNAPSHOT, 1.0",
+                "'2.0,1.0', '1.0,2.0', 2.0",
         })
         void neuereLokaleVersion(String local, String current, String expected) {
             List<String> versions = local.isEmpty() ? List.of() : List.of(local.split(","));
-            assertEquals(expected, UpgradeInput.newer(versions, current));
+            assertEquals(expected, UpgradeInput.newer(versions, current == null ? List.of() : List.of(current.split(","))));
         }
 
         @Test
