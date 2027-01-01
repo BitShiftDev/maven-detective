@@ -6,7 +6,9 @@ import com.intellij.openapi.actionSystem.ActionUpdateThread;
 import com.intellij.openapi.actionSystem.AnAction;
 import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.actionSystem.DefaultActionGroup;
+import com.intellij.openapi.actionSystem.KeepPopupOnPerform;
 import com.intellij.openapi.actionSystem.Separator;
+import com.intellij.openapi.actionSystem.ToggleAction;
 import com.intellij.openapi.actionSystem.ex.ActionUtil;
 import com.intellij.openapi.project.DumbAwareAction;
 import com.intellij.openapi.project.DumbAwareToggleAction;
@@ -89,11 +91,21 @@ final class DependencyViews {
         <C extends JComponent & ComponentWithEmptyText> void empty(@NotNull C owner, @NotNull Mascot pose,
                                                                     @Nls @NotNull String text, @Nullable Link link);
 
+        /**
+         * Öffnet den Dialog, der {@code node} aus dem Modul ausschließt.
+         *
+         * @param place Stelle im Baum, um die es geht; {@code null}: das Artefakt als Ganzes
+         */
+        void exclude(@NotNull DepNode node, @Nullable DepNode place);
+
         /** Lädt das Maven-Projekt neu. */
         void reload();
 
-        /** Liest die Größe der JARs im Hintergrund; ein neuer Aufruf verwirft den vorigen. */
-        void measure(@NotNull ModuleDependencies data, @NotNull Consumer<JarSizes> done);
+        /**
+         * Liest die Größe der JARs im Hintergrund; ein neuer Aufruf verwirft den vorigen. {@code done} bekommt
+         * {@code null}, wenn die POM des Moduls nicht lesbar ist.
+         */
+        void measure(@NotNull ModuleDependencies data, @NotNull Consumer<@Nullable JarSizes> done);
 
         void stopMeasuring();
 
@@ -233,7 +245,7 @@ final class DependencyViews {
     }
 
     /** Aktionen zur Auswahl, danach die Einstellungen der Ansichten (so auch per Tastatur erreichbar). */
-    private List<AnAction> actions(Kind kind) {
+    @NotNull List<AnAction> actions(@NotNull Kind kind) {
         List<AnAction> out = new ArrayList<>();
         DepNode node = dependency();
         if (node != null) {
@@ -242,9 +254,33 @@ final class DependencyViews {
             }
             out.add(action(MavenDetectiveBundle.message("views.who.brings"), () -> showWhoBrings(node)));
             out.add(Separator.getInstance());
+            out.add(exclude(node, views.get(kind).place()));
+            out.add(Separator.getInstance());
         }
         out.addAll(settings());
         return out;
+    }
+
+    /** Eine direkte Dependency lässt sich nicht ausschließen; der Eintrag sagt das, statt zu fehlen. */
+    private AnAction exclude(DepNode node, @Nullable DepNode place) {
+        if ((place == null ? node : place).depth() > 1) {
+            return action(MavenDetectiveBundle.message("exclude.action"), () -> page.exclude(node, place));
+        }
+        return new DumbAwareAction(MavenDetectiveBundle.message("exclude.action.direct")) {
+            @Override
+            public void update(@NotNull AnActionEvent e) {
+                e.getPresentation().setEnabled(false);
+            }
+
+            @Override
+            public void actionPerformed(@NotNull AnActionEvent e) {
+            }
+
+            @Override
+            public @NotNull ActionUpdateThread getActionUpdateThread() {
+                return ActionUpdateThread.EDT;
+            }
+        };
     }
 
     private static AnAction action(@Nls String text, Runnable run) {
@@ -265,8 +301,11 @@ final class DependencyViews {
     @NotNull List<AnAction> settings() {
         DefaultActionGroup filter = DetectivePanel.filterGroup();
         for (DependencyScope scope : DependencyScope.values()) {
-            filter.add(DetectivePanel.toggle(scope.mavenName(), null, () -> options.scopes().contains(scope),
-                    on -> apply(options.withScope(scope, on))));
+            ToggleAction toggle = DetectivePanel.toggle(scope.mavenName(), null, () -> options.scopes().contains(scope),
+                    on -> apply(options.withScope(scope, on)));
+            // Oft sind mehrere Scopes umzuschalten: Das Menü bleibt offen, bis man daneben klickt
+            toggle.getTemplatePresentation().setKeepPopupOnPerform(KeepPopupOnPerform.Always);
+            filter.add(toggle);
         }
         filter.addSeparator();
         filter.add(action(MavenDetectiveBundle.message("views.filter.reset"), this::resetFilter));
@@ -401,12 +440,24 @@ final class DependencyViews {
 
     /** Neuer Stand; die Auswahl geht auf dasselbe Artefakt über, beim Laden bleibt sie gemerkt. */
     void show(@NotNull ModuleDependencies next) {
+        boolean reloaded = data.state() == ModuleDependencies.State.LOADED;   // ein anderes Modul zeigt dazwischen „lädt“
         data = next;
         if (selected != null && next.state() != ModuleDependencies.State.LOADING) {
-            selected = next.counterpart(selected);
+            selected = reloaded ? nearest(next, selected) : next.counterpart(selected);
         }
         measure();
         refill();
+    }
+
+    /** {@code node} im neuen Stand; gibt es das Artefakt nicht mehr, der nächste Eintrag darüber, den es noch gibt. */
+    private static @Nullable DepNode nearest(ModuleDependencies next, DepNode node) {
+        for (DepNode n = node; n != null && n.getParent() != null; n = n.getParent()) {
+            DepNode found = next.counterpart(n);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
     }
 
     void search(@NotNull String text) {

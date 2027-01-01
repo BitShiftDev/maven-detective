@@ -3,8 +3,13 @@ package io.github.bitshiftdev.mavendetective.idea;
 import com.intellij.ide.DataManager;
 import com.intellij.ide.impl.HeadlessDataManager;
 import com.intellij.ide.util.PropertiesComponent;
+import com.intellij.openapi.actionSystem.ActionManager;
+import com.intellij.openapi.actionSystem.AnAction;
 import com.intellij.openapi.actionSystem.CommonDataKeys;
+import com.intellij.openapi.actionSystem.DefaultActionGroup;
+import com.intellij.openapi.actionSystem.KeepPopupOnPerform;
 import com.intellij.openapi.actionSystem.PlatformDataKeys;
+import com.intellij.openapi.actionSystem.ToggleAction;
 import com.intellij.openapi.fileEditor.OpenFileDescriptor;
 import com.intellij.openapi.ide.CopyPasteManager;
 import com.intellij.openapi.util.Disposer;
@@ -25,6 +30,7 @@ import io.github.bitshiftdev.mavendetective.core.pom.PomLocator;
 import io.github.bitshiftdev.mavendetective.idea.DependencyViews.Kind;
 import io.github.bitshiftdev.mavendetective.idea.ui.LazyTreeModel;
 
+import javax.swing.JLabel;
 import javax.swing.JTabbedPane;
 import java.awt.Component;
 import java.awt.datatransfer.DataFlavor;
@@ -488,6 +494,18 @@ public class DependencyViewsTest extends BasePlatformTestCase {
         return root;
     }
 
+    public void testFilterMenueBleibtBeimUmschaltenDerScopesOffen() {
+        DefaultActionGroup filter = (DefaultActionGroup) page().views().settings().get(0);
+        int scopes = 0;
+        for (AnAction action : filter.getChildren(ActionManager.getInstance())) {
+            if (action instanceof ToggleAction) {
+                scopes++;
+                assertEquals(KeepPopupOnPerform.Always, action.getTemplatePresentation().getKeepPopupOnPerform());
+            }
+        }
+        assertEquals(DependencyScope.values().length, scopes);
+    }
+
     public void testFilterLaesstElternStehenUndNenntDieAnderenNicht() {
         trees.put(files.pom("app"), scoped());
         DependenciesPanel page = page();
@@ -662,6 +680,26 @@ public class DependencyViewsTest extends BasePlatformTestCase {
         assertEquals("client  1.0", rows(tree(page, Kind.TREE)).get(0));
     }
 
+    public void testOhneLesbarePomBleibtKeineMeldungZurGroesseStehen() throws Exception {
+        DependenciesPanel page = page();
+        page.views().switchTo(Kind.TREE);
+        Files.writeString(files.pom("app"), "<project>");
+        IdeCaches.clear();
+        page.refresh();
+        settle(page);
+        assertNotNull("der Baum aus dem IDE-Modell ist trotzdem da", page.views().data().tree());
+        assertNull(page.views().data().conflicts());
+        page.views().apply(page.views().options().withSizes(true));
+        assertNotNull(status(page, "JAR-Größen werden gelesen…"));
+        settle(page);
+        assertNull(status(page, "JAR-Größen werden gelesen…"));
+    }
+
+    /** Sichtbare Statuszeile mit diesem Text; {@code null}, wenn sie nicht dasteht. */
+    private static JLabel status(DependenciesPanel page, String text) {
+        return UIUtil.uiTraverser(page).filter(JLabel.class).filter(l -> l.isVisible() && text.equals(l.getText())).first();
+    }
+
     // ---- Sprünge und Bedienung --------------------------------------------------------------
 
     public void testSprungErklaertInJederAnsichtAuchOhneEintragImBaum() {
@@ -703,6 +741,27 @@ public class DependencyViewsTest extends BasePlatformTestCase {
             assertEquals(kind.name(), "org.lib:core:1.0", CopyPasteManager.getInstance().getContents(DataFlavor.stringFlavor));
             assertTrue(kind.name(), view.getMouseListeners().length > 0);
         }
+    }
+
+    /** Der Kopf steht für das direkt deklarierte Artefakt, die Zeile darunter für eine transitive Stelle. */
+    public void testAusschliessenUnterscheidetKonfliktUndStelle() {
+        DependenciesPanel page = page();
+        Tree tree = tree(page, Kind.CONFLICTS);
+        selectRow(tree, "2.0 (höher)");
+        assertTrue(excludeTexts(page).toString(), excludeTexts(page).contains("Ausschließen…"));
+        assertEquals("org.lib:client", page.views().view(Kind.CONFLICTS).place().path().get(0).ga());
+
+        tree.setSelectionRow(0);
+        assertTrue(excludeTexts(page).toString(), excludeTexts(page).contains("Ausschließen… (direkte Dependency)"));
+        assertNull(page.views().view(Kind.CONFLICTS).place());
+    }
+
+    private static List<String> excludeTexts(DependenciesPanel page) {
+        List<String> out = new ArrayList<>();
+        for (AnAction action : page.views().actions(Kind.CONFLICTS)) {
+            out.add(String.valueOf(action.getTemplatePresentation().getText()));
+        }
+        return out;
     }
 
     public void testImBaumZeigenSpringtZurStelle() {

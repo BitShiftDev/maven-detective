@@ -165,6 +165,11 @@ final class DependencyTreeView implements DependencyView {
     }
 
     @Override
+    public @Nullable DepNode place() {
+        return selection();
+    }
+
+    @Override
     public @Nullable String text() {
         DepNode n = selection();
         return n == null ? null : n.gav();

@@ -785,4 +785,15 @@ class PomEditorTest {
         String updated = PomEditor.setVersion(withDep, "dependencies", "org.x", "lib", "<2>").apply(withDep);
         assertTrue(updated.contains("<version>&lt;2&gt;</version>"), updated);
     }
+
+    /** Steht dieselbe Dependency doppelt da, gilt für Maven die letzte; eine Änderung an der ersten bliebe wirkungslos. */
+    @Test
+    void repeatedDependencyIsChangedWhereMavenReadsIt() {
+        String xml = "<project>\n  <dependencies>\n"
+                + "    <dependency><groupId>g</groupId><artifactId>a</artifactId><version>1</version></dependency>\n"
+                + "    <dependency><groupId>g</groupId><artifactId>a</artifactId><version>2</version></dependency>\n"
+                + "  </dependencies>\n</project>\n";
+        String changed = PomEditor.addExclusion(xml, "g", "a", "x:y").apply(xml);
+        assertTrue(changed.indexOf("<exclusion>") > changed.indexOf("<version>2"), changed);
+    }
 }

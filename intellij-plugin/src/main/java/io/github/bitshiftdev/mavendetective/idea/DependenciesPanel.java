@@ -181,19 +181,23 @@ public final class DependenciesPanel extends DetectivePanel {
         }
 
         @Override
+        public void exclude(@NotNull DepNode node, @Nullable DepNode place) {
+            Path pom = shownPom;
+            if (pom != null) {
+                ExcludeDialog.open(project, new ExcludePanel.Request(pom, node.ga(), place == null ? null : place.path().get(0)));
+            }
+        }
+
+        @Override
         public void reload() {
             IdeMaven.reimport(project);
         }
 
         @Override
-        public void measure(@NotNull ModuleDependencies data, @NotNull Consumer<JarSizes> done) {
+        public void measure(@NotNull ModuleDependencies data, @NotNull Consumer<@Nullable JarSizes> done) {
             Path pom = shownPom;
             if (pom != null) {
-                sizes.run(c -> readSizes(project, pom, data, c), read -> {
-                    if (read != null) {
-                        done.accept(read);
-                    }
-                });
+                sizes.run(c -> readSizes(project, pom, data, c), done);
             }
         }
 

@@ -448,7 +448,8 @@ public final class UpgradeSimulatorPanel extends DetectivePanel {
         return UpgradeSimulator.simulate(locator, poms, request, IdeMaven.dependencyTrees(project), cancel);
     }
 
-    private static List<PomFile> poms(Project project, PomLocator locator, @Nullable Path root) {
+    /** Alle POMs des Projekts, wie die IDE sie importiert hat. */
+    static List<PomFile> poms(Project project, PomLocator locator, @Nullable Path root) {
         List<PomFile> poms = new ArrayList<>();
         for (IdeMaven.ModuleRef ref : IdeMaven.modules(project)) {
             PomFile p = locator.load(ref.pom());

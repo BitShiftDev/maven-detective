@@ -220,6 +220,13 @@ final class ReverseTreeView implements DependencyView {
         return item == null ? null : item.node();
     }
 
+    /** Ganz oben steht das Artefakt als Ganzes, darunter genau die Stelle, die es mitbringt. */
+    @Override
+    public @Nullable DepNode place() {
+        Item item = selected();
+        return item == null || item.brought() == null ? null : item.node();
+    }
+
     /** In einer Zeile, die etwas mitbringt, dorthin, wo sie es verlangt. */
     @Override
     public void locate(@NotNull DependencyViews.Page page) {

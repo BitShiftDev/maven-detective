@@ -48,6 +48,10 @@ A6 UpgradeSimulatorPanel (suggestions from trees/parents/BOM imports, versions f
 
 [POM changes]
 every POM change with preview: FixRunner.editPoms → PomChanges.plan (in memory, per file) → PomChangePreviewDialog (PomDiffView) → writes only if re-planning yields same texts; one undo step + reimport; diff already shown (editor tab) ⇒ editPoms(…, shown)
+effect already simulated (SimulatedChange) ⇒ editPoms(project, change, command): effect above the diff; preview off ⇒ effect in notification, but incomplete/risky shows preview anyway; texts differ from simulated ones ⇒ nothing written
+Exclude… (context menu of all views, DependencyView.place() = exact occurrence or null for whole artifact): ExcludeDialog (DialogWrapper) around ExcludePanel (testable without dialog) + ExclusionSession (no Swing) + DialogBackground (one task at a time, newest wins, ModalityState.any)
+DetectivePanel.Background reports with defaultModalityState ⇒ never arrives while a modal dialog is open; dialogs use DialogBackground
+headless tests: DialogWrapper.show() closes with OK, showAndGet() throws; getTemplatePresentation().setEnabled logs an error ⇒ set in update()
 NEVER change POMs directly via doc.replaceString; switch = DetectiveSettings.previewPomFixes (action MavenDetective.PreviewPomFixes)
 
 [settings]

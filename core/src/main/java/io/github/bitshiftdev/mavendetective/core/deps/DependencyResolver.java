@@ -54,7 +54,7 @@ public final class DependencyResolver {
     }
 
     /** Knoten während des Aufbaus; Scope und Gewinner werden erst am Ende endgültig. */
-    private static final class N {
+    static final class N {
         final String groupId;
         final String artifactId;
         final String type;
@@ -67,6 +67,8 @@ public final class DependencyResolver {
         final N parent;
         final int depth;
         final List<PomFile.Exclusion> exclusions;
+        /** Die Deklaration im Modul; nur bei direkten Dependencies, sonst {@code null}. */
+        Declared declared;
         final List<N> children = new ArrayList<N>();
         /** Alle Vorkommen desselben Artifacts (nur beim Gewinner gefüllt, inklusive ihm selbst). */
         final List<N> occurrences = new ArrayList<N>();
@@ -112,52 +114,92 @@ public final class DependencyResolver {
 
     public static Tree resolve(PomLocator locator, PomFile module, Cancellation cancellation) {
         Cancellation cancel = cancellation == null ? Cancellation.NONE : cancellation;
-        EffectiveModel consumer = locator.model(module);
-        Set<String> missing = new LinkedHashSet<String>();
-        N root = new N(module.getGroupId(), module.getArtifactId(), module.getPackaging(), null, module.getVersion(), null, null, null,
-                null, Collections.<PomFile.Exclusion>emptyList());
+        Expansion expansion = new Expansion(locator, module);
+        N root = expansion.root();
         Map<String, N> winners = new LinkedHashMap<String, N>(); // Reihenfolge = Breitensuche
         List<N> queue = new ArrayList<N>();
         int count = 0;
 
-        for (Declared d : consumer.getDependencies().values()) {
-            PomFile.Dep dep = d.dep;
-            if (dep.isImport()) {
-                continue;
-            }
-            Managed managed = consumer.managed(dep);
-            String scope = dep.getScope() != null && !dep.getScope().isEmpty() ? dep.getScope()
-                    : managed != null && managed.dep.getScope() != null ? managed.dep.getScope() : "compile";
-            if ("import".equals(scope)) {
-                continue;
-            }
-            String version = consumer.versionOf(dep);
-            List<PomFile.Exclusion> exclusions = new ArrayList<PomFile.Exclusion>(dep.getExclusionEntries());
-            if (managed != null) {
-                exclusions.addAll(managed.dep.getExclusionEntries()); // Maven mischt Exclusions aus dem Management ein
-            }
-            N n = new N(dep.getGroupId(), dep.getArtifactId(), dep.getType(), dep.getClassifier(), version, scope, null, null, root,
-                    exclusions);
-            if (version == null) {
-                missing.add(Texts.t("resolver.version.undetermined", dep.ga(), module.getArtifactId()));
-            }
+        for (N n : expansion.directs(root)) {
             offer(root, n, winners, queue);
             count++;
         }
-
         for (int i = 0; i < queue.size(); i++) {
             N n = queue.get(i);
             if (n.version == null) {
                 continue;
             }
             if (count >= MAX_NODES) {
-                return finish(root, winners, missing, true);
+                return finish(root, winners, expansion.missing, true);
             }
             cancel.check();
+            for (N child : expansion.children(n)) {
+                offer(n, child, winners, queue);
+                count++;
+            }
+        }
+        return finish(root, winners, expansion.missing, false);
+    }
+
+    /**
+     * Was ein Knoten mitbringt, noch ohne die Wahl zwischen mehreren Versionen: Management des Moduls, Scopes,
+     * {@code optional} und Exclusions sind berücksichtigt. Darauf bauen der Baum und {@link DependencyWays} auf.
+     */
+    static final class Expansion {
+        private final PomLocator locator;
+        private final PomFile module;
+        private final EffectiveModel consumer;
+        /** Was beim Aufklappen lokal fehlte, wie in {@link Tree#getMissing()}. */
+        final Set<String> missing = new LinkedHashSet<String>();
+
+        Expansion(PomLocator locator, PomFile module) {
+            this.locator = locator;
+            this.module = module;
+            this.consumer = locator.model(module);
+        }
+
+        N root() {
+            return new N(module.getGroupId(), module.getArtifactId(), module.getPackaging(), null, module.getVersion(), null, null, null,
+                    null, Collections.<PomFile.Exclusion>emptyList());
+        }
+
+        /** Die direkten Dependencies des Moduls in der Reihenfolge der Deklaration. */
+        List<N> directs(N root) {
+            List<N> out = new ArrayList<N>();
+            for (Declared d : consumer.getDependencies().values()) {
+                PomFile.Dep dep = d.dep;
+                if (dep.isImport()) {
+                    continue;
+                }
+                Managed managed = consumer.managed(dep);
+                String scope = dep.getScope() != null && !dep.getScope().isEmpty() ? dep.getScope()
+                        : managed != null && managed.dep.getScope() != null ? managed.dep.getScope() : "compile";
+                if ("import".equals(scope)) {
+                    continue;
+                }
+                String version = consumer.versionOf(dep);
+                List<PomFile.Exclusion> exclusions = new ArrayList<PomFile.Exclusion>(dep.getExclusionEntries());
+                if (managed != null) {
+                    exclusions.addAll(managed.dep.getExclusionEntries()); // Maven mischt Exclusions aus dem Management ein
+                }
+                N n = new N(dep.getGroupId(), dep.getArtifactId(), dep.getType(), dep.getClassifier(), version, scope, null, null, root,
+                        exclusions);
+                if (version == null) {
+                    missing.add(Texts.t("resolver.version.undetermined", dep.ga(), module.getArtifactId()));
+                }
+                n.declared = d;
+                out.add(n);
+            }
+            return out;
+        }
+
+        /** Die Dependencies von {@code n}; leer, wenn seine POM lokal fehlt. */
+        List<N> children(N n) {
+            List<N> out = new ArrayList<N>();
             PomFile pom = locator.byCoordinates(n.groupId, n.artifactId, n.version);
             if (pom == null) {
                 missing.add(n.groupId + ":" + n.artifactId + ":" + n.version);
-                continue;
+                return out;
             }
             EffectiveModel owner = locator.model(pom);
             for (EffectiveModel.ImportStep s : owner.getMissingImports()) {
@@ -216,11 +258,10 @@ public final class DependencyResolver {
                 if (version == null) {
                     missing.add(dep.ga() + " (" + Texts.t("excl.missing.undetermined", n.groupId + ":" + n.artifactId + ":" + n.version) + ")");
                 }
-                offer(n, child, winners, queue);
-                count++;
+                out.add(child);
             }
+            return out;
         }
-        return finish(root, winners, missing, false);
     }
 
     /** Hängt den Knoten an; der erste mit diesem Schlüssel gewinnt und wird weiter verfolgt. */
