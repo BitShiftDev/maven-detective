@@ -52,8 +52,8 @@ abstract class ChangePanel<P> implements Disposable {
         /** {@link #change()} hat sich geändert. */
         void changed();
 
-        /** Knopf, der den Fokus bekommt, wenn es im Inhalt nichts zu wählen gibt. */
-        @NotNull JComponent button();
+        /** Knopf, der den Fokus bekommt, wenn es im Inhalt nichts zu wählen gibt; {@code null}, wenn der Dialog zu ist. */
+        @Nullable JComponent button();
     }
 
     /**
@@ -163,14 +163,17 @@ abstract class ChangePanel<P> implements Disposable {
         }, this::failed);
     }
 
-    private JComponent focusTarget() {
+    private @Nullable JComponent focusTarget() {
         JComponent preferred = preferredFocus();
         // Ohne lesbare POM gibt es auch das Feld nicht, mit dem sonst gewählt wird
         return preferred == null || !SwingUtilities.isDescendingFrom(preferred, root) ? host.button() : preferred;
     }
 
-    /** Wer den Fokus bekommt, wenn der Dialog sich öffnet; solange noch gelesen wird, der Inhalt als Platzhalter. */
-    final @NotNull JComponent initialFocus() {
+    /**
+     * Wer den Fokus bekommt, wenn der Dialog sich öffnet; solange noch gelesen wird, der Inhalt als Platzhalter.
+     * {@code null}, wenn der Dialog zu ist.
+     */
+    final @Nullable JComponent initialFocus() {
         return focus.initial();
     }
 
@@ -293,5 +296,6 @@ abstract class ChangePanel<P> implements Disposable {
 
     @Override
     public void dispose() {
+        focus.close();
     }
 }
