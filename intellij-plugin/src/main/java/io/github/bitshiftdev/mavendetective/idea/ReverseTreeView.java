@@ -57,7 +57,7 @@ final class ReverseTreeView implements DependencyView {
     /** Auf- und Zuklappen und Auswahl kommen aus dem Code. */
     private boolean filling;
 
-    ReverseTreeView(@NotNull Consumer<DepNode> onSelect, @NotNull Function<DepNode, @Nls String> size) {
+    ReverseTreeView(@NotNull Consumer<@Nullable DepNode> onSelect, @NotNull Function<DepNode, @Nls String> size) {
         this.size = size;
         tree.setRootVisible(false);
         tree.setShowsRootHandles(true);
@@ -66,7 +66,11 @@ final class ReverseTreeView implements DependencyView {
         tree.getAccessibleContext().setAccessibleName(MavenDetectiveBundle.message("views.reverse"));
         tree.addTreeSelectionListener(e -> {
             Item item = selected();
-            if (filling || item == null) {
+            if (filling) {
+                return;
+            }
+            if (item == null) {
+                onSelect.accept(null);
                 return;
             }
             selectedPath = keys(tree.getSelectionPath());

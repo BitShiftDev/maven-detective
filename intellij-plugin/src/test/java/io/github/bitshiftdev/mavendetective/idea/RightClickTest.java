@@ -149,6 +149,35 @@ public class RightClickTest extends ChangeTestCase {
         assertNull(CommonDataKeys.NAVIGATABLE.getData(DataManager.getInstance().getDataContext(view)));
     }
 
+    public void testUnterDerLetztenZeileEndetAuchDieErklaerung() {
+        DependenciesPanel page = page();
+        for (Kind kind : new Kind[] {Kind.LIST, Kind.TREE, Kind.REVERSE}) {
+            page.views().switchTo(kind);
+            JComponent view = page.views().view(kind).view();
+            page.show(app, "org.a", "a");
+            settle(page);
+            assertTrue(page.canCopyMarkdown());
+
+            Clicks.right(view, Clicks.below(view));
+            settle(page);
+
+            assertFalse(kind.name(), page.canCopyMarkdown());
+            assertNull(kind.name(), page.views().selection());
+            contains(shown(page), "Dependency links auswählen");
+            page.refresh();
+            settle(page);
+            assertFalse("auch nicht nach dem Neuladen", page.canCopyMarkdown());
+        }
+    }
+
+    private static String shown(DependenciesPanel page) {
+        StringBuilder out = new StringBuilder();
+        for (JTextComponent c : UIUtil.findComponentsOfType(UIUtil.findComponentOfType(page, VersionTimeline.class), JTextComponent.class)) {
+            out.append(c.getText()).append(' ');
+        }
+        return out.toString().replaceAll("<[^>]+>|\\s+", " ");
+    }
+
     public void testUnterDerLetztenZeileGiltKeinEintragDerAltenAuswahl() {
         page();
         for (Kind kind : Kind.values()) {

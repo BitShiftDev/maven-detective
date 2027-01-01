@@ -234,6 +234,11 @@ public final class DependenciesPanel extends DetectivePanel {
         }
 
         @Override
+        public void deselected() {
+            clearExplanation();
+        }
+
+        @Override
         public void locate(@Nullable DepNode node) {
             findPlace(node == null ? null : new Target(node, false));
         }

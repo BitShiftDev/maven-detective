@@ -31,7 +31,9 @@ import org.jetbrains.annotations.Nullable;
 
 import javax.swing.AbstractAction;
 import javax.swing.JComponent;
+import javax.swing.JList;
 import javax.swing.JPanel;
+import javax.swing.JTree;
 import javax.swing.KeyStroke;
 import javax.swing.tree.TreePath;
 import java.awt.BorderLayout;
@@ -74,6 +76,9 @@ final class DependencyViews {
 
         /** Der Nutzer hat eine Dependency gewählt: ihre Version erklären. */
         void selected(@NotNull DepNode node);
+
+        /** Nichts ist mehr gewählt: Die Erklärung endet. */
+        void deselected();
 
         /** F4 führt ab jetzt dorthin, woher die Version von {@code node} kommt; {@code null}: nirgendwohin. */
         void locate(@Nullable DepNode node);
@@ -524,14 +529,24 @@ final class DependencyViews {
         updateFilterBar();
     }
 
-    /** @param node {@code null}: eine Zeile ohne Dependency, die bisherige Auswahl gilt weiter */
+    /**
+     * @param node {@code null}: eine Zeile ohne Dependency, dann gilt die bisherige Auswahl weiter; oder gar keine Zeile,
+     *             etwa nach einem Rechtsklick unter die letzte
+     */
     private void selected(@Nullable DepNode node) {
         if (node != null) {
             selected = node;
             page.selected(node);
+        } else if (isSelectionEmpty(views.get(current()).view())) {
+            selected = null;
+            page.deselected();
         }
         views.get(current()).locate(page);
         updateFilterBar();
+    }
+
+    private static boolean isSelectionEmpty(JComponent view) {
+        return view instanceof JTree tree ? tree.isSelectionEmpty() : ((JList<?>) view).isSelectionEmpty();
     }
 
     void showInTree(@NotNull DepNode node) {

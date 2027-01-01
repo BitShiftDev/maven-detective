@@ -27,15 +27,15 @@ final class DependencyListView implements DependencyView {
     /** Auswahl kommt aus dem Code: nicht melden. */
     private boolean selecting;
 
-    DependencyListView(@NotNull Consumer<DepNode> onSelect, @NotNull Function<DepNode, @Nls String> size) {
+    DependencyListView(@NotNull Consumer<@Nullable DepNode> onSelect, @NotNull Function<DepNode, @Nls String> size) {
         this.size = size;
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         list.setCellRenderer(new Renderer());
         list.getAccessibleContext().setAccessibleName(MavenDetectiveBundle.message("views.list"));
         list.addListSelectionListener(e -> {
             ModuleDependencies.Entry entry = list.getSelectedValue();
-            if (!e.getValueIsAdjusting() && !selecting && entry != null) {
-                onSelect.accept(entry.node());
+            if (!e.getValueIsAdjusting() && !selecting) {
+                onSelect.accept(entry == null ? null : entry.node());
             }
         });
         ListSpeedSearch.installOn(list, e -> e.node().ga());
