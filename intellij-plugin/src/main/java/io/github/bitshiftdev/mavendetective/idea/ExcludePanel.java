@@ -55,7 +55,7 @@ final class ExcludePanel implements Disposable {
     private static final int EFFECT_HEIGHT = 170;
     private static final int WIDTH = 640;
     /** Einzug unter das Häkchen. */
-    private static final int INDENT = 24;
+    private static final int INDENT = 28;
 
     private final Project project;
     private final Request request;
@@ -213,7 +213,8 @@ final class ExcludePanel implements Disposable {
         remaining.removeAll();
         ExclusionSession current = session;
         if (current == null || selected.isEmpty()) {
-            effect.show(Html.esc(MavenDetectiveBundle.message(preferredFocus() == null ? "exclude.nothing.possible" : "exclude.nothing.selected")));
+            effect.show(Html.esc(preferredFocus() == null ? MavenDetectiveBundle.message("exclude.nothing.possible")
+                    : MavenDetectiveBundle.message("exclude.nothing.selected")));
         } else {
             if (!open.isEmpty()) {
                 remaining.add(text(MavenDetectiveBundle.message("exclude.remaining", current.plan().getArtifact(), String.join(", ", open)),

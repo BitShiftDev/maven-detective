@@ -14,6 +14,8 @@
 - The tree can be turned around with *Reversed*: below every artifact stands who brings it in, up to the module, including those whose version was displaced and those the normal tree only lists as duplicates. *Who Brings This In?* in the context menu of every view opens it at the selected artifact.
 - The views of *Why This Version?* can be limited to the scopes `compile`, `runtime`, `provided`, `test` and `system`. The filter only hides entries, it never changes the rating of a conflict or the version that applies. A line above the views names the active filter, the tab counts visible and all conflicts, and a jump to a hidden artifact says so and offers to reset the filter.
 - The views can hide the `groupId` and show the size of the JARs in *List* and *Tree*. Artifacts with the same `artifactId` always keep their `groupId`; a JAR that is missing in the local repository is named as missing. Filter, display and direction of the tree are remembered per project.
+- *Exclude…* in the context menu of every view of *Why This Version?* removes a transitive dependency. The dialog lists all direct dependencies that bring the artifact in, including those the tree only shows as duplicates or whose version was displaced, and shows the effect of the selection right away: which version applies afterwards or that the artifact is gone, what else changes, new risky conflicts, and every affected module if the change belongs into a parent. If nothing changes or POMs are missing locally, it says so. Places in profiles or outside the project are named, not changed. Everything is calculated from the local POMs without network.
+- The preview of a POM change names its effect above the diff if it was calculated. If the preview is turned off, the effect is part of the notification, and the preview still appears if the result is incomplete or a new risky conflict appears.
 
 ### Changed
 
@@ -22,6 +24,7 @@
 ### Fixed
 
 - *Why This Version?* no longer lists an artifact with another type or classifier, such as a test JAR, as a displaced version.
+- If the same dependency is declared twice in a POM, quick fixes change the last one, which is the one Maven uses.
 
 ## [0.1.8] - 2026-12-26
 
