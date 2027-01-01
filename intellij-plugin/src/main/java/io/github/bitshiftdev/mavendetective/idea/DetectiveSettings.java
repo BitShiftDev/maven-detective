@@ -48,6 +48,11 @@ public final class DetectiveSettings implements PersistentStateComponent<Detecti
         public boolean preflight = true;
         /** Eigener Repository-Manager (Nexus), über den der Preflight alle Repositories prüft; leer = wie settings.xml. */
         public String preflightNexus = "";
+        /**
+         * Tab „Dependencies“ in der {@code pom.xml}; {@code null}, solange der Nutzer nichts gewählt hat: an, außer das
+         * Plugin Maven Helper ist aktiv, dessen Tab fast dasselbe zeigt.
+         */
+        public @Nullable Boolean dependenciesTab;
         /** Seite „Ungenutzt/undeklariert“: auch Klassen zeigen, die nur über einen Starter kommen. */
         public boolean usageViaStarters;
         /** Sprache der Oberfläche ({@link MavenDetectiveBundle.Language}); AUTO = wie die IDE. */
@@ -139,6 +144,21 @@ public final class DetectiveSettings implements PersistentStateComponent<Detecti
     /** Alle offenen Seiten benachrichtigen (nach „Übernehmen“ auf der Einstellungsseite). */
     public static void fireChanged() {
         ApplicationManager.getApplication().getMessageBus().syncPublisher(Listener.TOPIC).settingsChanged();
+    }
+
+    /** Zeigt eine neu geöffnete {@code pom.xml} den Tab „Dependencies“? */
+    public boolean isDependenciesTab() {
+        return state.dependenciesTab != null ? state.dependenciesTab : !MavenHelper.isActive();
+    }
+
+    /** Ist der Tab nur deshalb aus, weil Maven Helper aktiv ist? */
+    public boolean isDependenciesTabOffForMavenHelper() {
+        return state.dependenciesTab == null && MavenHelper.isActive();
+    }
+
+    /** Eigene Wahl des Nutzers; sie gilt danach auch, wenn Maven Helper dazukommt oder verschwindet. */
+    public void setDependenciesTab(boolean v) {
+        state.dependenciesTab = v;
     }
 
     public boolean isUsageViaStarters() {

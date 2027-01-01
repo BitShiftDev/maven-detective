@@ -66,7 +66,7 @@ public class ExcludeTest extends ChangeTestCase {
         myFixture.configureFromExistingVirtualFile(vf(app));
         String before = myFixture.getEditor().getDocument().getText();
 
-        assertEquals(2, FixRunner.editPoms(getProject(), panel(null).change(), "Test"));
+        assertEquals(2, FixRunner.editPoms(getProject(), panel(null).change(), "Test", FixRunner.Then.SHOW_CHANGE));
 
         String after = myFixture.getEditor().getDocument().getText();
         assertEquals(2, StringUtil.getOccurrenceCount(after, "<exclusion>"));
@@ -82,7 +82,7 @@ public class ExcludeTest extends ChangeTestCase {
     public void testZeilenendenBleiben() throws Exception {
         write(app, Files.readString(app).replace("\n", "\r\n"));
 
-        assertEquals(2, FixRunner.editPoms(getProject(), panel(null).change(), "Test"));
+        assertEquals(2, FixRunner.editPoms(getProject(), panel(null).change(), "Test", FixRunner.Then.SHOW_CHANGE));
 
         String after = Files.readString(app, StandardCharsets.UTF_8);
         assertEquals(StringUtil.getOccurrenceCount(after, "\n"), StringUtil.getOccurrenceCount(after, "\r\n"));
@@ -93,7 +93,7 @@ public class ExcludeTest extends ChangeTestCase {
         SimulatedChange change = panel(null).change();
         write(app, Files.readString(app).replace("<artifactId>b</artifactId>", "<artifactId>b</artifactId><!-- neu -->"));
 
-        assertEquals(0, FixRunner.editPoms(getProject(), change, "Test"));
+        assertEquals(0, FixRunner.editPoms(getProject(), change, "Test", FixRunner.Then.SHOW_CHANGE));
 
         assertFalse(Files.readString(app).contains("<exclusion>"));
         contains(notifications.toString(), "seit der Vorschau geändert");
@@ -107,7 +107,7 @@ public class ExcludeTest extends ChangeTestCase {
         contains(text(panel), "Lokal fehlt 1 POM: org.gone:gone:1.");
         contains(text(panel), "Vielleicht gibt es weitere Wege");
         assertTrue(panel.change().needsPreview());
-        assertEquals(1, FixRunner.editPoms(getProject(), panel.change(), "Test"));
+        assertEquals(1, FixRunner.editPoms(getProject(), panel.change(), "Test", FixRunner.Then.SHOW_CHANGE));
         assertFalse(notifications.toString(), notifications.toString().contains("fällt weg"));
     }
 

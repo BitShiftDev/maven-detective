@@ -30,6 +30,12 @@ final class ModuleDependencies {
     enum State {
         /** Die IDE kennt kein Maven-Modul. */
         NO_PROJECT,
+        /** Die IDE hat das Maven-Projekt noch nicht geladen oder ist gerade dabei. */
+        NOT_IMPORTED,
+        /** Die IDE wollte das Maven-Projekt laden und kennt danach trotzdem kein Modul. */
+        IMPORT_FAILED,
+        /** Die IDE kennt Maven-Module, aber die POM gehört zu keinem. */
+        NO_MODULE,
         LOADING,
         /** Kein aufgelöster Baum: Über Konflikte lässt sich nichts sagen. */
         NOT_LOADED,

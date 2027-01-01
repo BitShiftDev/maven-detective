@@ -42,6 +42,7 @@ import org.jetbrains.idea.maven.project.MavenHomeType;
 import org.jetbrains.idea.maven.project.MavenImportListener;
 import org.jetbrains.idea.maven.project.MavenProject;
 import org.jetbrains.idea.maven.project.MavenProjectsManager;
+import org.jetbrains.idea.maven.project.MavenSyncListener;
 import org.jetbrains.idea.maven.project.MavenWrapper;
 import org.jetbrains.idea.maven.project.StaticResolvedMavenHomeType;
 import org.jetbrains.idea.maven.utils.MavenDataKeys;
@@ -452,6 +453,27 @@ final class IdeMaven {
         return out;
     }
 
+    /** Ist {@code pom} die POM eines importierten Maven-Moduls? Schlägt nur nach, liest nichts. */
+    static boolean isModule(@NotNull Project project, @NotNull VirtualFile pom) {
+        TestTrees t = testTrees;
+        if (t != null) {
+            for (ModuleRef m : t.modules()) {
+                if (m.pom().equals(pom.toNioPath())) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        try {
+            return read(() -> MavenProjectsManager.getInstance(project).findProject(pom)) != null;
+        } catch (ProcessCanceledException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            LOG.warn("Maven Detective: Modul zu " + pom + " nicht ermittelbar", e);
+            return false;
+        }
+    }
+
     /** IntelliJ-Modul zu einer Maven-POM; {@code null}, wenn nicht importiert. */
     static @Nullable Module module(@NotNull Project project, @NotNull Path pom) {
         TestModel t = testModel;
@@ -614,6 +636,28 @@ final class IdeMaven {
             });
         } catch (RuntimeException | LinkageError e) {
             LOG.warn("Maven Detective: Maven-Import nicht beobachtbar – Ergebnisse veralten still", e);
+        }
+    }
+
+    /**
+     * {@code onChange} erfährt, wann die IDE das Maven-Projekt zu laden beginnt ({@code true}) und wann sie damit
+     * aufhört ({@code false}), auch wenn es scheiterte; bis {@code parent} entsorgt wird. Der Thread ist nicht festgelegt.
+     */
+    static void onLoading(@NotNull Project project, @NotNull Disposable parent, @NotNull Consumer<Boolean> onChange) {
+        try {
+            project.getMessageBus().connect(parent).subscribe(MavenSyncListener.Companion.getTOPIC(), new MavenSyncListener() {
+                @Override
+                public void syncStarted(@NotNull Project changed) {
+                    onChange.accept(true);
+                }
+
+                @Override
+                public void syncFinished(@NotNull Project changed) {
+                    onChange.accept(false);
+                }
+            });
+        } catch (RuntimeException | LinkageError e) {
+            LOG.warn("Maven Detective: Laden des Maven-Projekts nicht beobachtbar", e);
         }
     }
 

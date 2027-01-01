@@ -580,6 +580,9 @@ final class DependencyViews {
         Link reload = new Link(MavenDetectiveBundle.message("empty.reload.maven"), page::reload);
         switch (data.state()) {
             case NO_PROJECT -> page.empty(owner, Mascot.ASLEEP, MavenDetectiveBundle.message("empty.no.maven.project"), reload);
+            case NOT_IMPORTED -> page.empty(owner, Mascot.ASLEEP, MavenDetectiveBundle.message("empty.not.imported"), reload);
+            case IMPORT_FAILED -> page.empty(owner, Mascot.SAD, MavenDetectiveBundle.message("empty.import.failed"), reload);
+            case NO_MODULE -> page.empty(owner, Mascot.LOOKING, MavenDetectiveBundle.message("empty.no.module"), reload);
             case LOADING -> page.empty(owner, Mascot.THINKING, MavenDetectiveBundle.message("loading.tree"), null);
             case NOT_LOADED -> page.empty(owner, Mascot.LOOKING, MavenDetectiveBundle.message("empty.no.tree"), reload);
             case EMPTY -> page.empty(owner, Mascot.HAPPY, MavenDetectiveBundle.message("views.empty.no.dependencies"), null);

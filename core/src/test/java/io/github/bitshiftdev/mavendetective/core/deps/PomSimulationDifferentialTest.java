@@ -439,6 +439,36 @@ class PomSimulationDifferentialTest {
         assertTrue(result.getTexts().values().iterator().next().contains("<version>" + bomVersion + "</version>"));
     }
 
+    /** Das gehobene BOM verwaltet lib 2.5. Dass 3 so nicht ankommt, steht auch fest, wenn POMs unterhalb des BOMs fehlen. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void missingPomOfAManagedArtifactDoesNotLeaveTheVersionOpen(boolean siblingIsMissingToo) {
+        PomFile app = withBom("2");
+        TestPom raised = TestPom.of("org.lib", "lib-bom", "3").packaging("pom").managed("org.lib", "lib", "2.5");
+        repo.pom(siblingIsMissingToo ? raised.managed("org.x", "x", "3") : raised);
+
+        PomSimulation.Result result = setLib(app, "3");
+
+        String place = general(result, app).get(0);
+        assertTrue(place.contains("allein brächte org.lib:lib nicht auf Version 3 – der eigene Eintrag"), place);
+        assertTrue(result.getTexts().values().iterator().next().contains("<version>2</version>"));
+    }
+
+    /** Ohne Management entscheidet der Baum; eine fehlende POM weiter oben könnte lib noch in 3 mitbringen. */
+    @Test
+    void missingPomAboveAnUnmanagedArtifactLeavesTheVersionOpen() {
+        withBom("2");
+        repo.pom(TestPom.of("org.lib", "lib-bom", "3").packaging("pom").managed("org.a", "a", "3"));
+        repo.pom(TestPom.of("org.c", "c", "1").dependency("org.a", "a", "1"));
+        PomFile app = write(TestPom.of("org.app", "app", "1").bom("org.lib", "lib-bom", "2").dependency("org.x", "x", "1")
+                .dependency("org.c", "c", "1"));
+
+        PomSimulation.Result result = simulation().setVersion(app, UpgradeSimulator.Request.artifact("org.lib", "lib", "3"));
+
+        assertTrue(effect(result, app).get(0).startsWith("RESULT Ob für org.lib:lib danach Version 3 gilt, ist offen"),
+                effect(result, app).toString());
+    }
+
     /** Ohne die POM des neuen BOMs gälte im Baum lib 1. Das sagt nichts darüber, was Maven nimmt. */
     @Test
     void missingBomLeavesTheVersionOpen() {

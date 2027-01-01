@@ -53,24 +53,30 @@ final class ChangeDialog extends DialogWrapper {
      * @param direct direkte Dependency, unter der die gewählte Zeile steht; {@code null}, wenn sie das Artefakt als
      *               Ganzes meint
      */
-    static void exclude(@NotNull Project project, @NotNull ChangePanel.Target target, @Nullable DepNode direct) {
-        open(project, new Labels(MavenDetectiveBundle.message("exclude.title", target.ga()), MavenDetectiveBundle.message("exclude.apply"),
+    static void exclude(@NotNull Project project, @NotNull ChangePanel.Target target, @Nullable DepNode direct,
+                        @NotNull FixRunner.Then then) {
+        open(project, then, new Labels(MavenDetectiveBundle.message("exclude.title", target.ga()),
+                MavenDetectiveBundle.message("exclude.apply"),
                 MavenDetectiveBundle.message("command.add.exclusion")), host -> new ExcludePanel(project, target, direct, host));
     }
 
     /** @param dependency direkte Dependency des Moduls */
-    static void remove(@NotNull Project project, @NotNull ChangePanel.Target target, @NotNull DepNode dependency) {
-        open(project, new Labels(MavenDetectiveBundle.message("remove.title", target.ga()), MavenDetectiveBundle.message("remove.apply"),
+    static void remove(@NotNull Project project, @NotNull ChangePanel.Target target, @NotNull DepNode dependency,
+                       @NotNull FixRunner.Then then) {
+        open(project, then, new Labels(MavenDetectiveBundle.message("remove.title", target.ga()),
+                MavenDetectiveBundle.message("remove.apply"),
                 MavenDetectiveBundle.message("command.remove.dependency")), host -> new RemovePanel(project, target, dependency, host));
     }
 
-    static void setVersion(@NotNull Project project, @NotNull ChangePanel.Target target) {
-        open(project, new Labels(MavenDetectiveBundle.message("version.title", target.ga()), MavenDetectiveBundle.message("version.apply"),
+    static void setVersion(@NotNull Project project, @NotNull ChangePanel.Target target, @NotNull FixRunner.Then then) {
+        open(project, then, new Labels(MavenDetectiveBundle.message("version.title", target.ga()),
+                MavenDetectiveBundle.message("version.apply"),
                 MavenDetectiveBundle.message("command.pin.version")), host -> new VersionPanel(project, target, host));
     }
 
     /** Dialog zeigen und die Änderung schreiben (EDT, modal). */
-    private static void open(Project project, Labels labels, Function<ChangePanel.Host, ChangePanel<?>> content) {
+    private static void open(Project project, FixRunner.Then then, Labels labels,
+                             Function<ChangePanel.Host, ChangePanel<?>> content) {
         // Ungespeicherte Änderungen an POMs sollen in die Wirkung eingehen
         DependenciesPanel.saveUnsavedPoms();
         ChangeDialog dialog = new ChangeDialog(project, labels, content);
@@ -79,7 +85,7 @@ final class ChangeDialog extends DialogWrapper {
         if (dialog.location != null) {
             FixRunner.openLocation(project, dialog.location);
         } else if (dialog.isOK() && change != null) {
-            FixRunner.editPoms(project, change, labels.command());
+            FixRunner.editPoms(project, change, labels.command(), then);
         }
     }
 

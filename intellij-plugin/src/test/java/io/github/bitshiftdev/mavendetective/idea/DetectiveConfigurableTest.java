@@ -6,6 +6,7 @@ import com.intellij.openapi.ui.TextFieldWithBrowseButton;
 import com.intellij.openapi.util.io.FileUtil;
 import com.intellij.testFramework.fixtures.BasePlatformTestCase;
 import com.intellij.ui.components.JBCheckBox;
+import com.intellij.ui.components.JBLabel;
 import com.intellij.ui.components.JBTextField;
 import com.intellij.util.ui.UIUtil;
 import com.intellij.util.xmlb.XmlSerializerUtil;
@@ -99,6 +100,7 @@ public class DetectiveConfigurableTest extends BasePlatformTestCase {
                 new Toggle("settings.preview", DetectiveSettings::isPreviewPomFixes),
                 new Toggle("settings.fold.downloads", DetectiveSettings::isFoldDownloads),
                 new Toggle("settings.snapshots", DetectiveSettings::isSnapshots),
+                new Toggle("settings.dependencies.tab", DetectiveSettings::isDependenciesTab),
                 new Toggle("settings.starters", DetectiveSettings::isUsageViaStarters),
                 new Toggle("settings.preflight", DetectiveSettings::isPreflight));
         DetectiveSettings s = DetectiveSettings.getInstance();
@@ -114,6 +116,59 @@ public class DetectiveConfigurableTest extends BasePlatformTestCase {
             assertEquals(t.key(), !old, (boolean) t.value().apply(s));
             assertFalse(t.key(), page.isModified());
         }
+    }
+
+    private boolean saysMavenHelperHidesTheTab() {
+        for (JBLabel l : UIUtil.findComponentsOfType(panel, JBLabel.class)) {
+            if (MavenDetectiveBundle.message("settings.dependencies.tab.maven.helper").equals(l.getText())) {
+                return l.isVisible();
+            }
+        }
+        throw new AssertionError("Hinweis auf Maven Helper fehlt");
+    }
+
+    private void showPage(DetectiveSettings.State state, boolean mavenHelper) {
+        DetectiveSettings.getInstance().loadState(state);
+        MavenHelper.useForTests(mavenHelper, getTestRootDisposable());
+        page.reset();
+    }
+
+    /** Mit und ohne Maven Helper, mit und ohne eigene Wahl. */
+    public void testTabDependenciesFolgtMavenHelperNurOhneEigeneWahl() {
+        showPage(new DetectiveSettings.State(), false);
+        assertTrue(box("settings.dependencies.tab").isSelected());
+        assertFalse(saysMavenHelperHidesTheTab());
+
+        showPage(new DetectiveSettings.State(), true);
+        assertFalse(box("settings.dependencies.tab").isSelected());
+        assertTrue(saysMavenHelperHidesTheTab());
+
+        for (boolean own : new boolean[] {true, false}) {
+            for (boolean mavenHelper : new boolean[] {true, false}) {
+                DetectiveSettings.State state = new DetectiveSettings.State();
+                state.dependenciesTab = own;
+                showPage(state, mavenHelper);
+                assertEquals(own, box("settings.dependencies.tab").isSelected());
+                assertFalse(saysMavenHelperHidesTheTab());
+            }
+        }
+    }
+
+    /** Auch wer andere Einstellungen speichert, während Maven Helper verschwindet, hat damit nichts gewählt. */
+    public void testTabDependenciesWirdNurGespeichertWennDerNutzerIhnUmlegt() throws Exception {
+        showPage(new DetectiveSettings.State(), true);
+        MavenHelper.useForTests(false, getTestRootDisposable());
+        assertFalse(page.isModified());
+        box("settings.notify").doClick();
+        page.apply();
+        assertNull(DetectiveSettings.getInstance().getState().dependenciesTab);
+        assertTrue("ohne Maven Helper erscheint der Tab von selbst", DetectiveSettings.getInstance().isDependenciesTab());
+
+        showPage(new DetectiveSettings.State(), true);
+        box("settings.dependencies.tab").doClick();
+        page.apply();
+        assertEquals(Boolean.TRUE, DetectiveSettings.getInstance().getState().dependenciesTab);
+        assertFalse("nicht mehr aus wegen Maven Helper", saysMavenHelperHidesTheTab());
     }
 
     public void testOrdnerUndNexusWerdenGetrimmtGespeichert() throws Exception {
