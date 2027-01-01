@@ -6,7 +6,9 @@ import com.intellij.openapi.actionSystem.ActionUpdateThread;
 import com.intellij.openapi.actionSystem.AnAction;
 import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.actionSystem.DefaultActionGroup;
+import com.intellij.openapi.actionSystem.KeepPopupOnPerform;
 import com.intellij.openapi.actionSystem.Separator;
+import com.intellij.openapi.actionSystem.ToggleAction;
 import com.intellij.openapi.actionSystem.ex.ActionUtil;
 import com.intellij.openapi.project.DumbAwareAction;
 import com.intellij.openapi.project.DumbAwareToggleAction;
@@ -268,8 +270,11 @@ final class DependencyViews {
     @NotNull List<AnAction> settings() {
         DefaultActionGroup filter = DetectivePanel.filterGroup();
         for (DependencyScope scope : DependencyScope.values()) {
-            filter.add(DetectivePanel.toggle(scope.mavenName(), null, () -> options.scopes().contains(scope),
-                    on -> apply(options.withScope(scope, on))));
+            ToggleAction toggle = DetectivePanel.toggle(scope.mavenName(), null, () -> options.scopes().contains(scope),
+                    on -> apply(options.withScope(scope, on)));
+            // Oft sind mehrere Scopes umzuschalten: Das Menü bleibt offen, bis man daneben klickt
+            toggle.getTemplatePresentation().setKeepPopupOnPerform(KeepPopupOnPerform.Always);
+            filter.add(toggle);
         }
         filter.addSeparator();
         filter.add(action(MavenDetectiveBundle.message("views.filter.reset"), this::resetFilter));

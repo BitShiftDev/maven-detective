@@ -3,8 +3,13 @@ package io.github.bitshiftdev.mavendetective.idea;
 import com.intellij.ide.DataManager;
 import com.intellij.ide.impl.HeadlessDataManager;
 import com.intellij.ide.util.PropertiesComponent;
+import com.intellij.openapi.actionSystem.ActionManager;
+import com.intellij.openapi.actionSystem.AnAction;
 import com.intellij.openapi.actionSystem.CommonDataKeys;
+import com.intellij.openapi.actionSystem.DefaultActionGroup;
+import com.intellij.openapi.actionSystem.KeepPopupOnPerform;
 import com.intellij.openapi.actionSystem.PlatformDataKeys;
+import com.intellij.openapi.actionSystem.ToggleAction;
 import com.intellij.openapi.fileEditor.OpenFileDescriptor;
 import com.intellij.openapi.ide.CopyPasteManager;
 import com.intellij.openapi.util.Disposer;
@@ -487,6 +492,18 @@ public class DependencyViewsTest extends BasePlatformTestCase {
             root.add(new DepNode("org.s", scope, "jar", null, "1", scope));
         }
         return root;
+    }
+
+    public void testFilterMenueBleibtBeimUmschaltenDerScopesOffen() {
+        DefaultActionGroup filter = (DefaultActionGroup) page().views().settings().get(0);
+        int scopes = 0;
+        for (AnAction action : filter.getChildren(ActionManager.getInstance())) {
+            if (action instanceof ToggleAction) {
+                scopes++;
+                assertEquals(KeepPopupOnPerform.Always, action.getTemplatePresentation().getKeepPopupOnPerform());
+            }
+        }
+        assertEquals(DependencyScope.values().length, scopes);
     }
 
     public void testFilterLaesstElternStehenUndNenntDieAnderenNicht() {
