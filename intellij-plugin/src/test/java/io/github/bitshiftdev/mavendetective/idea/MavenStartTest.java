@@ -11,6 +11,8 @@ import com.intellij.openapi.util.registry.Registry;
 import com.intellij.testFramework.PlatformTestUtil;
 import com.intellij.util.xmlb.XmlSerializerUtil;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
+import io.github.bitshiftdev.mavendetective.core.snapshot.Change;
+import io.github.bitshiftdev.mavendetective.core.snapshot.SnapshotDiff;
 import org.jetbrains.idea.maven.execution.MavenExecutionOptions;
 import org.jetbrains.idea.maven.execution.MavenRunConfiguration;
 import org.jetbrains.idea.maven.execution.MavenRunConfigurationType;
@@ -208,6 +210,73 @@ public class MavenStartTest extends PomFixtureTestCase {
         BuildDoctorService.Run third = fix("Neu bauen mit -U", "args", "-U");
         assertTrue(third.green());
         assertEquals("Neu bauen mit -U", third.check().fix());
+    }
+
+    // --- Offline im Schnappschuss ---
+
+    /** Wechselt „Was hat sich geändert?“ den Offline-Modus, wenn erst {@code green} und danach {@code red} läuft? */
+    private boolean offlineChanged(RunnerAndConfigurationSettings green, Runnable between, RunnerAndConfigurationSettings red)
+            throws Exception {
+        Path dir = root.resolve("detective");
+        DetectiveSettings.getInstance().setSnapshotDir(dir.toString());
+        DetectiveSettings.getInstance().setSnapshots(true);
+        exitCode(0);
+        start(green);
+        PlatformTestUtil.waitWithEventsDispatching("grüner Schnappschuss", () -> service.loadGreen() != null, 60);
+        between.run();
+        exitCode(1);
+        start(red);
+        SnapshotDiff changes = service.getLast().changes();
+        assertNotNull(changes);
+        for (Change c : changes.getChanges()) {
+            if (c.getArea() == Change.Area.OFFLINE) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Alter Startweg: Er übergibt „Work offline“ in jeder IDE-Version. Ohne echtes Maven endet er immer rot. */
+    private void passAllSettings() {
+        Registry.get(USE_SCRIPTS).setValue(false, getTestRootDisposable());
+    }
+
+    /** Das Skript bekommt „Work offline“ erst ab 2026.3; dann ist der Wechsel echt. */
+    public void testWorkOfflineOhneUebergabeIstKeinWechsel() throws Exception {
+        Registry.get(USE_SCRIPTS).setValue(true, getTestRootDisposable());
+        boolean changed = offlineChanged(configuration("verify"), () -> general().setWorkOffline(true), configuration("verify"));
+        assertEquals(arguments().contains("--offline"), changed);
+    }
+
+    public void testWorkOfflineMitUebergabeIstEinWechsel() throws Exception {
+        assertTrue(offlineChanged(configuration("verify"), () -> {
+            general().setWorkOffline(true);
+            passAllSettings();
+        }, configuration("verify")));
+    }
+
+    public void testOfflineNurInDenGoalsIstEinWechsel() throws Exception {
+        assertTrue(offlineChanged(configuration("verify"), () -> { }, configuration("verify", "-o")));
+    }
+
+    public void testEigeneMavenEinstellungenDerKonfigurationZaehlen() throws Exception {
+        RunnerAndConfigurationSettings own = configuration("verify");
+        MavenGeneralSettings offline = general().clone();
+        offline.setWorkOffline(true);
+        ((MavenRunConfiguration) own.getConfiguration()).setGeneralSettings(offline);
+        assertTrue(offlineChanged(configuration("verify"), this::passAllSettings, own));
+    }
+
+    public void testOfflineOhneLesbareKommandozeileNurAusDenGoals() throws Exception {
+        general().setWorkOffline(true);
+        assertNull(offline(null, "verify"));
+        assertEquals(Boolean.TRUE, offline(null, "verify", "--offline"));
+        assertEquals(Boolean.FALSE, offline(process("/bin/sh /opt/maven/bin/mvn verify"), "verify"));
+        assertEquals(Boolean.TRUE, offline(process("/bin/sh /opt/maven/bin/mvn --offline verify"), "verify"));
+    }
+
+    private Boolean offline(ProcessHandler process, String... goals) {
+        return IdeMaven.started(getProject(), configuration(goals).getConfiguration(), process).offline();
     }
 
     // --- Befehl im Verlauf ---

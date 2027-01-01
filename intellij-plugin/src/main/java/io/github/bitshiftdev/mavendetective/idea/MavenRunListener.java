@@ -9,7 +9,6 @@ import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.Key;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -63,16 +62,16 @@ public final class MavenRunListener implements ExecutionListener {
     /** Zustand eines laufenden Maven-Prozesses. */
     private static final class Run {
         final ExecutionEnvironment env;
-        /** Befehl für den Verlauf, beim Start gelesen (die Run-Konfiguration kann sich bis zum Ende ändern). */
-        final @Nullable String command;
+        /** Beim Start gelesen: Die Run-Konfiguration kann sich bis zum Ende ändern. */
+        final IdeMaven.StartedRun started;
         final long startedAt = System.currentTimeMillis();
         final StringBuilder log = new StringBuilder();
         volatile boolean destroyed;
         volatile boolean done;
 
-        Run(ExecutionEnvironment env, @Nullable String command) {
+        Run(ExecutionEnvironment env, IdeMaven.StartedRun started) {
             this.env = env;
-            this.command = command;
+            this.started = started;
         }
 
         String text() {
@@ -94,7 +93,7 @@ public final class MavenRunListener implements ExecutionListener {
         }
         LOG.info("Maven Detective: Maven-Lauf gestartet (" + env.getRunProfile().getName() + ", Handler "
                 + handler.getClass().getSimpleName() + ")");
-        Run run = new Run(env, IdeMaven.command(project, IdeMaven.mavenConfiguration(env), handler));
+        Run run = new Run(env, IdeMaven.started(project, IdeMaven.mavenConfiguration(env), handler));
         runs.put(handler, run);
         BuildDoctorService.getInstance(project).runStarted(env);
         handler.addProcessListener(new ProcessListener() {
@@ -176,9 +175,9 @@ public final class MavenRunListener implements ExecutionListener {
             return;
         }
         if (exitCode == 0) {
-            service.recordGreen(run.env, run.command, duration);
+            service.recordGreen(run.env, run.started, duration);
         } else {
-            service.analyzeLog(text, run.env, true, run.command, duration);
+            service.analyzeLog(text, run.env, true, run.started, duration);
         }
     }
 }

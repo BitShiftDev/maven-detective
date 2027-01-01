@@ -16,6 +16,7 @@ last run/badge: BuildDoctorService.getLastRun, Listener.runFinished
 fix-and-check loop: FixRunner.rebuild(…, fixLabel) calls service.expectCheck before every restart; MavenRunListener reports runStarted/runAborted; next finished run carries FixCheck
 rebuild options go one by one into goals, NEVER cmdOptions: IntelliJ passes cmdOptions as ONE argument, MavenRunnerParameters.clone() drops cmdOptions + multimoduleDir ⇒ IdeMaven.copy
 command in history = IdeMaven.command(…, process): IDE settings only if StartLine finds them in the process command line (mvn script passes Work offline only since 263, never failure behavior/checksums; registry maven.use.scripts off passes all)
+snapshot offline = -o/--offline seen on the started process (IdeMaven.started → StartedRun), NEVER general settings; line unreadable ⇒ only goals count, else null (no change reported)
 tests with a real start: MavenStartTest (fake bin/mvn writes its arguments)
 console: BuildFailureConsoleFilter (consoleFilterProvider, link on BUILD FAILURE; inlay only hint, console inlays not clickable); DownloadConsoleFolding (console.folding, setting foldDownloads)
 "Wrong diagnosis?" = MisdiagnosisDialog → FixRunner.reportMisdiagnosis(…, rule, note)

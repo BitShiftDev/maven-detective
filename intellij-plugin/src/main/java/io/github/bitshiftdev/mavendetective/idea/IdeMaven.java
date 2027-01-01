@@ -121,12 +121,6 @@ final class IdeMaven {
         return ApplicationManager.getApplication().runReadAction((Computable<T>) action::get);
     }
 
-    /**
-     * Schnappschuss aus dem Maven-Modell der IDE (Stand des letzten Imports) und den Runner-Einstellungen.
-     * Profile und {@code -D} stammen aus der Run-Konfiguration; weil das Modell aus dem Import stammt, stehen dessen
-     * Profile als {@code importProfiles} dabei, und je Modul die Versionen, die die POMs unter den Profilen des Laufs
-     * direkt deklarieren.
-     */
     // ------------------------------------------------------------------ Läufe
 
     private static @Nullable MavenRunConfiguration maven(@Nullable RunConfiguration run) {
@@ -141,6 +135,37 @@ final class IdeMaven {
     /** Run-Konfiguration eines Maven-Laufs, sonst {@code null}. */
     static @Nullable RunConfiguration mavenConfiguration(@Nullable ExecutionEnvironment env) {
         return env != null && env.getRunProfile() instanceof MavenRunConfiguration m ? m : null;
+    }
+
+    /**
+     * Was beim Start eines Maven-Laufs feststand und sich später nicht mehr ablesen lässt.
+     *
+     * @param command Befehl, wie ihn der Verlauf zeigt; {@code null}: nicht bekannt
+     * @param offline hat Maven {@code -o} bzw. {@code --offline} bekommen? {@code null}: nicht bekannt
+     */
+    record StartedRun(@Nullable String command, @Nullable Boolean offline) {
+
+        static final StartedRun UNKNOWN = new StartedRun(null, null);
+    }
+
+    /** Liest Befehl und Offline-Schalter am gestarteten Prozess ab. */
+    static @NotNull StartedRun started(@NotNull Project project, @Nullable RunConfiguration run, @Nullable ProcessHandler process) {
+        MavenRunConfiguration cfg = maven(run);
+        return cfg == null ? StartedRun.UNKNOWN
+                : new StartedRun(command(project, cfg, process), offline(cfg.getRunnerParameters().getGoals(), process));
+    }
+
+    /** Ist die Kommandozeile nicht lesbar, belegt nur ein Schalter in den Goals den Offline-Modus; jeder Startweg übergibt sie. */
+    private static @Nullable Boolean offline(@NotNull List<String> goals, @Nullable ProcessHandler process) {
+        StartLine start = new StartLine(line(process), goals);
+        if (start.passes("-o") || start.passes("--offline") || goals.contains("-o") || goals.contains("--offline")) {
+            return true;
+        }
+        return start.omits("-o") ? false : null;
+    }
+
+    private static @Nullable String line(@Nullable ProcessHandler process) {
+        return process instanceof BaseProcessHandler<?> p ? p.getCommandLine() : null;
     }
 
     /**
@@ -164,7 +189,7 @@ final class IdeMaven {
                     : MavenProjectsManager.getInstance(project).getGeneralSettings();
             MavenRunnerSettings runner = cfg.getRunnerSettings() != null ? cfg.getRunnerSettings()
                     : MavenRunner.getInstance(project).getSettings();
-            StartLine start = new StartLine(process instanceof BaseProcessHandler<?> p ? p.getCommandLine() : null, params.getGoals());
+            StartLine start = new StartLine(line(process), params.getGoals());
             RunCommand c = new RunCommand(general.getMavenHomeType() instanceof MavenWrapper ? "mvnw" : "mvn");
             c.args(params.getGoals());
             // --projects=… und das Optionen-Feld, je ein Argument; der Start auf einem Target lässt beides weg
@@ -281,7 +306,16 @@ final class IdeMaven {
         return out;
     }
 
-    static BuildSnapshot snapshot(@NotNull Project project, @Nullable RunConfiguration configuration) {
+    /**
+     * Schnappschuss aus dem Maven-Modell der IDE (Stand des letzten Imports) und den Runner-Einstellungen.
+     * Profile und {@code -D} stammen aus der Run-Konfiguration; weil das Modell aus dem Import stammt, stehen dessen
+     * Profile als {@code importProfiles} dabei, und je Modul die Versionen, die die POMs unter den Profilen des Laufs
+     * direkt deklarieren.
+     *
+     * @param offline lief Maven offline ({@link StartedRun#offline()})? „Work offline“ der IDE sagt es nicht: Nicht jeder
+     *                Startweg übergibt es, und eine Run-Konfiguration kann eigene Maven-Einstellungen haben
+     */
+    static BuildSnapshot snapshot(@NotNull Project project, @Nullable RunConfiguration configuration, @Nullable Boolean offline) {
         MavenRunConfiguration cfg = maven(configuration);
         BuildSetup setup = ideSetup(project, cfg);
         RunArguments run = runArguments(project, cfg);
@@ -292,13 +326,13 @@ final class IdeMaven {
                 .setMavenVersion(setup.getMavenVersion())
                 .setJavaVersion(setup.getJavaVersion())
                 .setJavaHome(setup.getJavaHome())
-                .setUserSettings(setup.getUserSettings());
+                .setUserSettings(setup.getUserSettings())
+                .setOffline(offline);
         s.getActiveProfiles().addAll(run.profileList());
         s.setRunProperties(run.getProperties());
         try {
             MavenProjectsManager manager = MavenProjectsManager.getInstance(project);
             s.setImportProfiles(importArguments(manager).profileList());
-            s.setOffline(manager.getGeneralSettings().isWorkOffline());
             List<MavenProject> projects = read(manager::getProjects);
             List<PomFile> poms = new ArrayList<>();
             for (MavenProject p : projects) {

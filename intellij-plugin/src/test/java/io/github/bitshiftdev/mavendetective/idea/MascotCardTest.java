@@ -43,7 +43,7 @@ public class MascotCardTest extends BasePlatformTestCase {
     }
 
     private void greenRun() {
-        BuildDoctorService.getInstance(getProject()).recordGreen(null, "mvn verify", 1_000);
+        BuildDoctorService.getInstance(getProject()).recordGreen(null, new IdeMaven.StartedRun("mvn verify", null), 1_000);
         PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue();
     }
 
