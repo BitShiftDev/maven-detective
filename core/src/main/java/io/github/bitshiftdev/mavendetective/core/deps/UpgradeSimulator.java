@@ -250,17 +250,20 @@ public final class UpgradeSimulator {
         private final List<String> missing = new ArrayList<String>();
         private final List<String> gaps;
         private final boolean truncated;
+        private final boolean touched;
         private String targetBefore;
         private String targetAfter;
         private String note;
-        private String deviation;
+        private final String deviation;
 
-        ModuleResult(PomFile module, DependencyResolver.Tree before, DependencyResolver.Tree after) {
+        ModuleResult(PomFile module, DependencyResolver.Tree before, DependencyResolver.Tree after, DepNode real) {
             this.module = module;
             this.before = before.getRoot();
             this.after = after.getRoot();
             this.gaps = after.getMissing();
             this.truncated = before.isTruncated() || after.isTruncated();
+            this.touched = before != after;
+            this.deviation = real == null ? null : deviation(real, this.before);
             for (String miss : gaps) {
                 if (!before.getMissing().contains(miss)) {
                     missing.add(miss);
@@ -284,6 +287,8 @@ public final class UpgradeSimulator {
         public List<String> getGaps() { return gaps; }
         /** Einer der Bäume ist zu groß und deshalb nicht ganz verfolgt. */
         public boolean isTruncated() { return truncated; }
+        /** Liest dieses Modul eine der geänderten POMs, auch wenn sich dadurch nichts ändert? */
+        public boolean isTouched() { return touched; }
         /** Version des gehobenen Artifacts vorher/nachher im Classpath (nur bei Artifacts), sonst {@code null}. */
         public String getTargetBefore() { return targetBefore; }
         public String getTargetAfter() { return targetAfter; }
@@ -408,7 +413,7 @@ public final class UpgradeSimulator {
         for (PomFile p : poms) {
             projectFiles.add(p.getFile());
         }
-        PomSimulation simulation = new PomSimulation(locator, poms, cancel);
+        PomSimulation simulation = new PomSimulation(locator, poms, realTrees, cancel);
         Map<String, Step> steps = new LinkedHashMap<String, Step>();
         new UpgradePlanner(locator, poms, projectFiles, request, simulation.before(), result, steps).plan();
 
@@ -422,10 +427,6 @@ public final class UpgradeSimulator {
             result.missing.addAll(m.missing);
             if (!request.isProperty()) {
                 describeTarget(result, m, simulated.after());
-            }
-            DepNode real = realTrees == null ? null : realTrees.get(m.module.getGroupId() + ":" + m.module.getArtifactId());
-            if (real != null) {
-                m.deviation = deviation(real, m.before);
             }
             result.modules.add(m);
         }
@@ -508,7 +509,7 @@ public final class UpgradeSimulator {
     }
 
     /** Knoten im Classpath in Breitensuche, je Schlüssel der erste. */
-    private static Map<String, DepNode> included(DepNode root) {
+    static Map<String, DepNode> included(DepNode root) {
         Map<String, DepNode> out = new LinkedHashMap<String, DepNode>();
         List<DepNode> level = new ArrayList<DepNode>(root.getChildren());
         for (int guard = 0; !level.isEmpty() && guard < 100; guard++) {

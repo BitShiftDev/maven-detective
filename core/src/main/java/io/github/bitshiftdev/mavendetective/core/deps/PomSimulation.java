@@ -68,6 +68,7 @@ public final class PomSimulation {
 
     private final PomLocator locator;
     private final List<PomFile> poms;
+    private final Map<String, DepNode> realTrees;
     private final Cancellation cancel;
     private final Map<Path, DependencyResolver.Tree> before = new LinkedHashMap<Path, DependencyResolver.Tree>();
     /** Je Modul die POMs, die seine Auflösung gelesen hat: Nur wer eine geänderte sieht, wird neu aufgelöst. */
@@ -76,12 +77,15 @@ public final class PomSimulation {
     /**
      * Löst alle Module auf, wie sie heute sind.
      *
-     * @param locator Locator für die POMs von heute
-     * @param poms    POMs des Projekts (Reactor)
+     * @param locator   Locator für die POMs von heute
+     * @param poms      POMs des Projekts (Reactor)
+     * @param realTrees echte Bäume je {@code groupId:artifactId} (IDE oder {@code dependency:tree}), nur für den
+     *                  Hinweis, wo die Simulation schon heute abweicht; darf leer oder {@code null} sein
      */
-    public PomSimulation(PomLocator locator, List<PomFile> poms, Cancellation cancellation) {
+    public PomSimulation(PomLocator locator, List<PomFile> poms, Map<String, DepNode> realTrees, Cancellation cancellation) {
         this.locator = locator;
         this.poms = poms;
+        this.realTrees = realTrees == null ? Collections.<String, DepNode>emptyMap() : realTrees;
         this.cancel = cancellation == null ? Cancellation.NONE : cancellation;
         for (PomFile p : poms) {
             cancel.check();
@@ -155,6 +159,6 @@ public final class PomSimulation {
         // unberührte Module: derselbe Baum, keine zweite Auflösung und kein zweiter Baum im Speicher
         boolean affected = !Collections.disjoint(touched.get(pom.getFile()), result.texts.keySet());
         DependencyResolver.Tree now = affected ? DependencyResolver.resolve(result.after, changedPom, cancel) : old;
-        return new ModuleResult(pom, old, now);
+        return new ModuleResult(pom, old, now, realTrees.get(pom.getGroupId() + ":" + pom.getArtifactId()));
     }
 }

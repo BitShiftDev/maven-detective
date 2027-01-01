@@ -584,7 +584,10 @@ public final class PomEditor {
                 continue;
             }
             int rank = (wantClassifier || noClassifier ? 0 : 2) + (wantType || "jar".equals(t) ? 0 : 1);
-            if (rank < foundRank) {
+            // steht dieselbe Dependency doppelt da, gilt für Maven die letzte
+            boolean repeated = !managed && found != null && rank == foundRank && t.equals(found.type())
+                    && same(c, found.fields.get("classifier"));
+            if (rank < foundRank || repeated) {
                 found = d;
                 foundRank = rank;
             }
