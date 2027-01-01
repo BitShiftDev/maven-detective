@@ -38,6 +38,7 @@
 - The diagnosis of a runtime conflict names the page *Why This Version?* without the internal name “module A”. The descriptions of the two inspections no longer contain such names either.
 - The history of the *Build Doctor* marks only the selected run. Until now, all rows turned blue after the first selection.
 - The list of modules in *Why This Version?* is sorted by name.
+- The card of the *Build Doctor* opens at the top. Until now, a card with long texts could open scrolled down.
 
 ## [0.1.8] - 2026-12-26
 
