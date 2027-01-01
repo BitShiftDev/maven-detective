@@ -1,0 +1,122 @@
+package io.github.bitshiftdev.mavendetective.idea;
+
+import io.github.bitshiftdev.mavendetective.core.env.RunArguments;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/** Argumente eines Maven-Befehls zum Nachschlagen und Ändern; kennt kurze und lange Formen und {@code =}. */
+final class MavenArguments {
+
+    /** Beginnen mit {@code -f}, nennen aber keine POM: Fehlerverhalten und {@code --fail-on-severity}. */
+    private static final Set<String> NOT_A_POM = Set.of("-ff", "-fae", "-fn", "-fos");
+
+    private final List<String> args;
+
+    MavenArguments(@NotNull List<String> args) {
+        this.args = new ArrayList<>(args);
+    }
+
+    @NotNull List<String> list() {
+        return List.copyOf(args);
+    }
+
+    void add(@NotNull String... more) {
+        args.addAll(List.of(more));
+    }
+
+    /** Steht einer der Schalter da? */
+    boolean has(@NotNull String... names) {
+        for (String name : names) {
+            if (args.contains(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Hängt {@code flag} an, wenn es weder so noch als {@code longForm} schon da steht. */
+    void addOnce(@NotNull String flag, @NotNull String longForm) {
+        if (!has(flag, longForm)) {
+            args.add(flag);
+        }
+    }
+
+    void remove(@NotNull String... names) {
+        args.removeAll(List.of(names));
+    }
+
+    /** Wählt der Befehl selbst Module ({@code -pl}, {@code --projects})? */
+    boolean selectsProjects() {
+        for (String a : args) {
+            if (a.startsWith("-pl") || a.equals("--projects") || a.startsWith("--projects=")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Nennt der Befehl selbst eine POM ({@code -f}, {@code --file})? */
+    boolean namesPom() {
+        for (String a : args) {
+            if (a.startsWith("-f") && !NOT_A_POM.contains(a) || a.equals("--file") || a.startsWith("--file=")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Wert einer {@code -D}-Property; {@code -Dname} allein zählt als {@code true}, {@code null}: nicht gesetzt. */
+    @Nullable String property(@NotNull String name) {
+        return new RunArguments().parse(args).getProperties().get(name);
+    }
+
+    void removeProperty(@NotNull String name) {
+        List<String> kept = new ArrayList<>();
+        for (int i = 0; i < args.size(); i++) {
+            String a = args.get(i);
+            boolean separate = (a.equals("-D") || a.equals("--define")) && i + 1 < args.size();
+            List<String> option = separate ? List.of(a, args.get(++i)) : List.of(a);
+            if (!new RunArguments().parse(option).getProperties().containsKey(name)) {
+                kept.addAll(option);
+            }
+        }
+        args.clear();
+        args.addAll(kept);
+    }
+
+    /** Nimmt alle {@code -P} heraus und liefert ihre Profile, {@code false}: ausgeschaltet. */
+    @NotNull Map<String, Boolean> takeProfiles() {
+        List<String> kept = new ArrayList<>();
+        List<String> options = new ArrayList<>();
+        for (int i = 0; i < args.size(); i++) {
+            String a = args.get(i);
+            if (a.equals("-P") || a.equals("--activate-profiles")) {
+                options.add(a);
+                if (i + 1 < args.size()) {
+                    options.add(args.get(++i));
+                }
+            } else if (a.startsWith("-P") || a.startsWith("--activate-profiles=")) {
+                options.add(a);
+            } else {
+                kept.add(a);
+            }
+        }
+        args.clear();
+        args.addAll(kept);
+        RunArguments parsed = new RunArguments().parse(options);
+        Map<String, Boolean> out = new LinkedHashMap<>();
+        for (String id : parsed.getActiveProfiles()) {
+            out.put(id, true);
+        }
+        for (String id : parsed.getInactiveProfiles()) {
+            out.put(id, false);
+        }
+        return out;
+    }
+}

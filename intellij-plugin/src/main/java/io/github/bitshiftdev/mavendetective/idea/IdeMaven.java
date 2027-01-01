@@ -1,15 +1,21 @@
 package io.github.bitshiftdev.mavendetective.idea;
 
 import com.intellij.execution.ExecutionException;
+import com.intellij.execution.Executor;
+import com.intellij.execution.RunnerAndConfigurationSettings;
 import com.intellij.execution.configurations.RunConfiguration;
+import com.intellij.execution.executors.DefaultRunExecutor;
 import com.intellij.execution.process.BaseProcessHandler;
 import com.intellij.execution.process.ProcessHandler;
 import com.intellij.execution.runners.ExecutionEnvironment;
+import com.intellij.execution.runners.ExecutionEnvironmentBuilder;
 import com.intellij.ide.projectView.impl.nodes.NamedLibraryElement;
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.actionSystem.DataContext;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.diagnostic.Logger;
+import com.intellij.openapi.externalSystem.service.project.trusted.ExternalSystemTrustedProjectDialog;
+import com.intellij.openapi.fileEditor.FileDocumentManager;
 import com.intellij.openapi.module.Module;
 import com.intellij.openapi.module.ModuleManager;
 import com.intellij.openapi.progress.ProcessCanceledException;
@@ -17,6 +23,8 @@ import com.intellij.openapi.project.Project;
 import com.intellij.openapi.projectRoots.Sdk;
 import com.intellij.openapi.util.Computable;
 import com.intellij.openapi.util.Disposer;
+import com.intellij.openapi.util.Key;
+import com.intellij.openapi.util.SystemInfo;
 import com.intellij.openapi.util.io.FileUtil;
 import com.intellij.openapi.vfs.VirtualFile;
 import io.github.bitshiftdev.mavendetective.core.Cancellation;
@@ -33,6 +41,7 @@ import org.jetbrains.annotations.TestOnly;
 import org.jetbrains.idea.maven.execution.MavenExecutionOptions;
 import org.jetbrains.idea.maven.execution.MavenExternalParameters;
 import org.jetbrains.idea.maven.execution.MavenRunConfiguration;
+import org.jetbrains.idea.maven.execution.MavenRunConfigurationType;
 import org.jetbrains.idea.maven.execution.MavenRunner;
 import org.jetbrains.idea.maven.execution.MavenRunnerParameters;
 import org.jetbrains.idea.maven.execution.MavenRunnerSettings;
@@ -64,6 +73,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -121,12 +131,6 @@ final class IdeMaven {
         return ApplicationManager.getApplication().runReadAction((Computable<T>) action::get);
     }
 
-    /**
-     * Schnappschuss aus dem Maven-Modell der IDE (Stand des letzten Imports) und den Runner-Einstellungen.
-     * Profile und {@code -D} stammen aus der Run-Konfiguration; weil das Modell aus dem Import stammt, stehen dessen
-     * Profile als {@code importProfiles} dabei, und je Modul die Versionen, die die POMs unter den Profilen des Laufs
-     * direkt deklarieren.
-     */
     // ------------------------------------------------------------------ Läufe
 
     private static @Nullable MavenRunConfiguration maven(@Nullable RunConfiguration run) {
@@ -141,6 +145,37 @@ final class IdeMaven {
     /** Run-Konfiguration eines Maven-Laufs, sonst {@code null}. */
     static @Nullable RunConfiguration mavenConfiguration(@Nullable ExecutionEnvironment env) {
         return env != null && env.getRunProfile() instanceof MavenRunConfiguration m ? m : null;
+    }
+
+    /**
+     * Was beim Start eines Maven-Laufs feststand und sich später nicht mehr ablesen lässt.
+     *
+     * @param command Befehl, wie ihn der Verlauf zeigt; {@code null}: nicht bekannt
+     * @param offline hat Maven {@code -o} bzw. {@code --offline} bekommen? {@code null}: nicht bekannt
+     */
+    record StartedRun(@Nullable String command, @Nullable Boolean offline) {
+
+        static final StartedRun UNKNOWN = new StartedRun(null, null);
+    }
+
+    /** Liest Befehl und Offline-Schalter am gestarteten Prozess ab. */
+    static @NotNull StartedRun started(@NotNull Project project, @Nullable RunConfiguration run, @Nullable ProcessHandler process) {
+        MavenRunConfiguration cfg = maven(run);
+        return cfg == null ? StartedRun.UNKNOWN
+                : new StartedRun(command(project, cfg, process), offline(cfg.getRunnerParameters().getGoals(), process));
+    }
+
+    /** Ist die Kommandozeile nicht lesbar, belegt nur ein Schalter in den Goals den Offline-Modus; jeder Startweg übergibt sie. */
+    private static @Nullable Boolean offline(@NotNull List<String> goals, @Nullable ProcessHandler process) {
+        StartLine start = new StartLine(line(process), goals);
+        if (start.passes("-o") || start.passes("--offline") || goals.contains("-o") || goals.contains("--offline")) {
+            return true;
+        }
+        return start.omits("-o") ? false : null;
+    }
+
+    private static @Nullable String line(@Nullable ProcessHandler process) {
+        return process instanceof BaseProcessHandler<?> p ? p.getCommandLine() : null;
     }
 
     /**
@@ -164,29 +199,18 @@ final class IdeMaven {
                     : MavenProjectsManager.getInstance(project).getGeneralSettings();
             MavenRunnerSettings runner = cfg.getRunnerSettings() != null ? cfg.getRunnerSettings()
                     : MavenRunner.getInstance(project).getSettings();
-            StartLine start = new StartLine(process instanceof BaseProcessHandler<?> p ? p.getCommandLine() : null, params.getGoals());
-            RunCommand c = new RunCommand(general.getMavenHomeType() instanceof MavenWrapper ? "mvnw" : "mvn");
-            c.args(params.getGoals());
+            StartLine start = new StartLine(line(process), params.getGoals());
             // --projects=… und das Optionen-Feld, je ein Argument; der Start auf einem Target lässt beides weg
+            List<String> options = new ArrayList<>();
             for (String option : params.getOptions()) {
                 if (!start.omits(option)) {
-                    c.args(List.of(option));
+                    options.add(option);
                 }
             }
             String pom = params.getPomFileName();
-            if (pom != null && !pom.isBlank() && !FileUtil.namesEqual(MavenConstants.POM_XML, pom)) {
-                c.args(List.of("-f", pom));
-            }
-            c.profiles(params.getProfilesMap());
-            if (runner.isSkipTests()) {
-                c.raw("-DskipTests");
-            }
-            Map<String, String> props = runner.getMavenProperties();
-            if (props != null) {
-                props.forEach(c::property);
-            }
-            settings(c, general, start);
-            return c.toString();
+            boolean otherPom = pom != null && !pom.isBlank() && !FileUtil.namesEqual(MavenConstants.POM_XML, pom);
+            return RunCommand.of(executable(general), params.getGoals(), options, otherPom ? pom : null, params.getProfilesMap(),
+                    passed(options(general, runner), start)).toString();
         } catch (ProcessCanceledException e) {
             throw e;
         } catch (RuntimeException e) {
@@ -195,22 +219,26 @@ final class IdeMaven {
         }
     }
 
-    /** Schalter der Maven-Einstellungen, die beim Start dabei waren. */
-    private static void settings(@NotNull RunCommand c, @NotNull MavenGeneralSettings general, @NotNull StartLine start) {
+    private static @NotNull String executable(@NotNull MavenGeneralSettings general) {
+        return general.getMavenHomeType() instanceof MavenWrapper ? "mvnw" : "mvn";
+    }
+
+    private static @NotNull MavenOptions options(@NotNull MavenGeneralSettings general, @NotNull MavenRunnerSettings runner) {
+        Map<String, String> properties = runner.getMavenProperties();
+        return new MavenOptions(runner.isSkipTests(), properties == null ? Map.of() : new LinkedHashMap<>(properties),
+                general.isWorkOffline(), general.isAlwaysUpdateSnapshots(), general.isNonRecursive(), general.isPrintErrorStackTraces(),
+                general.getOutputLevel() == MavenExecutionOptions.LoggingLevel.DEBUG, general.getThreads(),
+                general.getFailureBehavior().getCommandLineOption(), general.getChecksumPolicy().getCommandLineOption());
+    }
+
+    /** Nur die Schalter der Maven-Einstellungen, die beim Start dabei waren. */
+    private static @NotNull MavenOptions passed(@NotNull MavenOptions o, @NotNull StartLine start) {
         // „Work offline“, Fehlerverhalten und Prüfsummen übergibt das mvn-Skript nicht oder nicht in jeder IDE-Version
-        c.option(general.isWorkOffline() && start.passes("--offline"), "-o", "--offline");
-        c.option(general.isAlwaysUpdateSnapshots() && !start.omits("--update-snapshots"), "-U", "--update-snapshots");
-        c.option(general.isNonRecursive() && !start.omits("--non-recursive"), "-N", "--non-recursive");
-        c.option(general.isPrintErrorStackTraces() && !start.omits("--errors"), "-e", "--errors");
-        c.option(general.getOutputLevel() == MavenExecutionOptions.LoggingLevel.DEBUG && !start.omits("--debug"), "-X", "--debug");
-        String threads = general.getThreads();
-        if (threads != null && !threads.isBlank() && !start.omits("-T")) {
-            c.raw("-T " + threads.trim());
-        }
-        String failure = general.getFailureBehavior().getCommandLineOption();
-        c.option(!failure.isEmpty() && start.passes(failure), failure, failure);
-        String checksums = general.getChecksumPolicy().getCommandLineOption();
-        c.option(!checksums.isEmpty() && start.passes(checksums), checksums, checksums);
+        return new MavenOptions(o.skipTests(), o.properties(), o.offline() && start.passes("--offline"),
+                o.updateSnapshots() && !start.omits("--update-snapshots"), o.nonRecursive() && !start.omits("--non-recursive"),
+                o.errors() && !start.omits("--errors"), o.debug() && !start.omits("--debug"),
+                start.omits("-T") ? null : o.threads(), start.passes(o.failure()) ? o.failure() : "",
+                start.passes(o.checksums()) ? o.checksums() : "");
     }
 
     /**
@@ -268,9 +296,133 @@ final class IdeMaven {
             general.setWorkOffline(false);
         }
         beforeStart.accept(runKey(params));
-        org.jetbrains.idea.maven.execution.MavenRunConfigurationType.runConfiguration(project, params, general,
-                cfg.getRunnerSettings(), null);
+        if (cfg.getCopyableUserData(OWN_NAME) != null) {
+            return start(project, temporary(project, cfg.getName(), params, general, cfg.getRunnerSettings()),
+                    DefaultRunExecutor.getRunExecutorInstance());
+        }
+        MavenRunConfigurationType.runConfiguration(project, params, general, cfg.getRunnerSettings(), null);
         return true;
+    }
+
+    /** Läufe aus einem Startplan: Ihr Name nennt Ziel und Befehl und bleibt beim Neubau. Sonst vergibt IntelliJ einen. */
+    private static final Key<Boolean> OWN_NAME = Key.create("MavenDetective.ownRunName");
+
+    /**
+     * Stand der IDE für einen Startplan; ohne lesbares Modell ohne Root-Builds. Nicht auf dem EDT aufrufen.
+     *
+     * @param editor offene Java- oder Kotlin-Datei, wenn der Befehl sie braucht
+     */
+    static @NotNull LaunchContext launchContext(@NotNull Project project, @Nullable EditorClass editor) {
+        MavenProjectsManager manager = MavenProjectsManager.getInstance(project);
+        MavenGeneralSettings general = manager.getGeneralSettings();
+        RunArguments imported = importArguments(manager);
+        Map<String, Boolean> profiles = new LinkedHashMap<>();
+        imported.getActiveProfiles().forEach(p -> profiles.put(p, true));
+        imported.getInactiveProfiles().forEach(p -> profiles.put(p, false));
+        return new LaunchContext(builds(manager), profiles, options(general, MavenRunner.getInstance(project).getSettings()),
+                executable(general), editor, SystemInfo.isWindows && IdeWsl.distribution(project) == null);
+    }
+
+    /** Root-Builds: je oberstem Aggregator ein Baum. */
+    private static @NotNull List<ReactorModule> builds(@NotNull MavenProjectsManager manager) {
+        try {
+            return read(() -> {
+                List<ReactorModule> out = new ArrayList<>();
+                for (MavenProject p : manager.getRootProjects()) {
+                    out.add(tree(manager, p));
+                }
+                return out;
+            });
+        } catch (ProcessCanceledException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            LOG.warn("Maven Detective: Root-Builds nicht lesbar", e);
+            return List.of();
+        }
+    }
+
+    private static @NotNull ReactorModule tree(@NotNull MavenProjectsManager manager, @NotNull MavenProject p) {
+        List<ReactorModule> modules = new ArrayList<>();
+        for (MavenProject m : manager.getModules(p)) {
+            modules.add(tree(manager, m));
+        }
+        MavenId id = p.getMavenId();
+        return new ReactorModule(Paths.get(p.getPath()), String.valueOf(id.getGroupId()), String.valueOf(id.getArtifactId()),
+                id.getVersion(), modules);
+    }
+
+    /** POM des Maven-Moduls, zu dem eine Datei oder ein Ordner gehört; {@code null}: zu keinem. Nicht auf dem EDT aufrufen. */
+    static @Nullable Path pomOf(@NotNull Project project, @NotNull VirtualFile file) {
+        try {
+            MavenProject p = read(() -> {
+                MavenProjectsManager manager = MavenProjectsManager.getInstance(project);
+                MavenProject own = manager.findProject(file);
+                return own != null ? own : manager.findContainingProject(file);
+            });
+            return p == null ? null : Paths.get(p.getPath());
+        } catch (ProcessCanceledException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            LOG.warn("Maven Detective: Modul zu " + file + " nicht ermittelbar", e);
+            return null;
+        }
+    }
+
+    /** Startet einen Plan; {@code false}: nicht gestartet, der Nutzer hat eine Meldung bekommen. */
+    static boolean start(@NotNull Project project, @NotNull LaunchPlan.Ready plan, @NotNull Executor executor) {
+        MavenRunnerParameters params = new MavenRunnerParameters(FileUtil.toSystemIndependentName(plan.directory().toString()),
+                plan.pomFileName(), true, new ArrayList<>(plan.goals()), plan.profiles());
+        // Kopien: Der Plan gilt nur für diesen Lauf, die Einstellungen der IDE bleiben, wie sie sind
+        MavenOptions options = plan.options();
+        MavenGeneralSettings general = MavenProjectsManager.getInstance(project).getGeneralSettings().clone();
+        general.setWorkOffline(options.offline());
+        general.setAlwaysUpdateSnapshots(options.updateSnapshots());
+        general.setNonRecursive(options.nonRecursive());
+        general.setPrintErrorStackTraces(options.errors());
+        general.setThreads(options.threads());
+        general.setFailureBehavior(MavenExecutionOptions.FailureMode.NOT_SET);   // stehen bei den Goals
+        general.setChecksumPolicy(MavenExecutionOptions.ChecksumPolicy.NOT_SET);
+        MavenRunnerSettings runner = MavenRunner.getInstance(project).getSettings().clone();
+        runner.setSkipTests(options.skipTests());
+        runner.setMavenProperties(new LinkedHashMap<>(options.properties()));
+        return start(project, temporary(project, plan.name(), params, general, runner), executor);
+    }
+
+    /** Run-Konfiguration, die nicht in der Liste des Nutzers steht, mit eigenem Namen. */
+    private static @NotNull RunnerAndConfigurationSettings temporary(@NotNull Project project, @NotNull String name,
+                                                                     @NotNull MavenRunnerParameters params,
+                                                                     @Nullable MavenGeneralSettings general,
+                                                                     @Nullable MavenRunnerSettings runner) {
+        RunnerAndConfigurationSettings settings =
+                MavenRunConfigurationType.createRunnerAndConfigurationSettings(general, runner, params, project, name, false);
+        if (settings.getConfiguration() instanceof MavenRunConfiguration cfg) {
+            cfg.putCopyableUserData(OWN_NAME, true);
+        }
+        return settings;
+    }
+
+    /**
+     * Wie {@link MavenRunConfigurationType#runConfiguration}, das weder „Debug“ noch einen eigenen Namen kennt: samt der
+     * Nachfrage, wenn der Nutzer dem Projekt noch nicht vertraut.
+     */
+    private static boolean start(@NotNull Project project, @NotNull RunnerAndConfigurationSettings settings, @NotNull Executor executor) {
+        String title = MavenDetectiveBundle.message("launch.failed");
+        if (!ExternalSystemTrustedProjectDialog.confirmLoadingUntrustedProject(project, MavenUtil.SYSTEM_ID)) {
+            MavenUtil.showError(project, title, MavenDetectiveBundle.message("launch.failed.untrusted"));
+            return false;
+        }
+        AtomicBoolean started = new AtomicBoolean();
+        ApplicationManager.getApplication().invokeAndWait(() -> {
+            FileDocumentManager.getInstance().saveAllDocuments();
+            try {
+                ExecutionEnvironment environment = ExecutionEnvironmentBuilder.create(executor, settings).build();
+                environment.getRunner().execute(environment);
+                started.set(true);
+            } catch (ExecutionException e) {
+                MavenUtil.showError(project, title, e);
+            }
+        });
+        return started.get();
     }
 
     /** Kopie samt Optionen-Feld und Multimodul-Verzeichnis, die {@link MavenRunnerParameters#clone()} weglässt. */
@@ -281,7 +433,16 @@ final class IdeMaven {
         return out;
     }
 
-    static BuildSnapshot snapshot(@NotNull Project project, @Nullable RunConfiguration configuration) {
+    /**
+     * Schnappschuss aus dem Maven-Modell der IDE (Stand des letzten Imports) und den Runner-Einstellungen.
+     * Profile und {@code -D} stammen aus der Run-Konfiguration; weil das Modell aus dem Import stammt, stehen dessen
+     * Profile als {@code importProfiles} dabei, und je Modul die Versionen, die die POMs unter den Profilen des Laufs
+     * direkt deklarieren.
+     *
+     * @param offline lief Maven offline ({@link StartedRun#offline()})? „Work offline“ der IDE sagt es nicht: Nicht jeder
+     *                Startweg übergibt es, und eine Run-Konfiguration kann eigene Maven-Einstellungen haben
+     */
+    static BuildSnapshot snapshot(@NotNull Project project, @Nullable RunConfiguration configuration, @Nullable Boolean offline) {
         MavenRunConfiguration cfg = maven(configuration);
         BuildSetup setup = ideSetup(project, cfg);
         RunArguments run = runArguments(project, cfg);
@@ -292,13 +453,13 @@ final class IdeMaven {
                 .setMavenVersion(setup.getMavenVersion())
                 .setJavaVersion(setup.getJavaVersion())
                 .setJavaHome(setup.getJavaHome())
-                .setUserSettings(setup.getUserSettings());
+                .setUserSettings(setup.getUserSettings())
+                .setOffline(offline);
         s.getActiveProfiles().addAll(run.profileList());
         s.setRunProperties(run.getProperties());
         try {
             MavenProjectsManager manager = MavenProjectsManager.getInstance(project);
             s.setImportProfiles(importArguments(manager).profileList());
-            s.setOffline(manager.getGeneralSettings().isWorkOffline());
             List<MavenProject> projects = read(manager::getProjects);
             List<PomFile> poms = new ArrayList<>();
             for (MavenProject p : projects) {

@@ -275,14 +275,15 @@ public final class BuildDoctorService {
      * Die Dauer steht dann im Verlauf, wenn der Log eine Zeile {@code Total time:} hat.
      */
     public void analyzeLog(String log, @Nullable ExecutionEnvironment env, boolean notify) {
-        analyzeLog(log, env, notify, null, RunDurations.UNKNOWN);
+        analyzeLog(log, env, notify, IdeMaven.StartedRun.UNKNOWN, RunDurations.UNKNOWN);
     }
 
     /**
-     * Wie {@link #analyzeLog(String, ExecutionEnvironment, boolean)}, für einen Lauf aus der IDE mit Befehl und
-     * gemessener Dauer ({@link RunDurations#UNKNOWN}: aus {@code Total time:} des Logs).
+     * Wie {@link #analyzeLog(String, ExecutionEnvironment, boolean)}, für einen Lauf aus der IDE mit dem, was
+     * beim Start feststand, und gemessener Dauer ({@link RunDurations#UNKNOWN}: aus {@code Total time:} des Logs).
      */
-    void analyzeLog(String log, @Nullable ExecutionEnvironment env, boolean notify, @Nullable String command, long duration) {
+    void analyzeLog(String log, @Nullable ExecutionEnvironment env, boolean notify, @NotNull IdeMaven.StartedRun started,
+                    long duration) {
         ApplicationManager.getApplication().executeOnPooledThread(() -> {
             Result result;
             try {
@@ -300,7 +301,7 @@ public final class BuildDoctorService {
                 });
                 LOG.info("Maven Detective: Analyse " + (env == null ? "Zwischenablage" : "Lauf") + ", " + failure.getErrors().size()
                         + " Fehlerblöcke, Diagnose: " + (diagnoses.isEmpty() ? "keine" : diagnoses.get(0).getRuleId()));
-                SnapshotDiff changes = env == null ? null : changesSinceGreen(cfg);
+                SnapshotDiff changes = env == null ? null : changesSinceGreen(cfg, started.offline());
                 result = new Result(failure, diagnoses, log, env, cfg, changes, compareSetups(cfg), environment.getLocalRepository());
             } catch (ProcessCanceledException e) {
                 abandonAnalysis(env);
@@ -318,7 +319,7 @@ public final class BuildDoctorService {
                 return;
             }
             long took = duration >= 0 ? duration : RunDurations.totalTime(log);
-            ApplicationManager.getApplication().invokeLater(() -> publish(result, notify, command, took), project.getDisposed());
+            ApplicationManager.getApplication().invokeLater(() -> publish(result, notify, started.command(), took), project.getDisposed());
         });
     }
 
@@ -335,13 +336,13 @@ public final class BuildDoctorService {
 
     /**
      * Ein Lauf aus der IDE war grün: Schnappschuss wird die neue Referenz für „Was hat sich geändert?“.
-     * {@code command}/{@code duration}: für den Verlauf ({@code null} bzw. {@link RunDurations#UNKNOWN}: unbekannt).
+     * {@code duration}: für den Verlauf ({@link RunDurations#UNKNOWN}: unbekannt).
      */
-    public void recordGreen(@Nullable ExecutionEnvironment env, @Nullable String command, long duration) {
+    void recordGreen(@Nullable ExecutionEnvironment env, @NotNull IdeMaven.StartedRun started, long duration) {
         long at = System.currentTimeMillis();
         String name = env == null ? null : env.getRunProfile().getName();
         ApplicationManager.getApplication().invokeLater(
-                () -> finished(new Run(true, at, null, name, takeCheck(env), command, duration)), project.getDisposed());
+                () -> finished(new Run(true, at, null, name, takeCheck(env), started.command(), duration)), project.getDisposed());
         Path dir = projectDir();
         SnapshotStore store = DetectiveSettings.getInstance().snapshotStore();
         if (dir == null || store == null) {
@@ -350,7 +351,7 @@ public final class BuildDoctorService {
         RunConfiguration cfg = IdeMaven.mavenConfiguration(env);
         ApplicationManager.getApplication().executeOnPooledThread(() -> {
             try {
-                BuildSnapshot s = IdeMaven.snapshot(project, cfg).setSuccessful(true);
+                BuildSnapshot s = IdeMaven.snapshot(project, cfg, started.offline()).setSuccessful(true);
                 Path file = store.saveGreen(dir, s);
                 store.saveLatest(dir, s);
                 LOG.info("Maven Detective: grüner Schnappschuss gespeichert: " + file + " (" + s.getModules().size() + " Module)");
@@ -375,14 +376,14 @@ public final class BuildDoctorService {
         }
     }
 
-    private @Nullable SnapshotDiff changesSinceGreen(@Nullable RunConfiguration cfg) {
+    private @Nullable SnapshotDiff changesSinceGreen(@Nullable RunConfiguration cfg, @Nullable Boolean offline) {
         Path dir = projectDir();
         SnapshotStore store = DetectiveSettings.getInstance().snapshotStore();
         if (dir == null || store == null) {
             return null;
         }
         try {
-            BuildSnapshot current = IdeMaven.snapshot(project, cfg).setSuccessful(false);
+            BuildSnapshot current = IdeMaven.snapshot(project, cfg, offline).setSuccessful(false);
             store.saveLatest(dir, current);
             BuildSnapshot green = store.loadGreen(dir, BuildSnapshot.ORIGIN_IDE);
             LOG.info("Maven Detective: roter Lauf abgelegt, grüne Referenz " + (green == null ? "fehlt" : "vom " + green.getCreatedAt()));

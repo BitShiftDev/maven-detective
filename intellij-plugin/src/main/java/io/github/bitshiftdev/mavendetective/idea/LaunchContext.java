@@ -1,0 +1,20 @@
+package io.github.bitshiftdev.mavendetective.idea;
+
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Stand der IDE, auf dem ein Startplan entsteht.
+ *
+ * @param roots          Root-Builds des Projekts; leer: noch nicht geladen
+ * @param importProfiles Profile, mit denen die IDE importiert hat, {@code false}: ausgeschaltet
+ * @param executable     {@code mvn} oder {@code mvnw}
+ * @param editor         offene Java- oder Kotlin-Datei; {@code null}: keine
+ * @param windowsShell   startet Maven über {@code cmd.exe}? Dann ist die Länge der Zeile begrenzt
+ */
+record LaunchContext(@NotNull List<ReactorModule> roots, @NotNull Map<String, Boolean> importProfiles,
+                     @NotNull MavenOptions options, @NotNull String executable, @Nullable EditorClass editor, boolean windowsShell) {
+}

@@ -21,6 +21,37 @@ final class RunCommand {
         parts.add(executable);
     }
 
+    /**
+     * Ein ganzer Lauf. Verlauf und Startplan bauen ihren Befehl beide hier und zeigen deshalb dasselbe.
+     *
+     * @param options weitere Argumente der Run-Konfiguration (Modulauswahl, Optionen-Feld)
+     * @param pom     anders benannte POM; {@code null}: {@code pom.xml}
+     */
+    static @NotNull RunCommand of(@NotNull String executable, @NotNull List<String> goals, @NotNull List<String> options,
+                                  @Nullable String pom, @Nullable Map<String, Boolean> profiles, @NotNull MavenOptions settings) {
+        RunCommand c = new RunCommand(executable).args(goals).args(options);
+        if (pom != null) {
+            c.args(List.of("-f", pom));
+        }
+        c.profiles(profiles);
+        if (settings.skipTests()) {
+            c.raw("-DskipTests");
+        }
+        settings.properties().forEach(c::property);
+        c.option(settings.offline(), "-o", "--offline");
+        c.option(settings.updateSnapshots(), "-U", "--update-snapshots");
+        c.option(settings.nonRecursive(), "-N", "--non-recursive");
+        c.option(settings.errors(), "-e", "--errors");
+        c.option(settings.debug(), "-X", "--debug");
+        String threads = settings.threads();
+        if (threads != null && !threads.isBlank()) {
+            c.raw("-T " + threads.trim());
+        }
+        c.option(!settings.failure().isEmpty(), settings.failure(), settings.failure());
+        c.option(!settings.checksums().isEmpty(), settings.checksums(), settings.checksums());
+        return c;
+    }
+
     /** Einzelne Argumente (z. B. Goals einer Run-Konfiguration). */
     RunCommand args(@Nullable List<String> args) {
         if (args != null) {
@@ -88,6 +119,11 @@ final class RunCommand {
             return arg;
         }
         return "\"" + arg.replace("\"", "\\\"") + "\"";
+    }
+
+    /** Länge der Zeile mit den echten Werten statt der maskierten. */
+    int length() {
+        return String.join(" ", parts).length();
     }
 
     @Override

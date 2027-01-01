@@ -76,6 +76,8 @@ dependencies {
         // Das Maven-Plugin braucht in der Test-IDE das Modul intellij.properties.backend – ohne lädt es nicht
         // (und mit ihm Maven Detective nicht)
         testBundledPlugin("com.intellij.properties")
+        // Kotlin-Dateien im Test; das Plugin selbst liest sie über UAST und braucht es nicht
+        testBundledPlugin("org.jetbrains.kotlin")
         // Plattform-Tests (BasePlatformTestCase, CodeInsightTestFixture) und Java-Fixtures (JavaCodeInsightFixtureTestCase)
         testFramework(TestFrameworkType.Platform)
         testFramework(TestFrameworkType.Plugin.Java)
