@@ -6,8 +6,10 @@ import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.fileEditor.FileDocumentManager;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.ComboBox;
+import com.intellij.openapi.util.text.StringUtil;
 import com.intellij.openapi.vfs.LocalFileSystem;
 import com.intellij.openapi.vfs.VirtualFile;
+import com.intellij.pom.Navigatable;
 import com.intellij.ui.JBSplitter;
 import com.intellij.ui.SearchTextField;
 import com.intellij.ui.components.JBScrollPane;
@@ -42,6 +44,7 @@ import java.awt.event.HierarchyEvent;
 import java.awt.event.KeyEvent;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -98,6 +101,10 @@ public final class DependenciesPanel extends DetectivePanel {
     /** Wohin F4 führen soll, und das Ergebnis, sobald es feststeht. */
     private @Nullable Target target;
     private @Nullable String targetPlace;
+    /** Der Nutzer will schon dorthin; der Sprung folgt, sobald das Ziel feststeht. */
+    private boolean jumpWhenFound;
+    /** In der Statuszeile steht, dass es für die Auswahl kein Ziel gibt. */
+    private boolean noPlaceSaid;
     /** Der Grund für den Abbruch steht schon in der Statuszeile und soll dort bleiben. */
     private boolean aborting;
     /** Die Auswahlliste der Module wird gerade befüllt. */
@@ -224,6 +231,11 @@ public final class DependenciesPanel extends DetectivePanel {
         @Override
         public void selected(@NotNull DepNode node) {
             explain(new Topic(node.getGroupId(), node.getArtifactId(), node));
+        }
+
+        @Override
+        public void deselected() {
+            clearExplanation();
         }
 
         @Override
@@ -369,19 +381,26 @@ public final class DependenciesPanel extends DetectivePanel {
         load();
     }
 
-    /** Module neu lesen; gewählt bleibt {@code select}, ohne Angabe das bisherige. */
+    /**
+     * Module neu lesen, sortiert nach dem angezeigten Namen; gewählt bleibt {@code select}, ohne Angabe das bisherige
+     * und ohne bisheriges das erste der IDE, meist die Wurzel.
+     */
     private void fillModules(@Nullable Path select) {
         IdeMaven.ModuleRef before = (IdeMaven.ModuleRef) modules.getSelectedItem();
         Path wanted = select != null ? select : before == null ? null : before.pom();
         filling = true;
         try {
             modules.removeAllItems();
-            for (IdeMaven.ModuleRef m : IdeMaven.modules(project)) {
+            List<IdeMaven.ModuleRef> all = new ArrayList<>(IdeMaven.modules(project));
+            IdeMaven.ModuleRef chosen = all.isEmpty() ? null : all.get(0);
+            all.sort((a, b) -> StringUtil.naturalCompare(a.displayName(), b.displayName()));
+            for (IdeMaven.ModuleRef m : all) {
                 modules.addItem(m);
                 if (m.pom().equals(wanted)) {
-                    modules.setSelectedItem(m);
+                    chosen = m;
                 }
             }
+            modules.setSelectedItem(chosen);
         } finally {
             filling = false;
         }
@@ -473,6 +492,7 @@ public final class DependenciesPanel extends DetectivePanel {
         shown = null;
         target = null;
         targetPlace = null;
+        jumpWhenFound = false;
         details.showMessage(MavenDetectiveBundle.message("why.start"));
     }
 
@@ -491,6 +511,7 @@ public final class DependenciesPanel extends DetectivePanel {
             clearExplanation();
         }
         if (targetPlace == null && !places.isRunning()) {
+            jumpWhenFound = false;
             target = null;   // die nächste Auswahl sucht den Ort neu, auch für dieselbe Zeile
         }
     }
@@ -537,7 +558,12 @@ public final class DependenciesPanel extends DetectivePanel {
         }
         target = next;
         targetPlace = null;
+        jumpWhenFound = false;
         places.cancel();
+        if (noPlaceSaid) {
+            noPlaceSaid = false;
+            views.updateStatus();
+        }
         Path pom = shownPom;
         if (next == null || pom == null) {
             return;
@@ -557,7 +583,52 @@ public final class DependenciesPanel extends DetectivePanel {
             // F4 findet nur Dateien, die die IDE kennt; POMs im lokalen Repository kennt sie oft noch nicht
             LocalFileSystem.getInstance().refreshAndFindFileByNioFile(origin.getFile());
             return Locations.of(origin.getFile(), origin.getLine());
-        }, found -> targetPlace = found);
+        }, found -> {
+            targetPlace = found;
+            if (jumpWhenFound) {
+                jumpWhenFound = false;
+                jumpTo(next);
+            }
+        });
+    }
+
+    @Override
+    protected @Nullable Navigatable pendingTarget() {
+        Target wanted = target;
+        if (wanted == null || targetPlace != null || !places.isRunning()) {
+            return null;
+        }
+        return new Navigatable() {
+            @Override
+            public void navigate(boolean requestFocus) {
+                jumpTo(wanted);
+            }
+
+            @Override
+            public boolean canNavigate() {
+                return true;
+            }
+
+            @Override
+            public boolean canNavigateToSource() {
+                return true;
+            }
+        };
+    }
+
+    /** Öffnet das Ziel der Auswahl, auch wenn es noch gesucht wird; gilt sie nicht mehr, passiert nichts. */
+    private void jumpTo(@NotNull Target wanted) {
+        if (!wanted.equals(target)) {
+            return;
+        }
+        if (targetPlace != null) {
+            Locations.open(project, targetPlace);
+        } else if (places.isRunning()) {
+            jumpWhenFound = true;
+        } else {
+            noPlaceSaid = true;
+            setStatus(MavenDetectiveBundle.message("dependencies.no.place", ModuleConflicts.label(wanted.node())));
+        }
     }
 
     /**

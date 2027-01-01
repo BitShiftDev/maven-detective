@@ -1,5 +1,6 @@
 package io.github.bitshiftdev.mavendetective.idea.ui;
 
+import com.intellij.openapi.util.NlsSafe;
 import com.intellij.ui.ColorUtil;
 import com.intellij.util.ui.NamedColorUtil;
 import org.jetbrains.annotations.NotNull;
@@ -35,10 +36,14 @@ public final class Html {
 
     /** Wie {@link #fileLink}, aber mit Verzeichnis davor ({@code modul/pom.xml:12}) – bei vielen gleichnamigen POMs. */
     public static @NotNull String pomLink(@NotNull String file, int line) {
+        return link(Locations.of(file, line), pomLabel(file, line));
+    }
+
+    /** {@code modul/pom.xml:zeile}; die Zeile nur, wenn sie bekannt ist. */
+    public static @NlsSafe @NotNull String pomLabel(@NotNull String file, int line) {
         Path p = Paths.get(file);
         Path dir = p.getParent() == null ? null : p.getParent().getFileName();
-        String label = (dir == null ? "" : dir + "/") + p.getFileName() + (line > 0 ? ":" + line : "");
-        return link(Locations.of(file, line), label);
+        return (dir == null ? "" : dir + "/") + p.getFileName() + (line > 0 ? ":" + line : "");
     }
 
     /** Bereits maskiertes HTML in der Fehlerfarbe des Themes. */

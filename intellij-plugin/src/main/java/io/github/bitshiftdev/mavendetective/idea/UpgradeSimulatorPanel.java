@@ -49,6 +49,7 @@ import javax.swing.JButton;
 import javax.swing.JPanel;
 import javax.swing.JTable;
 import javax.swing.ListSelectionModel;
+import javax.swing.SwingConstants;
 import javax.swing.table.AbstractTableModel;
 import java.awt.BorderLayout;
 import java.awt.GridBagConstraints;
@@ -236,7 +237,8 @@ public final class UpgradeSimulatorPanel extends DetectivePanel {
             c.gridx = 1;
             form.add(row, c);
         } else {
-            form.setLayout(new HorizontalLayout(JBUI.scale(6)));
+            // mittig statt gestreckt: das Feld „Artifact“ füllte sonst die Höhe der ganzen Zeile
+            form.setLayout(new HorizontalLayout(JBUI.scale(6), SwingConstants.CENTER));
             form.add(artifactLabel);
             form.add(artifact);
             form.add(versionLabel);

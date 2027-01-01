@@ -1,8 +1,14 @@
 package io.github.bitshiftdev.mavendetective.idea;
 
 import com.intellij.openapi.actionSystem.AnAction;
+import com.intellij.ide.DataManager;
+import com.intellij.ide.impl.HeadlessDataManager;
+import com.intellij.openapi.actionSystem.CommonDataKeys;
+import com.intellij.openapi.editor.Editor;
+import com.intellij.openapi.fileEditor.FileEditorManager;
 import com.intellij.openapi.ui.DialogWrapper;
 import com.intellij.openapi.util.Disposer;
+import com.intellij.pom.Navigatable;
 import com.intellij.testFramework.TestActionEvent;
 import com.intellij.ui.UiInterceptors;
 import com.intellij.ui.components.JBList;
@@ -16,7 +22,12 @@ import org.jetbrains.annotations.NotNull;
 
 import javax.swing.DefaultListModel;
 import javax.swing.JComponent;
+import javax.swing.JLabel;
+import javax.swing.text.JTextComponent;
+import java.awt.Color;
+import java.awt.Component;
 import java.awt.Point;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiConsumer;
@@ -87,6 +98,84 @@ public class RightClickTest extends ChangeTestCase {
         settle(page);
 
         contains(page.markdown(), LIB);
+    }
+
+    /** Die Erklärung lädt noch, wenn das Menü aufgeht; „Jump to Source“ steht trotzdem da und wartet auf das Ziel. */
+    public void testJumpToSourceSchonBeimErstenRechtsklick() {
+        HeadlessDataManager.fallbackToProductionDataManager(getTestRootDisposable());
+        DependenciesPanel page = page();
+        for (Kind kind : new Kind[] {Kind.LIST, Kind.TREE}) {
+            page.views().switchTo(kind);
+            JComponent view = page.views().view(kind).view();
+            page.views().select(page.views().data().find("org.a", "a"));
+            settle(page);
+            int row = B;   // im Baum sind a und b zugeklappt
+
+            Clicks.right(view, Clicks.row(view, row));
+            assertEquals("org.b:b", page.views().selection().ga());
+            Navigatable target = CommonDataKeys.NAVIGATABLE.getData(DataManager.getInstance().getDataContext(view));
+            assertNotNull(kind.name(), target);
+            assertTrue(target.canNavigateToSource());
+            target.navigate(true);
+            settle(page);
+
+            Editor editor = FileEditorManager.getInstance(getProject()).getSelectedTextEditor();
+            assertNotNull(kind.name(), editor);
+            assertEquals(app, editor.getVirtualFile().toNioPath());
+            String text = editor.getDocument().getText();
+            assertEquals(text.substring(0, text.indexOf("<artifactId>b<")).split("\n").length,
+                    editor.getCaretModel().getLogicalPosition().line, 1);
+            FileEditorManager.getInstance(getProject()).closeFile(editor.getVirtualFile());
+        }
+    }
+
+    public void testJumpToSourceOhneZielSagtEsUndBleibtDanachWeg() throws Exception {
+        HeadlessDataManager.fallbackToProductionDataManager(getTestRootDisposable());
+        Files.delete(repo.resolve("org/x/x/1/x-1.pom"));
+        DependenciesPanel page = page();
+        page.views().switchTo(Kind.LIST);
+        JComponent view = page.views().view(Kind.LIST).view();
+
+        Clicks.right(view, Clicks.row(view, LIB_ROW));
+        CommonDataKeys.NAVIGATABLE.getData(DataManager.getInstance().getDataContext(view)).navigate(true);
+        settle(page);
+
+        assertEmpty(FileEditorManager.getInstance(getProject()).getOpenFiles());
+        List<String> labels = new ArrayList<>();
+        for (JLabel label : UIUtil.findComponentsOfType(page, JLabel.class)) {
+            labels.add(label.getText());
+        }
+        assertContainsElements(labels, "Zu org.lib:lib ist keine Stelle in einer POM bekannt.");
+        assertNull(CommonDataKeys.NAVIGATABLE.getData(DataManager.getInstance().getDataContext(view)));
+    }
+
+    public void testUnterDerLetztenZeileEndetAuchDieErklaerung() {
+        DependenciesPanel page = page();
+        for (Kind kind : new Kind[] {Kind.LIST, Kind.TREE, Kind.REVERSE}) {
+            page.views().switchTo(kind);
+            JComponent view = page.views().view(kind).view();
+            page.show(app, "org.a", "a");
+            settle(page);
+            assertTrue(page.canCopyMarkdown());
+
+            Clicks.right(view, Clicks.below(view));
+            settle(page);
+
+            assertFalse(kind.name(), page.canCopyMarkdown());
+            assertNull(kind.name(), page.views().selection());
+            contains(shown(page), "Dependency links auswählen");
+            page.refresh();
+            settle(page);
+            assertFalse("auch nicht nach dem Neuladen", page.canCopyMarkdown());
+        }
+    }
+
+    private static String shown(DependenciesPanel page) {
+        StringBuilder out = new StringBuilder();
+        for (JTextComponent c : UIUtil.findComponentsOfType(UIUtil.findComponentOfType(page, VersionTimeline.class), JTextComponent.class)) {
+            out.append(c.getText()).append(' ');
+        }
+        return out.toString().replaceAll("<[^>]+>|\\s+", " ");
     }
 
     public void testUnterDerLetztenZeileGiltKeinEintragDerAltenAuswahl() {
@@ -184,6 +273,20 @@ public class RightClickTest extends ChangeTestCase {
         assertEquals("alt", history.getSelectedValue().name());
         Clicks.right(history, Clicks.below(history));
         assertTrue(history.isSelectionEmpty());
+    }
+
+    /** Nach einer gewählten Zeile zeichnete der Renderer auch die anderen blau. */
+    public void testNurDieGewaehlteZeileDesVerlaufsIstBlau() {
+        BuildDoctorPanel panel = new BuildDoctorPanel(getProject());
+        Disposer.register(getTestRootDisposable(), panel);
+        JBList<BuildDoctorService.Run> history = history(panel);
+        history.setBackground(Color.WHITE);
+        history.setSelectionBackground(Color.BLUE);
+
+        for (boolean selected : new boolean[] {false, true, false}) {
+            Component row = history.getCellRenderer().getListCellRendererComponent(history, run("x"), 0, selected, false);
+            assertEquals(selected ? Color.BLUE : Color.WHITE, row.getBackground());
+        }
     }
 
     private static BuildDoctorService.Run run(String name) {

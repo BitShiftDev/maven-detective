@@ -48,7 +48,7 @@ final class DependencyTreeView implements DependencyView {
     /** Auf- und Zuklappen und Auswahl kommen aus dem Code. */
     private boolean filling;
 
-    DependencyTreeView(@NotNull Consumer<DepNode> onSelect, @NotNull Function<DepNode, @Nls String> size) {
+    DependencyTreeView(@NotNull Consumer<@Nullable DepNode> onSelect, @NotNull Function<DepNode, @Nls String> size) {
         this.size = size;
         tree.setRootVisible(false);
         tree.setShowsRootHandles(true);
@@ -56,9 +56,8 @@ final class DependencyTreeView implements DependencyView {
         tree.setCellRenderer(new Renderer());
         tree.getAccessibleContext().setAccessibleName(MavenDetectiveBundle.message("views.tree"));
         tree.addTreeSelectionListener(e -> {
-            DepNode n = selection();
-            if (!filling && n != null) {
-                onSelect.accept(n);
+            if (!filling) {
+                onSelect.accept(selection());
             }
         });
         tree.addTreeExpansionListener(new TreeExpansionListener() {

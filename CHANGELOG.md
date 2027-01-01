@@ -34,6 +34,13 @@
 - If the same dependency is declared twice in a POM, quick fixes change the last one, which is the one Maven uses.
 - Upgrade simulator and `upgrade` no longer report a conflict as new when the same dependency already asked for a higher version than the one in use. If the version in use rises without being high enough, or the dependency asks for a lower one, they say that the conflict remains, and the exit code is no longer 3 because of it. If the version in use drops or the dependency asks for a higher one, the warning says that an existing conflict gets worse.
 - *Copy* in the context menu of *Why This Version?* and of the history in the *Build Doctor* takes the row you right-click. Until now it took the row selected before.
+- The introductions of *Upgrade Simulator* and *Exclusions* show `<dependency>`, `<parent>` and `<exclusion>` again instead of fragments such as `lt;exclusiongt;`.
+- The diagnosis of a runtime conflict names the page *Why This Version?* without the internal name “module A”. The descriptions of the two inspections no longer contain such names either.
+- The history of the *Build Doctor* marks only the selected run. Until now, all rows turned blue after the first selection.
+- The list of modules in *Why This Version?* is sorted by name.
+- The card of the *Build Doctor* opens at the top. Until now, a card with long texts could open scrolled down.
+- The field *Artifact* in the *Upgrade Simulator* is only as high as its text needs, and the text stands in the middle. Until now the field filled the whole row.
+- If the version comes from a profile, the *Upgrade Simulator* and its result tab link to the place in the POM instead of showing the full path of the file.
 
 ## [0.1.8] - 2026-12-26
 

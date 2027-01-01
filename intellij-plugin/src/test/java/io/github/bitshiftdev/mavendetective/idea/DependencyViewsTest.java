@@ -12,6 +12,7 @@ import com.intellij.openapi.actionSystem.PlatformDataKeys;
 import com.intellij.openapi.actionSystem.ToggleAction;
 import com.intellij.openapi.fileEditor.OpenFileDescriptor;
 import com.intellij.openapi.ide.CopyPasteManager;
+import com.intellij.openapi.ui.ComboBox;
 import com.intellij.openapi.util.Disposer;
 import com.intellij.openapi.util.io.FileUtil;
 import com.intellij.openapi.util.text.StringUtil;
@@ -763,6 +764,28 @@ public class DependencyViewsTest extends BasePlatformTestCase {
             assertNull(page.views().selection());
             assertTrue(explained(page), explained(page).contains("org.none:none"));
         }
+    }
+
+    /** Die IDE nennt die Module in der Reihenfolge, in der sie sie einliest; die Vorauswahl bleibt das erste davon. */
+    @SuppressWarnings("unchecked")
+    public void testModulListeIstSortiertDieVorauswahlBleibt() {
+        for (String name : new String[] {"module10", "Zebra", "module2", "alpha"}) {
+            addModule(name, tree(name));
+        }
+        DependenciesPanel page = page();
+        ComboBox<IdeMaven.ModuleRef> box = UIUtil.findComponentOfType(page, ComboBox.class);
+        List<String> shown = new ArrayList<>();
+        for (int i = 0; i < box.getItemCount(); i++) {
+            shown.add(box.getItemAt(i).displayName());
+        }
+        assertEquals(List.of("alpha", "app", "module2", "module10", "web", "Zebra"), shown);
+        assertEquals("app", box.getItem().displayName());
+        assertEquals("andere Seiten sehen die Reihenfolge der IDE", "app", IdeMaven.modules(getProject()).get(0).displayName());
+
+        page.show(files.pom("module2"), "org.lib", "core");
+        page.refresh();
+        settle(page);
+        assertEquals("module2", box.getItem().displayName());
     }
 
     public void testImportWaehrendEinesSprungsVerschlucktIhnNicht() {

@@ -28,11 +28,15 @@ import com.intellij.util.ui.JBUI;
 import com.intellij.util.ui.UIUtil;
 import com.intellij.util.ui.tree.TreeUtil;
 import io.github.bitshiftdev.mavendetective.core.deps.DepNode;
+import io.github.bitshiftdev.mavendetective.core.deps.PlanProblem;
 import io.github.bitshiftdev.mavendetective.core.deps.PomFetcher;
 import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator;
+import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
 import io.github.bitshiftdev.mavendetective.idea.ui.Badge;
 import io.github.bitshiftdev.mavendetective.idea.ui.DetectiveColors;
 import io.github.bitshiftdev.mavendetective.idea.ui.FixBar;
+import io.github.bitshiftdev.mavendetective.idea.ui.Html;
+import io.github.bitshiftdev.mavendetective.idea.ui.Locations;
 import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -217,9 +221,19 @@ public final class UpgradeResultEditor extends UserDataHolderBase implements Fil
                 }
             }
         }
-        List<String> problems = new ArrayList<>(res.getProblems());
+        List<String> problems = new ArrayList<>();
         if (panel.fetchError() != null) {
-            problems.add(0, panel.fetchError().replace('\n', ' '));
+            problems.add(panel.fetchError().replace('\n', ' '));
+        }
+        warning.clear();
+        for (PlanProblem p : res.getPlanProblems()) {
+            FixAction open = p.getOpen();
+            if (open == null) {
+                problems.add(p.getText());
+            } else {
+                problems.add(p.getReason());
+                linkTo(open.param("file"), Integer.parseInt(open.param("line")));
+            }
         }
         if (risks > 0 || worse > 0 || down > 0 || !problems.isEmpty()) {
             List<String> parts = new ArrayList<>();
@@ -262,6 +276,11 @@ public final class UpgradeResultEditor extends UserDataHolderBase implements Fil
         badges.revalidate();
         root.revalidate();
         root.repaint();
+    }
+
+    /** Link im Warnbalken zu einer Stelle in einer POM, beschriftet wie auf der Seite im Tool-Window. */
+    private void linkTo(String file, int line) {
+        warning.createActionLabel(Html.pomLabel(file, line), () -> Locations.open(project, Locations.of(file, line)));
     }
 
     private void fillTree(@Nullable UpgradeSimulator.Result res) {

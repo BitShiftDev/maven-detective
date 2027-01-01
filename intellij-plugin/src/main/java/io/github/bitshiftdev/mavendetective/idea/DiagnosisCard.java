@@ -42,6 +42,7 @@ import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.border.EmptyBorder;
+import javax.swing.text.DefaultCaret;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -259,7 +260,10 @@ final class DiagnosisCard {
 
     /** Umbrechender, markierbarer Text ohne Rahmen. */
     static JBTextArea text(@Nls String text, Font font) {
-        JBTextArea area = new JBTextArea(text);
+        JBTextArea area = new JBTextArea();
+        // Sonst wandert der Cursor beim Setzen ans Ende des Textes, und die Karte oder der Dialog rollt ihm nach
+        ((DefaultCaret) area.getCaret()).setUpdatePolicy(DefaultCaret.NEVER_UPDATE);
+        area.setText(text);
         area.setEditable(false);
         area.setLineWrap(true);
         area.setWrapStyleWord(true);

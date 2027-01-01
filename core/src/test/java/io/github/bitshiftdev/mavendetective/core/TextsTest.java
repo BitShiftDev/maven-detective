@@ -117,6 +117,19 @@ class TextsTest {
         assertEquals(List.of(), missing);
     }
 
+    /** „Modul A“ heißt es nur in den Kommentaren; der Nutzer kennt die Namen der Seiten. */
+    @Test
+    void katalogNenntKeineInternenNamen() throws IOException {
+        Pattern internal = Pattern.compile("(?i)\\bmodule? [ab]\\d?\\b");
+        List<String> found = new ArrayList<>();
+        for (String line : Files.readAllLines(CATALOG, StandardCharsets.UTF_8)) {
+            if (!line.trim().startsWith("#") && internal.matcher(line).find()) {
+                found.add(line.trim());
+            }
+        }
+        assertEquals(List.of(), found);
+    }
+
     @Test
     void katalogFolgtDerSprache() {
         Rule rule = RuleCatalog.loadDefault().getRules().get(0);

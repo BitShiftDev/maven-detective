@@ -68,7 +68,7 @@ final class ConflictsView implements DependencyView {
     /** Auf- und Zuklappen und Auswahl kommen aus dem Code. */
     private boolean filling;
 
-    ConflictsView(@NotNull Consumer<DepNode> onSelect) {
+    ConflictsView(@NotNull Consumer<@Nullable DepNode> onSelect) {
         tree.setModel(model());
         tree.setRootVisible(false);
         tree.setShowsRootHandles(true);
@@ -77,8 +77,8 @@ final class ConflictsView implements DependencyView {
         tree.getAccessibleContext().setAccessibleName(MavenDetectiveBundle.message("views.conflicts"));
         tree.addTreeSelectionListener(e -> {
             Row row = selected();
-            if (!filling && row != null) {
-                onSelect.accept(node(row));
+            if (!filling) {
+                onSelect.accept(row == null ? null : node(row));
             }
         });
         tree.addTreeExpansionListener(new TreeExpansionListener() {

@@ -27,6 +27,7 @@ import com.intellij.openapi.progress.ProcessCanceledException;
 import com.intellij.openapi.project.DumbAwareToggleAction;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.SimpleToolWindowPanel;
+import com.intellij.pom.Navigatable;
 import com.intellij.ui.DocumentAdapter;
 import com.intellij.ui.EditorNotificationPanel;
 import com.intellij.ui.JBColor;
@@ -293,14 +294,25 @@ public abstract class DetectivePanel extends SimpleToolWindowPanel implements Di
                                          @NotNull Supplier<@Nullable String> text) {
         return UiDataProvider.wrapComponent(scroll, sink -> {
             String loc = location.get();
+            Navigatable pending = loc == null ? pendingTarget() : null;
             if (loc != null) {
                 sink.lazy(CommonDataKeys.NAVIGATABLE, () -> Locations.navigatable(project, loc));
+            } else if (pending != null) {
+                sink.set(CommonDataKeys.NAVIGATABLE, pending);
             }
             String t = text.get();
             if (t != null) {
                 sink.set(PlatformDataKeys.COPY_PROVIDER, new TextCopy(t));
             }
         });
+    }
+
+    /**
+     * Ziel von F4 und „Jump to Source“, solange die Seite den Ort der Auswahl noch sucht; der Sprung folgt, sobald er
+     * feststeht. {@code null}: Es wird nichts gesucht.
+     */
+    protected @Nullable Navigatable pendingTarget() {
+        return null;
     }
 
     /**

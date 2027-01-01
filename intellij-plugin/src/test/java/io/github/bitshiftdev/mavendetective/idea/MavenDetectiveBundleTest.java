@@ -1,5 +1,6 @@
 package io.github.bitshiftdev.mavendetective.idea;
 
+import com.intellij.BundleBase;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -10,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.text.MessageFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
 import java.util.Set;
@@ -130,6 +132,34 @@ class MavenDetectiveBundleTest {
             }
         }
         assertEquals(Set.of(), broken);
+    }
+
+    /**
+     * Die Plattform hält ein {@code &} im Text für das Kürzel eines Knopfes und entfernt es: Aus {@code &lt;} würde
+     * {@code lt;}. Davor muss ein Backslash stehen, in der Datei zwei.
+     */
+    @Test
+    void keinTextVerliertEinUndZeichen() throws IOException {
+        Set<String> lost = new TreeSet<>();
+        for (MavenDetectiveBundle.Language language : List.of(MavenDetectiveBundle.Language.ENGLISH, MavenDetectiveBundle.Language.GERMAN)) {
+            MavenDetectiveBundle.useForTests(language);
+            Properties texts = load(language == MavenDetectiveBundle.Language.GERMAN ? GERMAN : ENGLISH);
+            for (String key : texts.stringPropertyNames()) {
+                String shown = MavenDetectiveBundle.message(key);
+                if (count(texts.getProperty(key)) != count(shown) || shown.indexOf(BundleBase.MNEMONIC) >= 0) {
+                    lost.add(language + ": " + key);
+                }
+            }
+        }
+        assertEquals(Set.of(), lost);
+    }
+
+    private static int count(String text) {
+        int n = 0;
+        for (int i = text.indexOf('&'); i >= 0; i = text.indexOf('&', i + 1)) {
+            n++;
+        }
+        return n;
     }
 
     @Test

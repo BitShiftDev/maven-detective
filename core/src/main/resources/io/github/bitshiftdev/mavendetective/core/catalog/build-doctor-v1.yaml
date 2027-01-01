@@ -442,8 +442,8 @@ rules:
     cause_en: 'At runtime {class,member|a class} does not match the version it was compiled against – typically a version conflict on the classpath.'
     fix:
       type: manual
-      label: 'Gewinnende Version prüfen und pinnen (Modul A „Why this version?“)'
-      label_en: 'Check and pin the winning version (module A “Why This Version?”)'
+      label: 'Gewinnende Version prüfen und pinnen („Warum diese Version?“)'
+      label_en: 'Check and pin the winning version (“Why This Version?”)'
 
   # ---------------------------------------------------------------- 9
   - id: compile-missing-dependency
