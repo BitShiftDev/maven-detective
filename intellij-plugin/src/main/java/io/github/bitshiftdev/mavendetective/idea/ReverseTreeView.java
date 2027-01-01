@@ -220,11 +220,11 @@ final class ReverseTreeView implements DependencyView {
         return item == null ? null : item.node();
     }
 
-    /** Ganz oben steht das Artefakt als Ganzes, darunter genau die Stelle, die es mitbringt. */
+    /** Nur wenn das Artefakt der Zeile über eine einzige direkte Dependency kommt; sonst steht sie für alle Wege. */
     @Override
     public @Nullable DepNode place() {
         Item item = selected();
-        return item == null || item.brought() == null ? null : item.node();
+        return item == null || items == null || item.isModule() || items.directs(item).size() != 1 ? null : item.node();
     }
 
     /** In einer Zeile, die etwas mitbringt, dorthin, wo sie es verlangt. */

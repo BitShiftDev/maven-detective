@@ -5,7 +5,9 @@ import io.github.bitshiftdev.mavendetective.core.deps.ModuleConflicts;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -102,6 +104,28 @@ final class ReverseDependencies {
 
     boolean isLeaf(@NotNull Item item) {
         return item.isModule() || item.isRepeated() || occurrences(item).isEmpty();
+    }
+
+    /** Schlüssel der direkten Dependencies, über die das Artefakt der Zeile kommt; es selbst, wenn es direkt ist. */
+    @NotNull Set<String> directs(@NotNull Item item) {
+        Set<String> out = new HashSet<>();
+        Set<String> seen = new HashSet<>();
+        Deque<String> open = new ArrayDeque<>();
+        open.add(item.key);
+        while (!open.isEmpty()) {
+            String key = open.remove();
+            if (!seen.add(key)) {
+                continue;
+            }
+            for (DepNode occurrence : data.data().occurrences(key)) {
+                if (occurrence.depth() <= 1) {
+                    out.add(key);
+                } else {
+                    open.add(ModuleConflicts.key(occurrence.getParent()));   // auch wo er als Duplikat ohne Kinder steht
+                }
+            }
+        }
+        return out;
     }
 
     private List<DepNode> occurrences(Item item) {
