@@ -4,12 +4,9 @@ import io.github.bitshiftdev.mavendetective.core.Cancellation;
 import io.github.bitshiftdev.mavendetective.core.Texts;
 import io.github.bitshiftdev.mavendetective.core.deps.DependencyResolver.N;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
-import io.github.bitshiftdev.mavendetective.core.io.TextFile;
 import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
 import io.github.bitshiftdev.mavendetective.core.pom.PomLocator;
 
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -30,38 +27,33 @@ public final class ExclusionPlanner {
     public static final class Way {
         private final DependencyWays.Way way;
         private final List<String> path = new ArrayList<String>();
-        private FixAction fix;
-        private FixAction open;
-        private String blocked;
+        private final DeclaredPlace place;
 
-        private Way(DependencyWays.Way way) {
+        private Way(DependencyWays.Way way, Set<Path> projectFiles) {
             this.way = way;
+            this.place = new DeclaredPlace(way.direct.declared, projectFiles);
             for (N n : way.path) {
                 path.add(n.groupId + ":" + n.artifactId + ":" + (n.version == null ? "?" : n.version));
             }
         }
 
         /** Die direkte Dependency als {@code groupId:artifactId}, bei Bedarf mit Classifier und Typ. */
-        public String getLabel() {
-            N d = way.direct;
-            return d.groupId + ":" + d.artifactId + (d.classifier == null ? "" : ":" + d.classifier)
-                    + ("jar".equals(d.type) ? "" : " (" + d.type + ")");
-        }
+        public String getLabel() { return place.getLabel(); }
 
         /** Weg von der direkten Dependency bis zum Artifact, beide eingeschlossen, als {@code g:a:v}. */
         public List<String> getPath() { return Collections.unmodifiableList(path); }
 
         /** POM, in der die direkte Dependency steht: das Modul oder einer seiner Parents. */
-        public PomFile getPom() { return way.direct.declared.declaredIn; }
+        public PomFile getPom() { return place.getPom(); }
 
         /** Die Änderung; {@code null}, wenn hier nichts geändert werden kann. */
-        public FixAction getFix() { return fix; }
+        public FixAction getFix() { return place.getFixes().isEmpty() ? null : place.getFixes().get(0); }
 
         /** Warum hier nichts geändert werden kann; {@code null}, wenn es {@link #getFix()} gibt. */
-        public String getBlocked() { return blocked; }
+        public String getBlocked() { return place.getBlocked(); }
 
         /** Öffnet die Stelle; {@code null}, wenn es die Datei nicht gibt. */
-        public FixAction getOpen() { return open; }
+        public FixAction getOpen() { return place.getOpen(); }
 
         /** Hinweis, warum der Weg heute nicht zählt, aber zurückkommen kann; {@code null}, wenn er heute gilt. */
         public String getLatent() {
@@ -127,39 +119,11 @@ public final class ExclusionPlanner {
         }
         Plan plan = new Plan(ga, DependencyWays.find(locator, module, ga, cancel));
         for (DependencyWays.Way w : plan.found.ways) {
-            Way way = new Way(w);
-            decide(way, ga);
+            Way way = new Way(w, projectFiles);
+            way.place.allow(Collections.singletonList(
+                    way.place.fix(FixAction.ADD_EXCLUSION, Texts.t("dup.fix.exclusion", ga, way.getLabel()), ga)));
             plan.ways.add(way);
         }
         return plan;
-    }
-
-    private void decide(Way way, String ga) {
-        PomFile pom = way.getPom();
-        PomFile.Dep dep = way.way.direct.declared.dep;
-        if (Files.isRegularFile(pom.getFile())) {
-            way.open = FixAction.of(FixAction.OPEN_FILE, Texts.t("exclude.open", way.getLabel()),
-                    "file", pom.getFile().toString(), "line", String.valueOf(dep.getLine()));
-        }
-        if (!projectFiles.contains(pom.getFile())) {
-            way.blocked = Texts.t("exclude.blocked.outside", pom.gav());
-            return;
-        }
-        if (dep.getProfile() != null) {
-            way.blocked = Texts.t("exclude.blocked.profile", dep.getProfile(), pom.getArtifactId());
-            return;
-        }
-        N d = way.way.direct;
-        FixAction fix = FixAction.of(FixAction.ADD_EXCLUSION, Texts.t("dup.fix.exclusion", ga, way.getLabel()),
-                "file", pom.getFile().toString(), "artifact", d.groupId + ":" + d.artifactId, "exclusion", ga,
-                "type", d.type, "classifier", d.classifier);
-        try {
-            PomEditor.forFix(TextFile.read(pom.getFile()).getText(), fix);
-            way.fix = fix;
-        } catch (IOException e) {
-            way.blocked = Texts.t("upgrade.unreadable", pom.getFile(), e.getMessage());
-        } catch (IllegalArgumentException e) {
-            way.blocked = e.getMessage();
-        }
     }
 }

@@ -2,6 +2,7 @@ package io.github.bitshiftdev.mavendetective.core.deps;
 
 import io.github.bitshiftdev.mavendetective.core.Cancellation;
 import io.github.bitshiftdev.mavendetective.core.Texts;
+import io.github.bitshiftdev.mavendetective.core.base.MavenVersion;
 import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator.ModuleResult;
 import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator.Step;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
@@ -21,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 
 /**
  * Wendet POM-Änderungen ({@link FixAction}) nur im Speicher an und vergleicht je Modul den Baum vorher und nachher.
@@ -112,6 +114,65 @@ public final class PomSimulation {
             steps.add(new Step(fix, null));
         }
         return applySteps(steps);
+    }
+
+    /**
+     * Simuliert, dass für {@code module} die Version aus {@code request} gilt. Die Stelle sucht derselbe Planer wie beim
+     * Upgrade, aber nur für dieses Modul: Andere Module ändern sich nur, wenn sie die Stelle mitbenutzen. Warum es
+     * gerade diese Stelle ist, steht in {@link Step#getReason()}; geht es nicht, in {@link Result#getProblems()}.
+     */
+    public Result setVersion(PomFile module, UpgradeSimulator.Request request) {
+        UpgradeSimulator.Result planned = new UpgradeSimulator.Result(request);
+        Map<String, Step> steps = new LinkedHashMap<String, Step>();
+        new UpgradePlanner(locator, Collections.singletonList(module), before.keySet(), request, before, planned, steps).plan();
+        Result result = applySteps(steps.values());
+        result.problems.addAll(0, planned.problems);
+        return result;
+    }
+
+    /**
+     * Versionen, in denen das Modul {@code groupId:artifactId} (ein JAR ohne Classifier) heute verlangt, die höchste
+     * zuerst, je mit denen, die sie verlangen ({@code g:a:v}; leer: das Modul selbst).
+     */
+    public Map<String, List<String>> requestedVersions(PomFile module, String groupId, String artifactId) {
+        Map<String, List<String>> out = new TreeMap<String, List<String>>(Collections.reverseOrder(MavenVersion.ORDER));
+        DependencyResolver.Tree tree = before.get(module.getFile());
+        if (tree == null) {
+            return out;
+        }
+        for (DepNode n : tree.getRoot().findAll(groupId, artifactId)) {
+            String version = requested(n);
+            if (version == null || !"jar".equals(n.getType()) || n.getClassifier() != null) {
+                continue;
+            }
+            List<String> by = out.get(version);
+            if (by == null) {
+                by = new ArrayList<String>();
+                out.put(version, by);
+            }
+            if (n.depth() > 1 && !by.contains(n.getParent().gav())) {
+                by.add(n.getParent().gav());
+            }
+        }
+        return out;
+    }
+
+    /** Version von {@code groupId:artifactId} (ein JAR ohne Classifier), die heute gilt; {@code null}, wenn es fehlt. */
+    public String currentVersion(PomFile module, String groupId, String artifactId) {
+        DependencyResolver.Tree tree = before.get(module.getFile());
+        if (tree != null) {
+            for (DepNode n : tree.getRoot().findAll(groupId, artifactId)) {
+                if (n.getState() == DepNode.State.INCLUDED && "jar".equals(n.getType()) && n.getClassifier() == null) {
+                    return n.getVersion();
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Version, die an dieser Stelle verlangt wird, auch wenn das {@code dependencyManagement} sie ersetzt. */
+    static String requested(DepNode n) {
+        return n.getPremanagedVersion() != null ? n.getPremanagedVersion() : n.getVersion();
     }
 
     Result applySteps(Collection<Step> steps) {

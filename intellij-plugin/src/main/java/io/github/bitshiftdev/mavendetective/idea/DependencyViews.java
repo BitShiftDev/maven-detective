@@ -98,6 +98,12 @@ final class DependencyViews {
          */
         void exclude(@NotNull DepNode node, @Nullable DepNode place);
 
+        /** Öffnet den Dialog, der die direkte {@code dependency} aus der POM entfernt. */
+        void remove(@NotNull DepNode dependency);
+
+        /** Öffnet den Dialog, der die Version von {@code node} im Modul festlegt. */
+        void setVersion(@NotNull DepNode node);
+
         /** Lädt das Maven-Projekt neu. */
         void reload();
 
@@ -254,19 +260,29 @@ final class DependencyViews {
             }
             out.add(action(MavenDetectiveBundle.message("views.who.brings"), () -> showWhoBrings(node)));
             out.add(Separator.getInstance());
-            out.add(exclude(node, views.get(kind).place()));
+            addChanges(out, node, views.get(kind).place());
             out.add(Separator.getInstance());
         }
         out.addAll(settings());
         return out;
     }
 
-    /** Eine direkte Dependency lässt sich nicht ausschließen; der Eintrag sagt das, statt zu fehlen. */
-    private AnAction exclude(DepNode node, @Nullable DepNode place) {
-        if ((place == null ? node : place).depth() > 1) {
-            return action(MavenDetectiveBundle.message("exclude.action"), () -> page.exclude(node, place));
-        }
-        return new DumbAwareAction(MavenDetectiveBundle.message("exclude.action.direct")) {
+    /** Was zur Zeile nicht passt, bleibt ausgegraut stehen und nennt den Grund. */
+    private void addChanges(List<AnAction> out, DepNode node, @Nullable DepNode place) {
+        DepNode meant = place == null ? node : place;
+        boolean direct = meant.depth() <= 1;
+        out.add(direct ? disabled(MavenDetectiveBundle.message("exclude.action.direct"))
+                : action(MavenDetectiveBundle.message("exclude.action"), () -> page.exclude(node, place)));
+        out.add(direct ? action(MavenDetectiveBundle.message("remove.action"), () -> page.remove(meant))
+                : disabled(MavenDetectiveBundle.message("remove.action.transitive")));
+        // dependencyManagement gilt je Typ und Classifier; die Wahl der Stelle kennt nur das gewöhnliche JAR
+        boolean plain = "jar".equals(node.getType()) && (node.getClassifier() == null || node.getClassifier().isEmpty());
+        out.add(plain ? action(MavenDetectiveBundle.message("version.action"), () -> page.setVersion(node))
+                : disabled(MavenDetectiveBundle.message("version.action.variant")));
+    }
+
+    private static AnAction disabled(@Nls String text) {
+        return new DumbAwareAction(text) {
             @Override
             public void update(@NotNull AnActionEvent e) {
                 e.getPresentation().setEnabled(false);
