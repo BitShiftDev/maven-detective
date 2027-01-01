@@ -9,7 +9,7 @@ everyday questions about your dependencies, and it is going to run your Maven go
 
 ## Now: version 0.2.0
 
-These changes make up version 0.2.0, which is not released yet. The [changelog](CHANGELOG.md#unreleased) has the full list.
+These changes make up version 0.2.0. The [changelog](CHANGELOG.md#020---2027-01-01) has the full list.
 
 - **Version conflicts of a module, rated by risk:** in the IDE and as the command `conflicts` of the command line tool.
 - **List and tree of all dependencies:** the tree can be reversed to see who brings a dependency in, and the views can be filtered by scope.
