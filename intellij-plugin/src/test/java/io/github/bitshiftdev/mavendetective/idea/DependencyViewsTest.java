@@ -20,6 +20,7 @@ import com.intellij.testFramework.PlatformTestUtil;
 import com.intellij.testFramework.fixtures.BasePlatformTestCase;
 import com.intellij.ui.SearchTextField;
 import com.intellij.ui.SimpleColoredComponent;
+import com.intellij.ui.components.ActionLink;
 import com.intellij.ui.components.JBList;
 import com.intellij.ui.treeStructure.Tree;
 import com.intellij.util.ui.UIUtil;
@@ -693,6 +694,52 @@ public class DependencyViewsTest extends BasePlatformTestCase {
         assertNotNull(status(page, "JAR-Größen werden gelesen…"));
         settle(page);
         assertNull(status(page, "JAR-Größen werden gelesen…"));
+    }
+
+    public void testNichtLesbarePomNenntDenAltenStandUndBietetNeuLadenAn() throws Exception {
+        String pom = Files.readString(files.pom("app"));
+        DependenciesPanel page = page();
+        for (Kind kind : Kind.values()) {
+            page.views().switchTo(kind);
+            assertEquals(kind.name(), "", page.views().staleText());
+        }
+        Files.writeString(files.pom("app"), "<project>");
+        imported(page);
+
+        assertEquals("Die POM des Moduls ist nicht lesbar.", empty(page, Kind.CONFLICTS));
+        assertTrue(emptyLines(page).toString(), emptyLines(page).contains("Maven-Projekt neu laden"));
+        assertEquals("die leere Ansicht sagt es schon", "", page.views().staleText());
+        for (Kind kind : List.of(Kind.LIST, Kind.TREE, Kind.REVERSE)) {
+            page.views().switchTo(kind);
+            assertEquals(kind.name(), "Die POM ist nicht lesbar. Zu sehen ist der Stand vom letzten erfolgreichen Import.",
+                    page.views().staleText());
+        }
+        ActionLink link = UIUtil.uiTraverser(page).filter(ActionLink.class).filter(l -> "Maven-Projekt neu laden".equals(l.getText())).first();
+        assertTrue(link.getParent().isVisible());
+
+        Files.writeString(files.pom("app"), pom);
+        imported(page);
+        assertEquals("", page.views().staleText());
+        assertFalse(link.getParent().isVisible());
+        page.views().switchTo(Kind.CONFLICTS);
+        assertFalse(rows(tree(page, Kind.TREE)).isEmpty());
+        assertNotNull(page.views().data().conflicts());
+    }
+
+    /** Alle Zeilen des leeren Zustands der Konflikte, auch der Link. */
+    private static List<String> emptyLines(DependenciesPanel page) {
+        List<String> out = new ArrayList<>();
+        Tree tree = (Tree) page.views().view(Kind.CONFLICTS).view();
+        for (Object line : tree.getEmptyText().getWrappedFragmentsIterable()) {
+            out.add(line.toString());
+        }
+        return out;
+    }
+
+    private void imported(DependenciesPanel page) {
+        IdeCaches.clear();
+        AnalysisResults.getInstance(getProject()).imported();
+        settle(page);
     }
 
     /** Sichtbare Statuszeile mit diesem Text; {@code null}, wenn sie nicht dasteht. */

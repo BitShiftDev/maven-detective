@@ -152,6 +152,11 @@ final class ModuleDependencies {
         return conflicts;
     }
 
+    /** Die POM des Moduls lässt sich nicht lesen; der Baum stammt dann vom letzten Import, bei dem das noch ging. */
+    boolean isPomUnreadable() {
+        return state == State.LOADED && conflicts == null;
+    }
+
     /** Jedes {@code groupId:artifactId} im Classpath einmal, alphabetisch. */
     @NotNull List<Entry> entries() {
         return entries;

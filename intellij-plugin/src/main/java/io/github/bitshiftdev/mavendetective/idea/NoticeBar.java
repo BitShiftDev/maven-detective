@@ -9,21 +9,25 @@ import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.NotNull;
 
 import javax.swing.JPanel;
+import java.awt.Color;
 import java.awt.FlowLayout;
 import java.awt.event.ActionListener;
 
-/** Zeile über den Ansichten, solange der Scope-Filter etwas ausblendet: was er zeigt oder verbirgt, und wie er endet. */
-final class FilterBar extends JPanel {
+/**
+ * Zeile über den Ansichten, solange für das Gezeigte etwas Besonderes gilt, etwa ein Filter: was gilt, und ein Link, der
+ * es beendet.
+ */
+final class NoticeBar extends JPanel {
 
     private final JBLabel text = new JBLabel();
 
-    FilterBar(@NotNull Runnable reset) {
+    NoticeBar(@NotNull Color background, @Nls @NotNull String link, @NotNull Runnable action) {
         super(new WrapLayout(FlowLayout.LEFT, JBUI.scale(8), JBUI.scale(3)));
         setBorder(JBUI.Borders.customLineBottom(JBColor.border()));
-        setBackground(JBUI.CurrentTheme.Banner.INFO_BACKGROUND);
+        setBackground(background);
         text.setBorder(JBUI.Borders.emptyRight(2));   // gebrochene Schriftbreiten schneiden sonst das letzte Zeichen an
         add(text);
-        add(new ActionLink(MavenDetectiveBundle.message("views.filter.reset"), (ActionListener) e -> reset.run()));
+        add(new ActionLink(link, (ActionListener) e -> action.run()));
         setVisible(false);
     }
 
@@ -34,6 +38,7 @@ final class FilterBar extends JPanel {
         revalidate();
     }
 
+    /** Leer, solange die Zeile nicht zu sehen ist. */
     @Nls @NotNull String text() {
         return isVisible() ? text.getText() : "";
     }

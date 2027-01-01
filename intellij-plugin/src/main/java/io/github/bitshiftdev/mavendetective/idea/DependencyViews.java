@@ -13,6 +13,7 @@ import com.intellij.openapi.actionSystem.ex.ActionUtil;
 import com.intellij.openapi.project.DumbAwareAction;
 import com.intellij.openapi.project.DumbAwareToggleAction;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.ui.VerticalFlowLayout;
 import com.intellij.ui.DoubleClickListener;
 import com.intellij.ui.components.JBList;
 import com.intellij.ui.components.JBTabbedPane;
@@ -133,7 +134,9 @@ final class DependencyViews {
     /** {@code null}, solange die Größen ausgeblendet oder noch nicht gelesen sind. */
     private @Nullable JarSizes sizes;
     private final JPanel treeCards = new JPanel(new CardLayout());
-    private final FilterBar filterBar = new FilterBar(this::resetFilter);
+    private final NoticeBar filterBar = new NoticeBar(JBUI.CurrentTheme.Banner.INFO_BACKGROUND,
+            MavenDetectiveBundle.message("views.filter.reset"), this::resetFilter);
+    private final NoticeBar staleBar;
     private final JPanel component = new JPanel(new BorderLayout());
     private String query = "";
     /** Der Baum steht auf dem Kopf; gilt auch, solange ein anderer Reiter offen ist. */
@@ -173,7 +176,12 @@ final class DependencyViews {
             PropertiesComponent.getInstance(project).setValue(VIEW_KEY, tab.name(), Kind.CONFLICTS.name());
             update();
         });
-        component.add(filterBar, BorderLayout.NORTH);
+        staleBar = new NoticeBar(JBUI.CurrentTheme.Banner.WARNING_BACKGROUND,
+                MavenDetectiveBundle.message("empty.reload.maven"), page::reload);
+        JPanel bars = new JPanel(new VerticalFlowLayout(VerticalFlowLayout.TOP, 0, 0, true, false));
+        bars.add(staleBar);
+        bars.add(filterBar);
+        component.add(bars, BorderLayout.NORTH);
         component.add(tabs, BorderLayout.CENTER);
         update();
     }
@@ -549,6 +557,21 @@ final class DependencyViews {
         view.locate(page);
         updateStatus();
         updateFilterBar();
+        updateStaleBar();
+    }
+
+    /** Liste und Baum zeigen bei kaputter POM weiter, was die IDE zuletzt kannte; die Konflikte sagen es selbst. */
+    private void updateStaleBar() {
+        if (data.isPomUnreadable() && current() != Kind.CONFLICTS) {
+            staleBar.show(MavenDetectiveBundle.message("views.stale"));
+        } else {
+            staleBar.setVisible(false);
+        }
+    }
+
+    /** Hinweis, dass Liste und Baum einen alten Stand zeigen; sonst leer. */
+    @Nls @NotNull String staleText() {
+        return staleBar.text();
     }
 
     private void updateStatus() {
@@ -588,8 +611,8 @@ final class DependencyViews {
             case NOT_LOADED -> page.empty(owner, Mascot.LOOKING, MavenDetectiveBundle.message("empty.no.tree"), reload);
             case EMPTY -> page.empty(owner, Mascot.HAPPY, MavenDetectiveBundle.message("views.empty.no.dependencies"), null);
             case LOADED -> {
-                if (view instanceof ConflictsView && data.conflicts() == null) {
-                    page.empty(owner, Mascot.SAD, MavenDetectiveBundle.message("popup.why.unreadable"), null);
+                if (view instanceof ConflictsView && data.isPomUnreadable()) {
+                    page.empty(owner, Mascot.SAD, MavenDetectiveBundle.message("popup.why.unreadable"), reload);
                 } else if (view instanceof ConflictsView && data.conflicts().getConflicts().isEmpty()) {
                     page.empty(owner, Mascot.HAPPY, MavenDetectiveBundle.message("views.empty.no.conflicts"), null);
                 } else if (visible.isFiltered() && visible.matchesWithoutFilter(current(), query)) {
