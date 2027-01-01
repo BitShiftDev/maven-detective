@@ -1,0 +1,6 @@
+<!-- Gilt nur, solange das Plugin Maven Helper aktiv ist (optionale Abhängigkeit in plugin.xml) -->
+<idea-plugin>
+    <extensions defaultExtensionNs="io.github.bitshiftdev.mavendetective">
+        <mavenHelper implementation="io.github.bitshiftdev.mavendetective.idea.MavenHelper"/>
+    </extensions>
+</idea-plugin>

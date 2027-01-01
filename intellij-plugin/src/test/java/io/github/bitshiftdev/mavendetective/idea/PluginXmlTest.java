@@ -235,11 +235,40 @@ class PluginXmlTest {
     void abhaengigkeitenDieDerCodeBraucht() {
         Set<String> depends = new HashSet<>();
         for (Element d : elements("depends")) {
-            depends.add(d.getTextContent().trim());
+            if (!d.hasAttribute("optional")) {
+                depends.add(d.getTextContent().trim());
+            }
         }
         // Maven-Modell der IDE, XML-Inspection, Java-PSI (A5)
         assertEquals(Set.of("com.intellij.modules.platform", "org.jetbrains.idea.maven", "com.intellij.modules.xml",
                 "com.intellij.java"), depends);
         assertEquals("messages.MavenDetectiveBundle", only("resource-bundle").getTextContent().trim());
+    }
+
+    /** Nur mit Maven Helper gelesen; ein Tippfehler darin fiele sonst nur bei dessen Nutzern auf. */
+    @Test
+    void mavenHelperMeldetNurSeinKennzeichenAn() throws Exception {
+        List<Element> optional = new ArrayList<>();
+        for (Element d : elements("depends")) {
+            if (d.getAttribute("optional").equals("true")) {
+                optional.add(d);
+            }
+        }
+        assertEquals(1, optional.size());
+        assertEquals("MavenRunHelper", optional.get(0).getTextContent().trim());
+
+        Path file = PLUGIN_XML.resolveSibling(optional.get(0).getAttribute("config-file"));
+        Document config = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file.toFile());
+        Element extensions = (Element) config.getElementsByTagName("extensions").item(0);
+        NodeList markers = extensions.getElementsByTagName("*");
+        assertEquals(1, markers.getLength());
+        Element marker = (Element) markers.item(0);
+        Element point = only("extensionPoint");
+        assertEquals(point.getAttribute("name"), marker.getTagName());
+        assertEquals(MavenHelper.EP_NAME.getName(),
+                extensions.getAttribute("defaultExtensionNs") + "." + marker.getTagName());
+        assertEquals(MavenHelper.class.getName(), point.getAttribute("interface"));
+        assertEquals(MavenHelper.class.getName(), marker.getAttribute("implementation"));
+        assertCreatable(marker.getAttribute("implementation"));
     }
 }

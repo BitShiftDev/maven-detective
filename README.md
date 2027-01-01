@@ -57,7 +57,7 @@ knows these classics, **proves** which one hit you and fixes it.
 - **Cause, not symptoms.** A card with one sentence of cause, the log lines and files that prove it, and a confidence level (`certain` / `likely`).
 - **One-click fixes.** Rebuild with `-U`, switch the runner JDK, delete broken files, pin a version, add an exclusion – every `pom.xml` change is shown as a diff first and is a single undo step.
 - **What changed?** Every green build becomes the reference. When a later build fails, you see exactly what changed since: JDK, Maven, profiles, parent, plugins, dependencies.
-- **Dependency X-ray.** *Why This Version?*, conflicts across modules, duplicate classes, dead exclusions, unused and undeclared dependencies – and an upgrade simulator that shows the consequences *before* you touch the POM.
+- **Dependency X-ray.** *Why This Version?*, conflicts, list and tree with *Exclude…*, conflicts across modules, duplicate classes, dead exclusions, unused and undeclared dependencies – and an upgrade simulator that shows the consequences *before* you touch the POM.
 - **Same brain everywhere.** One dependency-free Java 8 core powers the IntelliJ plugin, a Maven core extension for terminal and CI, and a command line tool.
 - **Local by default.** Checks only read local files and settings. The network is used only when you explicitly ask for it.
 - **English and German** for the user interface and every diagnosis.
@@ -190,9 +190,24 @@ Notes
 It follows Maven's own model-builder rules – inheritance, interpolation, BOM imports, nearest wins – and tells you
 when a property you set has *no* effect.
 
-In the IDE, the page shows the dependencies of a module as *Conflicts*, *List* or *Tree*. *Conflicts* names every artifact that is requested in different versions, the risky ones first; one click explains the version or leads to the place in the tree.
-
 ![The Why This Version? page in IntelliJ IDEA: a module's dependencies and the decision chain behind the selected version](docs/images/screenshots/why-this-version.webp)
+
+### Conflicts, list and tree
+
+The page *Why This Version?* shows the dependencies of a module in three views, in the tool window and as the tab
+*Dependencies* next to the text of every `pom.xml`:
+
+- **Conflicts** – every artifact that is requested in different versions or that `dependencyManagement` moves to another version. The risky ones come first: a higher version was displaced. A note marks versions that `dependencyManagement` pushes below the requested one.
+- **List** – every dependency on the classpath once.
+- **Tree** – the complete tree, or *Reversed*: who brings this in?
+
+Filter by scope, show JAR sizes, and solve a conflict right there: *Exclude…*, *Remove…* and *Set Version…* say
+**before** anything is written which version applies afterwards, in which modules, and whether a new risky conflict
+appears. The change goes into the POM that declares the dependency or sets its version, also if that is a parent in your
+project.
+
+IntelliJ IDEA opens a `pom.xml` in the tab you used last, *Text* or *Dependencies*. The tab *Dependencies* stays off while
+the plugin Maven Helper is active, unless you switch it on. The switch is under *Settings → Tools → Maven Detective*.
 
 ### Conflict matrix
 
@@ -261,10 +276,11 @@ The simulator finds the place that sets the version today – property, BOM impo
 - `2.18.2 · jackson-bom` as an inlay behind every dependency without a version
 - `3 modules · 2 versions` above dependencies whose version differs across modules
 - a gutter icon where a dependency brings duplicate classes or loses a higher requested version
+- the tab *Dependencies* next to the text: [conflicts, list and tree](#conflicts-list-and-tree) of this module, with *Exclude…*, *Remove…* and *Set Version…*
 - *Why This Version?* and *Simulate Upgrade…* on right-click – also in the Maven tool window and under *External Libraries*
 
-> Maven Detective complements Maven Helper and IntelliJ's Dependency Analyzer: they show you the facts,
-> Maven Detective shows you the cause and the fix.
+> **Coming from Maven Helper?** Conflicts, list and tree with *Exclude…* are built in, also as a tab in your `pom.xml`.
+> Running goals from a popup is not part of Maven Detective yet, see the [roadmap](ROADMAP.md).
 
 ## Maven extension
 

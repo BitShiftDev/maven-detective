@@ -4,20 +4,24 @@ What is being worked on, what comes next and what is still open. There are no da
 change. What is already done is in the [changelog](CHANGELOG.md).
 
 **The goal stays the same:** know why your Maven build failed. One sentence of cause, backed by evidence from your own
-files, and the same diagnosis in the IDE, in the terminal and in CI.
+files, and the same diagnosis in the IDE, in the terminal and in CI. Around that cause, Maven Detective also answers the
+everyday questions about your dependencies, and it is going to run your Maven goals.
 
-## Now: version 0.1.8
+## Now: version 0.2.0
 
-These changes make up version 0.1.8. The [changelog](CHANGELOG.md#018---2026-12-26) has the full list.
+These changes make up version 0.2.0, which is not released yet. The [changelog](CHANGELOG.md#unreleased) has the full list.
 
-- **A broader measurement of the catalog:** 140 logs from Windows, failed releases and mixed CI runs. The catalog names the right cause for 85 of them (61 %), see the [report](docs/catalog-measurement.md).
-- **Logs copied from the Windows console, a quote or a Docker build** are read correctly, even with cut lines or a prefix before `[ERROR]`.
-- **Most gaps the measurement found are closed:** rejected credentials and deploys while publishing, failed Git commands and other programs, test JVMs that abort, and the errors of a Maven started by Maven. The [report](docs/catalog-measurement.md#what-is-still-missed) shows the state before; the rate above was measured without these changes.
-- **Java programs that fail in `exec:java` or `spring-boot:run`** have their own card.
-- **JDK does not fit** is recognised for more messages, also in German, Japanese and Chinese.
+- **Version conflicts of a module, rated by risk:** in the IDE and as the command `conflicts` of the command line tool.
+- **List and tree of all dependencies:** the tree can be reversed to see who brings a dependency in, and the views can be filtered by scope.
+- **Exclude, remove, set version:** you see which version applies afterwards, in every affected module, before the POM changes.
+- **A tab in your `pom.xml`:** conflicts, list and tree next to the text, with the same actions.
 
 ## Next
 
+- **Run Maven goals:** one popup that searches favourites, recent goals, phases and plugin goals, and runs them for a module, for a module with the modules it needs, or from the root. Every run goes through *Build Doctor*.
+- **Your own goals:** save a goal with a name, a target, profiles and placeholders, for yourself or shared with your team through Git.
+- **Run and debug tests with Maven:** a class, a method or a package, with Surefire or Failsafe.
+- **Terminal in the module:** open it in the right directory, or copy the command.
 - **Maven 4.0.0:** full support once the final version is out. Until then, CI also tries newer release candidates.
 - **Remaining gaps from the measurement:** old mocking libraries on a newer JDK, wrong toolchains, and programs such as `gcloud` or ProGuard that fail without a clear message. They get a rule where a general one is possible.
 - **More rules from real builds:** reports of [wrong or missing diagnoses](https://github.com/BitShiftDev/maven-detective/issues/new?template=misdiagnosis.yml) decide which ones come first.

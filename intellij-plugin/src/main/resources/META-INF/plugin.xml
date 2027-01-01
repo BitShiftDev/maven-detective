@@ -32,6 +32,10 @@
 
     <h3>Dependency X-ray</h3>
     <ul>
+      <li><b>Conflicts, list and tree:</b> the version conflicts of a module rated by risk, every dependency as a list or
+          a tree, reversed to see who brings it in – in the tool window and as a tab in your <code>pom.xml</code>.</li>
+      <li><b>Exclude, remove, set version:</b> see which version applies afterwards, in every affected module,
+          <i>before</i> the POM changes.</li>
       <li><b>Why This Version?</b> Alt+Enter on any dependency shows the decision chain – declaration,
           dependencyManagement, imported BOM, property, nearest-wins path – each step jumps to its POM line.</li>
       <li><b>Conflict matrix:</b> artifact × module for the whole reactor; pin a version in the common parent with one click.</li>
@@ -55,8 +59,8 @@
           <a href="https://github.com/BitShiftDev/maven-detective#maven-extension">Maven extension</a>.</li>
     </ul>
 
-    <p>Maven Detective complements Maven Helper and the Dependency Analyzer: they show you the facts,
-       Maven Detective shows you the cause and the fix.
+    <p><b>Coming from Maven Helper?</b> Conflicts, list and tree with <i>Exclude…</i> are built in, also as a tab in your
+       <code>pom.xml</code>. Running goals from a popup is not part of Maven Detective yet.
        <a href="https://github.com/BitShiftDev/maven-detective">Source, docs and issues on GitHub</a>.</p>
     ]]></description>
 
@@ -64,9 +68,15 @@
     <depends>org.jetbrains.idea.maven</depends>
     <depends>com.intellij.modules.xml</depends>
     <depends>com.intellij.java</depends>
+    <!-- Nur ein Kennzeichen: ohne eigene Wahl bleibt der Tab „Dependencies“ aus, solange Maven Helper aktiv ist -->
+    <depends optional="true" config-file="maven-helper.xml">MavenRunHelper</depends>
 
     <!-- Texte von Aktionen (action.<id>.text/.description) und Oberfläche -->
     <resource-bundle>messages.MavenDetectiveBundle</resource-bundle>
+
+    <extensionPoints>
+        <extensionPoint name="mavenHelper" interface="io.github.bitshiftdev.mavendetective.idea.MavenHelper" dynamic="true"/>
+    </extensionPoints>
 
     <extensions defaultExtensionNs="com.intellij">
         <toolWindow id="Maven Detective"
