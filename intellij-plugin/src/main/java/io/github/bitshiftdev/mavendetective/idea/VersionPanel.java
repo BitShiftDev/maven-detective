@@ -2,11 +2,13 @@ package io.github.bitshiftdev.mavendetective.idea;
 
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.ComboBox;
+import com.intellij.openapi.ui.VerticalFlowLayout;
 import com.intellij.ui.DocumentAdapter;
 import com.intellij.ui.SimpleListCellRenderer;
 import com.intellij.ui.components.JBLabel;
 import com.intellij.util.ui.JBUI;
 import io.github.bitshiftdev.mavendetective.core.Cancellation;
+import io.github.bitshiftdev.mavendetective.core.deps.PlanProblem;
 import io.github.bitshiftdev.mavendetective.core.deps.PomSimulation;
 import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator;
 import org.jetbrains.annotations.NotNull;
@@ -43,6 +45,8 @@ final class VersionPanel extends ChangePanel<VersionPanel.Versions> {
     private static final Pattern FIXED_VERSION = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._+\\-]*");
 
     private final ComboBox<String> versions = new ComboBox<>();
+    /** Warum und wo die gewählte Version nicht festgelegt werden kann; meist leer. */
+    private final JPanel obstacles = new JPanel(new VerticalFlowLayout(VerticalFlowLayout.TOP, 0, JBUI.scale(2), true, false));
     private final Timer delay = new Timer(DELAY_MS, e -> versionChanged());
     /** Getippt, aber noch nicht gerechnet; der Timer selbst gilt schon vor seinem Ereignis als abgelaufen. */
     private boolean typing;
@@ -83,10 +87,13 @@ final class VersionPanel extends ChangePanel<VersionPanel.Versions> {
         choice(text(plan.current() == null ? MavenDetectiveBundle.message("version.unknown", target.ga(), module)
                 : MavenDetectiveBundle.message("version.current", target.ga(), module, plan.current())));
         choice(row);
+        obstacles.setVisible(false);
+        choice(obstacles);
         editor().getDocument().addDocumentListener(new DocumentAdapter() {
             @Override
             protected void textChanged(@NotNull DocumentEvent e) {
                 nothing(MavenDetectiveBundle.message("change.calculating"));   // die Wirkung davor gilt nicht mehr
+                showBlocked(List.of());
                 typing = true;
                 delay.restart();
             }
@@ -111,6 +118,7 @@ final class VersionPanel extends ChangePanel<VersionPanel.Versions> {
     private void versionChanged() {
         delay.stop();
         typing = false;
+        showBlocked(List.of());
         String version = editor().getText().trim();
         if (!FIXED_VERSION.matcher(version).matches()) {
             nothing(MavenDetectiveBundle.message("version.invalid"));
@@ -121,6 +129,18 @@ final class VersionPanel extends ChangePanel<VersionPanel.Versions> {
             UpgradeSimulator.Request request = UpgradeSimulator.Request.artifact(target.groupId(), target.artifactId(), version);
             simulate(simulation -> simulation.setVersion(session.module(), request));
         }
+    }
+
+    @Override
+    protected void showBlocked(@NotNull List<PlanProblem> blocked) {
+        obstacles.removeAll();
+        for (PlanProblem problem : blocked) {
+            for (JComponent line : blockedLines(problem.getReason(), problem.getOpen())) {
+                obstacles.add(line);
+            }
+        }
+        obstacles.setVisible(!blocked.isEmpty());
+        obstacles.revalidate();
     }
 
     private JTextComponent editor() {
@@ -138,7 +158,7 @@ final class VersionPanel extends ChangePanel<VersionPanel.Versions> {
 
     @Override
     @NotNull JComponent preferredFocus() {
-        return versions;
+        return editor();
     }
 
     @Override

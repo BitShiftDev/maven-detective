@@ -14,6 +14,8 @@ import io.github.bitshiftdev.mavendetective.idea.DependencyViews.Kind;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.text.BadLocationException;
 import javax.swing.text.JTextComponent;
 import java.nio.file.Path;
@@ -30,6 +32,7 @@ abstract class ChangeTestCase extends PomFixtureTestCase {
 
     final List<String> opened = new ArrayList<>();
     final List<String> notifications = new ArrayList<>();
+    final JButton button = new JButton();
     Path app;
     /** Baum der Seite; {@code null}: {@link #tree()}. */
     @Nullable DepNode tree;
@@ -119,6 +122,11 @@ abstract class ChangeTestCase extends PomFixtureTestCase {
 
             @Override
             public void changed() {
+            }
+
+            @Override
+            public @NotNull JComponent button() {
+                return button;
             }
         };
     }

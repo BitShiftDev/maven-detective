@@ -30,8 +30,9 @@ import java.util.Set;
  * auf die POM-Texte angewendet ({@link PomEditor}, derselbe Weg wie beim späteren Übernehmen). Dann
  * baut der {@link DependencyResolver} für jedes Modul den Baum einmal mit den alten und einmal mit
  * den neuen POMs, und der Unterschied wird je Modul gezeigt: neue, wegfallende, gehobene und
- * gesenkte Artifacts, geänderte Scopes und neue Konflikte, bei denen eine verlangte höhere Version
- * verliert. Geht nie ins Netz – fehlen POMs der neuen Version lokal, sagt das Ergebnis welche
+ * gesenkte Artifacts, geänderte Scopes und Konflikte, bei denen eine verlangte höhere Version
+ * verliert, getrennt nach neuen und solchen, die es schon gab. Geht nie ins Netz – fehlen POMs der
+ * neuen Version lokal, sagt das Ergebnis welche
  * ({@link PomFetcher} lädt sie auf ausdrücklichen Wunsch).
  */
 public final class UpgradeSimulator {
@@ -214,19 +215,28 @@ public final class UpgradeSimulator {
         }
     }
 
-    /** Ein neuer Konflikt: Ein Artifact verlangt eine höhere Version, als im Classpath landet. */
+    /** Ein Konflikt: Ein Artifact verlangt eine höhere Version, als im Classpath landet. */
     public static final class Risk {
         private final DepNode loser;
+        private final DisplacedVersions.Change change;
+        /** Derselbe Konflikt vor der Änderung; {@code null} bei einem neuen. */
+        private final DisplacedVersions.Displaced previous;
 
-        Risk(DepNode loser) {
+        private Risk(DepNode loser, DisplacedVersions.Change change, DisplacedVersions.Displaced previous) {
             this.loser = loser;
+            this.change = change;
+            this.previous = previous;
         }
 
         public String ga() { return loser.ga(); }
         /** Version, die verlangt wird (und verliert). */
-        public String getWanted() { return loser.getVersion(); }
+        public String getWanted() { return DisplacedVersions.requested(loser); }
         /** Version, die gewinnt. */
         public String getChosen() { return loser.getRelatedVersion(); }
+        /** War die Version, die dieser Verlangende will, vorher nicht verdrängt? Ohne Vergleich ({@link #risks}) immer. */
+        public boolean isNew() { return change == DisplacedVersions.Change.NEW; }
+        /** Bestand der Konflikt schon, und ist er durch die Änderung nicht schlimmer geworden? */
+        public boolean isRemaining() { return change == DisplacedVersions.Change.REMAINS; }
         /** Wer die höhere Version verlangt ({@code g:a:v}). */
         public String getRequester() { return loser.getParent() == null ? "?" : loser.getParent().gav(); }
         public String getPath() { return loser.pathText(); }
@@ -240,8 +250,13 @@ public final class UpgradeSimulator {
             return Texts.t("upgrade.risk", ga(), getRequester(), getWanted(), getChosen());
         }
 
-        String key() {
-            return ga() + "|" + getWanted() + "|" + getChosen() + "|" + getRequester();
+        /** Wie {@link #message()}, davor, was die Änderung an dem Konflikt bewirkt: neu, verschärft oder bleibt. */
+        public String describe() {
+            if (isNew()) {
+                return Texts.t("upgrade.risk.new", message());
+            }
+            return isRemaining() ? Texts.t("upgrade.risk.remains", message())
+                    : Texts.t("upgrade.risk.worse", message(), previous.requested, previous.effective);
         }
     }
 
@@ -252,6 +267,7 @@ public final class UpgradeSimulator {
         private final DepNode after;
         private final List<Delta> deltas = new ArrayList<Delta>();
         private final List<Risk> risks = new ArrayList<Risk>();
+        private final List<Risk> remaining = new ArrayList<Risk>();
         private final List<String> missing = new ArrayList<String>();
         private final List<String> gaps;
         private final boolean truncated;
@@ -284,8 +300,21 @@ public final class UpgradeSimulator {
         /** Simulierter Baum nach der Änderung. */
         public DepNode getAfter() { return after; }
         public List<Delta> getDeltas() { return Collections.unmodifiableList(deltas); }
-        /** Konflikte, die erst durch die Änderung entstehen. */
+        /** Konflikte, die durch die Änderung entstehen oder sich verschärfen: Die geltende Version sinkt, oder die verlangte steigt. */
         public List<Risk> getRisks() { return Collections.unmodifiableList(risks); }
+        /** Konflikte von heute, bei denen sich die Versionen nähern, die geltende aber noch nicht reicht. */
+        public List<Risk> getRemaining() { return Collections.unmodifiableList(remaining); }
+
+        /** So viele von {@link #getRisks()} gab es vorher nicht. */
+        public int countNewRisks() {
+            int n = 0;
+            for (Risk r : risks) {
+                if (r.isNew()) {
+                    n++;
+                }
+            }
+            return n;
+        }
         /** Was für den neuen Baum lokal fehlt (und vorher nicht fehlte). */
         public List<String> getMissing() { return Collections.unmodifiableList(missing); }
         /** Alles, was für den neuen Baum lokal fehlt, auch was heute schon fehlt. */
@@ -331,7 +360,7 @@ public final class UpgradeSimulator {
         Target target = Target.ARTIFACT;
         private final List<Step> steps = new ArrayList<Step>();
         private final List<ModuleResult> modules = new ArrayList<ModuleResult>();
-        final List<String> problems = new ArrayList<String>();
+        final List<PlanProblem> problems = new ArrayList<PlanProblem>();
         private final Set<String> missing = new LinkedHashSet<String>();
         private final Set<String> currentVersions = new LinkedHashSet<String>();
 
@@ -345,7 +374,9 @@ public final class UpgradeSimulator {
         public List<Step> getSteps() { return Collections.unmodifiableList(steps); }
         public List<ModuleResult> getModules() { return Collections.unmodifiableList(modules); }
         /** Was sich nicht planen oder anwenden ließ. */
-        public List<String> getProblems() { return Collections.unmodifiableList(problems); }
+        public List<String> getProblems() { return PlanProblem.texts(problems); }
+        /** Wie {@link #getProblems()}, mit der Stelle in der POM. */
+        public List<PlanProblem> getPlanProblems() { return Collections.unmodifiableList(problems); }
         /** Was für den neuen Baum lokal fehlt (Koordinaten zuerst); leer = Simulation vollständig. */
         public List<String> getMissing() { return new ArrayList<String>(missing); }
         /** Heutige Version(en) – bei Artifacts aus den Bäumen, sonst aus der geänderten Stelle. */
@@ -374,7 +405,7 @@ public final class UpgradeSimulator {
             return out;
         }
 
-        /** Gesenkte Versionen oder neue Konflikte – Grund für Exit-Code 3. */
+        /** Gesenkte Versionen, neue oder verschärfte Konflikte – Grund für Exit-Code 3. */
         public boolean hasRisks() {
             for (ModuleResult m : modules) {
                 if (!m.risks.isEmpty() || m.count(Kind.DOWNGRADED) > 0) {
@@ -424,9 +455,9 @@ public final class UpgradeSimulator {
 
         PomSimulation.Result simulated = simulation.applySteps(steps.values());
         result.steps.addAll(simulated.getSteps());
-        result.problems.addAll(simulated.getProblems());
+        result.problems.addAll(simulated.getPlanProblems());
         if (result.steps.isEmpty() && !steps.isEmpty() && result.problems.isEmpty()) {
-            result.problems.add(Texts.t("upgrade.up.to.date", request.label(), request.version));
+            result.problems.add(PlanProblem.of(Texts.t("upgrade.up.to.date", request.label(), request.version)));
         }
         for (ModuleResult m : simulated.getModules()) {
             result.missing.addAll(m.missing);
@@ -502,12 +533,12 @@ public final class UpgradeSimulator {
                 m.deltas.add(new Delta(Kind.REMOVED, e.getValue(), null));
             }
         }
-        Set<String> oldRisks = new HashSet<String>();
-        for (Risk r : risks(m.before)) {
-            oldRisks.add(r.key());
-        }
-        for (Risk r : risks(m.after)) {
-            if (!oldRisks.contains(r.key())) {
+        DisplacedVersions displaced = DisplacedVersions.of(m.before);
+        for (DepNode loser : DisplacedVersions.highest(losers(m.after))) {
+            Risk r = new Risk(loser, displaced.change(loser), displaced.get(loser));
+            if (r.isRemaining()) {
+                m.remaining.add(r);
+            } else if (r.change != DisplacedVersions.Change.NONE) {
                 m.risks.add(r);
             }
         }
@@ -540,19 +571,32 @@ public final class UpgradeSimulator {
      */
     public static List<Risk> risks(DepNode root) {
         List<Risk> out = new ArrayList<Risk>();
+        for (DepNode loser : losers(root)) {
+            out.add(new Risk(loser, DisplacedVersions.Change.NEW, null));
+        }
+        return out;
+    }
+
+    private static List<DepNode> losers(DepNode root) {
+        List<DepNode> out = new ArrayList<DepNode>();
         List<DepNode> level = new ArrayList<DepNode>(root.getChildren());
         for (int guard = 0; !level.isEmpty() && guard < 100; guard++) {
             List<DepNode> next = new ArrayList<DepNode>();
             for (DepNode n : level) {
-                if (n.getState() == DepNode.State.CONFLICT && n.getRelatedVersion() != null && n.getVersion() != null
-                        && MavenVersion.compare(n.getVersion(), n.getRelatedVersion()) > 0) {
-                    out.add(new Risk(n));
+                if (isLoser(n)) {
+                    out.add(n);
                 }
                 next.addAll(n.getChildren());
             }
             level = next;
         }
         return out;
+    }
+
+    /** Zeigt der Baum hier einen Konflikt, den die niedrigere Version gewonnen hat? */
+    static boolean isLoser(DepNode n) {
+        return n.getState() == DepNode.State.CONFLICT && n.getRelatedVersion() != null && n.getVersion() != null
+                && MavenVersion.compare(n.getVersion(), n.getRelatedVersion()) > 0;
     }
 
     /** Wie weit weicht der simulierte heutige Baum vom echten ab? {@code null} = gar nicht. */

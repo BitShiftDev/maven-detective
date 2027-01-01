@@ -26,6 +26,7 @@ import com.intellij.ui.table.JBTable;
 import com.intellij.util.ui.JBUI;
 import io.github.bitshiftdev.mavendetective.core.Cancellation;
 import io.github.bitshiftdev.mavendetective.core.deps.DepNode;
+import io.github.bitshiftdev.mavendetective.core.deps.PlanProblem;
 import io.github.bitshiftdev.mavendetective.core.deps.PomFetcher;
 import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator;
 import io.github.bitshiftdev.mavendetective.core.env.BuildSetup;
@@ -66,7 +67,7 @@ import static io.github.bitshiftdev.mavendetective.idea.ui.Html.esc;
  * und Zielversion (Vorschläge aus dem lokalen Repository mit Markern neuer/älter/Major-Sprung) wählen,
  * „Simulieren“ zeigt je Modul, was sich im Baum ändert – bevor die POM angefasst wird. Oben die
  * Stellen, die geändert würden (mit Sprung), in der Tabelle die Unterschiede, darunter Pfade,
- * Hinweise und neue Konflikte. „Übernehmen“ schreibt genau diese Änderungen (ein Undo-Schritt),
+ * Hinweise und Konflikte. „Übernehmen“ schreibt genau diese Änderungen (ein Undo-Schritt),
  * „Fehlende POMs laden“ holt mit Maven, was für die neue Version lokal fehlt – der einzige
  * Netzzugriff in Modul A und nur auf Klick. Das Ergebnis öffnet zusätzlich als Editor-Tab ({@link UpgradeResultEditor}):
  * POM-Änderung im Diff-Viewer, Baum-Unterschied darunter.
@@ -560,6 +561,9 @@ public final class UpgradeSimulatorPanel extends DetectivePanel {
                 for (UpgradeSimulator.Risk k : m.getRisks()) {
                     rows.add(new Row(m, null, k));
                 }
+                for (UpgradeSimulator.Risk k : m.getRemaining()) {
+                    rows.add(new Row(m, null, k));
+                }
             }
         }
         model.set(rows);
@@ -615,8 +619,15 @@ public final class UpgradeSimulatorPanel extends DetectivePanel {
             }
             sb.append("</ol>");
         }
-        for (String p : res.getProblems()) {
-            sb.append("<p>⚠ ").append(esc(p)).append("</p>");
+        for (PlanProblem p : res.getPlanProblems()) {
+            sb.append("<p>⚠ ");
+            if (p.getOpen() == null) {
+                sb.append(esc(p.getText()));
+            } else {
+                sb.append(esc(p.getReason())).append(" – ")
+                        .append(Html.pomLink(p.getOpen().param("file"), Integer.parseInt(p.getOpen().param("line"))));
+            }
+            sb.append("</p>");
         }
         if (!res.isComplete()) {
             List<String> m = res.getMissing();
@@ -637,7 +648,7 @@ public final class UpgradeSimulatorPanel extends DetectivePanel {
                 }
                 sb.append("</ul>");
             } else {
-                sb.append("<p>").append(MavenDetectiveBundle.message("upgrade.detail.risk", esc(row.module.getName()), esc(row.risk.message())))
+                sb.append("<p>").append(MavenDetectiveBundle.message("upgrade.detail.risk", esc(row.module.getName()), esc(row.risk.describe())))
                         .append("</p><p>").append(MavenDetectiveBundle.message("detail.path")).append(" ").append(esc(row.risk.getPath())).append("</p>");
             }
         }
@@ -681,7 +692,7 @@ public final class UpgradeSimulatorPanel extends DetectivePanel {
         return field.getText().trim();
     }
 
-    /** Eine Tabellenzeile: Änderung im Baum oder neuer Konflikt. */
+    /** Eine Tabellenzeile: Änderung im Baum oder Konflikt. */
     private record Row(UpgradeSimulator.ModuleResult module, UpgradeSimulator.@Nullable Delta delta, UpgradeSimulator.@Nullable Risk risk) {
     }
 
@@ -718,7 +729,7 @@ public final class UpgradeSimulatorPanel extends DetectivePanel {
             }
             if (r.risk != null) {
                 return switch (columnIndex) {
-                    case 1 -> "!";
+                    case 1 -> UpgradeLabels.symbol(r.risk);
                     case 2 -> r.risk.ga();
                     case 3 -> MavenDetectiveBundle.message("upgrade.cell.wanted", r.risk.getWanted());
                     case 4 -> MavenDetectiveBundle.message("upgrade.cell.chosen", r.risk.getChosen());
@@ -754,12 +765,12 @@ public final class UpgradeSimulatorPanel extends DetectivePanel {
         @Override
         protected void customizeCellRenderer(@NotNull JTable t, @Nullable Object value, boolean selected, boolean focus, int row, int column) {
             Row r = model.rows.get(t.convertRowIndexToModel(row));
-            boolean risky = r.risk != null || r.delta.getKind() == UpgradeSimulator.Kind.DOWNGRADED;
+            boolean risky = r.risk != null && !r.risk.isRemaining() || r.delta != null && r.delta.getKind() == UpgradeSimulator.Kind.DOWNGRADED;
             if (risky && !selected) {
                 setBackground(DetectiveColors.ERROR_BACKGROUND);
             }
             SimpleTextAttributes attrs = column == 1
-                    ? r.delta != null ? UpgradeLabels.symbolAttributes(r.delta.getKind()) : UpgradeLabels.riskAttributes()
+                    ? r.delta != null ? UpgradeLabels.symbolAttributes(r.delta.getKind()) : UpgradeLabels.symbolAttributes(r.risk)
                     : r.delta != null && r.delta.getKind() == UpgradeSimulator.Kind.REMOVED
                     ? risky && !selected ? new SimpleTextAttributes(SimpleTextAttributes.STYLE_PLAIN, DetectiveColors.TINTED_SECONDARY)
                     : SimpleTextAttributes.GRAYED_ATTRIBUTES
@@ -768,7 +779,7 @@ public final class UpgradeSimulatorPanel extends DetectivePanel {
             if (r.delta != null) {
                 setToolTipText(r.delta.message());
             } else {
-                setToolTipText(r.risk.message());
+                setToolTipText(r.risk.describe());
             }
         }
     }

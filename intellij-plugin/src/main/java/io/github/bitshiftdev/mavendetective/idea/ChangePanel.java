@@ -10,9 +10,11 @@ import com.intellij.ui.components.JBScrollPane;
 import com.intellij.util.ui.JBFont;
 import com.intellij.util.ui.JBUI;
 import io.github.bitshiftdev.mavendetective.core.Cancellation;
+import io.github.bitshiftdev.mavendetective.core.deps.PlanProblem;
 import io.github.bitshiftdev.mavendetective.core.deps.PomSimulation;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
 import io.github.bitshiftdev.mavendetective.idea.ui.DetectiveColors;
+import io.github.bitshiftdev.mavendetective.idea.ui.FocusHandover;
 import io.github.bitshiftdev.mavendetective.idea.ui.Html;
 import io.github.bitshiftdev.mavendetective.idea.ui.HtmlView;
 import io.github.bitshiftdev.mavendetective.idea.ui.Locations;
@@ -23,9 +25,12 @@ import org.jetbrains.annotations.Nullable;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.ScrollPaneConstants;
+import javax.swing.SwingUtilities;
 import java.awt.BorderLayout;
+import java.awt.Font;
 import java.awt.event.ActionListener;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
 
@@ -46,6 +51,9 @@ abstract class ChangePanel<P> implements Disposable {
 
         /** {@link #change()} hat sich geändert. */
         void changed();
+
+        /** Knopf, der den Fokus bekommt, wenn es im Inhalt nichts zu wählen gibt; {@code null}, wenn der Dialog zu ist. */
+        @Nullable JComponent button();
     }
 
     /**
@@ -80,6 +88,7 @@ abstract class ChangePanel<P> implements Disposable {
     private final JPanel choices = new JPanel(new VerticalFlowLayout(VerticalFlowLayout.TOP, 0, JBUI.scale(2), true, false));
     private final JPanel notes = new JPanel(new VerticalFlowLayout(VerticalFlowLayout.TOP, 0, JBUI.scale(4), true, false));
     private final HtmlView effect;
+    private final FocusHandover focus = new FocusHandover(root, this::focusTarget);
     private @Nullable PomSession session;
     private @Nullable SimulatedChange change;
 
@@ -126,7 +135,7 @@ abstract class ChangePanel<P> implements Disposable {
     /** Zeigt {@code plan} an und rechnet die erste Wirkung aus. */
     protected abstract void show(@NotNull P plan, @NotNull PomSession session);
 
-    /** Wer den Fokus bekommt; {@code null}, wenn es nichts zu wählen gibt. */
+    /** Womit der Nutzer wählt; {@code null}, wenn es nichts zu wählen gibt. */
     abstract @Nullable JComponent preferredFocus();
 
     /** Liest die POMs und zeigt danach das Angebot; einmal am Ende des Konstruktors aufrufen. */
@@ -143,11 +152,29 @@ abstract class ChangePanel<P> implements Disposable {
             if (opened == null) {
                 choice(text(MavenDetectiveBundle.message("change.unreadable")));
                 say("");
+                focus.ready();
                 return;
             }
             session = opened.session();
             show(opened.plan(), opened.session());
+            if (preferredFocus() != null || !background.isRunning()) {
+                focus.ready();
+            }
         }, this::failed);
+    }
+
+    private @Nullable JComponent focusTarget() {
+        JComponent preferred = preferredFocus();
+        // Ohne lesbare POM gibt es auch das Feld nicht, mit dem sonst gewählt wird
+        return preferred == null || !SwingUtilities.isDescendingFrom(preferred, root) ? host.button() : preferred;
+    }
+
+    /**
+     * Wer den Fokus bekommt, wenn der Dialog sich öffnet; solange noch gelesen wird, der Inhalt als Platzhalter.
+     * {@code null}, wenn der Dialog zu ist.
+     */
+    final @Nullable JComponent initialFocus() {
+        return focus.initial();
     }
 
     @NotNull JComponent component() {
@@ -171,10 +198,17 @@ abstract class ChangePanel<P> implements Disposable {
         }
         nothing(MavenDetectiveBundle.message("change.calculating"));
         background.run(c -> current.change(work.apply(current.simulation(c)), target.ga()), result -> {
-            effect.show(EffectText.html(result.effect()));
+            boolean impossible = result.texts().isEmpty() && !result.blocked().isEmpty();
+            effect.show(impossible ? Html.esc(MavenDetectiveBundle.message("remove.impossible")) : EffectText.html(result.effect()));
             change = result.texts().isEmpty() ? null : result;
+            showBlocked(result.blocked());
             host.changed();
+            focus.ready();
         }, this::failed);
+    }
+
+    /** Die heutige Wahl ist ausgerechnet; {@code blocked} sind die Stellen, an denen sie scheitert, meist keine. */
+    protected void showBlocked(@NotNull List<PlanProblem> blocked) {
     }
 
     /** Die POMs; erst vorhanden, wenn {@link #show} aufgerufen wird. */
@@ -202,6 +236,7 @@ abstract class ChangePanel<P> implements Disposable {
             choices.removeAll();
             refreshed();
         }
+        focus.ready();
     }
 
     protected final void choice(@NotNull JComponent line) {
@@ -222,11 +257,19 @@ abstract class ChangePanel<P> implements Disposable {
 
     /** Warum sich eine Stelle nicht ändern lässt, mit Link dorthin, wenn es die Datei gibt. */
     protected final void blocked(@Nls @NotNull String reason, @Nullable FixAction open) {
-        detail(secondary(reason));
-        if (open != null) {
-            String location = Locations.of(open.param("file"), Integer.parseInt(open.param("line")));
-            detail(new ActionLink(MavenDetectiveBundle.message("change.open"), (ActionListener) e -> host.open(location)));
+        for (JComponent line : blockedLines(reason, open)) {
+            detail(line);
         }
+    }
+
+    /** Die Zeilen von {@link #blocked}. */
+    protected final @NotNull List<JComponent> blockedLines(@Nls @NotNull String reason, @Nullable FixAction open) {
+        if (open == null) {
+            return List.of(secondary(reason));
+        }
+        String location = Locations.of(open.param("file"), Integer.parseInt(open.param("line")));
+        return List.of(secondary(reason),
+                new ActionLink(MavenDetectiveBundle.message("change.open"), (ActionListener) e -> host.open(location)));
     }
 
     private void refreshed() {
@@ -235,16 +278,24 @@ abstract class ChangePanel<P> implements Disposable {
     }
 
     protected static @NotNull JComponent text(@Nls @NotNull String text) {
-        return DiagnosisCard.text(text, JBFont.label());
+        return explanation(text, JBFont.label());
     }
 
     protected static @NotNull JComponent secondary(@Nls @NotNull String text) {
-        JComponent area = DiagnosisCard.text(text, JBFont.small());
+        JComponent area = explanation(text, JBFont.small());
         area.setForeground(DetectiveColors.SECONDARY);
+        return area;
+    }
+
+    /** Text, der nur erklärt: Tab hält dort nicht. */
+    static @NotNull JComponent explanation(@Nls @NotNull String text, @NotNull Font font) {
+        JComponent area = DiagnosisCard.text(text, font);
+        area.setFocusable(false);
         return area;
     }
 
     @Override
     public void dispose() {
+        focus.close();
     }
 }

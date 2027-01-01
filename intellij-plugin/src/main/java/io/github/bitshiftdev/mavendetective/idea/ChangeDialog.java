@@ -8,6 +8,7 @@ import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import javax.swing.JButton;
 import javax.swing.JComponent;
 import java.util.function.Function;
 
@@ -41,6 +42,12 @@ final class ChangeDialog extends DialogWrapper {
             @Override
             public void changed() {
                 ChangeDialog.this.changed();
+            }
+
+            @Override
+            public @Nullable JComponent button() {
+                JButton ok = getButton(getOKAction());
+                return ok != null && ok.isEnabled() ? ok : getButton(getCancelAction());
             }
         });
         Disposer.register(getDisposable(), panel);
@@ -99,6 +106,10 @@ final class ChangeDialog extends DialogWrapper {
         setOKActionEnabled(change != null);
     }
 
+    @NotNull ChangePanel<?> panel() {
+        return panel;
+    }
+
     @Override
     protected @NotNull JComponent createCenterPanel() {
         return panel.component();
@@ -106,7 +117,7 @@ final class ChangeDialog extends DialogWrapper {
 
     @Override
     public @Nullable JComponent getPreferredFocusedComponent() {
-        return panel.preferredFocus();
+        return panel.initialFocus();
     }
 
     @Override

@@ -34,8 +34,17 @@ final class ReverseTreeView implements DependencyView {
     /** So viele Treffer klappt eine Suche höchstens auf. */
     static final int MAX_OPENED = DependencyTreeSearch.MAX_OPENED;
 
+    private static final int NO_TOGGLE = 0;
+
     private final Object root = new Object();
-    private final Tree tree = new Tree(new LazyTreeModel(root, n -> List.of(), n -> true));
+    private final Tree tree = new Tree(new LazyTreeModel(root, n -> List.of(), n -> true)) {
+        /** Der Doppelklick springt zur Stelle im Baum; klappte er auch, änderte er zugleich diese Ansicht. */
+        @Override
+        public int getToggleClickCount() {
+            int clicks = super.getToggleClickCount();
+            return clicks == 2 ? NO_TOGGLE : clicks;
+        }
+    };
     private final OpenBranches branches = new OpenBranches();
     private final Function<DepNode, @Nls String> size;
     private @Nullable VisibleDependencies shown;

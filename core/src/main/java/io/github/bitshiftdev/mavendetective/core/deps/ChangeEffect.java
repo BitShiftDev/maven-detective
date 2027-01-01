@@ -13,14 +13,12 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Was eine Änderung an den POMs für ein Artifact und den Rest des Classpath bedeutet, in Worten und je Modul: zuerst
- * das Artifact selbst, dann was sich sonst ändert, neue riskante Konflikte und was dem Ergebnis fehlt.
+ * das Artifact selbst, dann was sich sonst ändert, riskante Konflikte und was dem Ergebnis fehlt.
  */
 public final class ChangeEffect {
 
@@ -35,8 +33,10 @@ public final class ChangeEffect {
         RESULT,
         /** Ein anderes Artifact fällt weg, kommt dazu oder ändert sich. */
         CHANGE,
-        /** Ein neuer riskanter Konflikt oder etwas, das sich nicht anwenden ließ. */
+        /** Ein riskanter Konflikt, der entsteht oder sich verschärft, oder etwas, das sich nicht anwenden ließ. */
         RISK,
+        /** Ein Konflikt von heute, den die Änderung nicht löst, aber auch nicht verschärft. */
+        REMAINING,
         /** Warum das Ergebnis unvollständig oder unsicher ist. */
         GAP
     }
@@ -86,8 +86,8 @@ public final class ChangeEffect {
      */
     public static ChangeEffect of(PomSimulation.Result result, PomFile module, String ga) {
         ChangeEffect effect = new ChangeEffect();
-        for (String problem : result.getProblems()) {
-            effect.general.add(new Line(Kind.RISK, problem));
+        for (PlanProblem problem : result.getPlanProblems()) {
+            effect.general.add(new Line(Kind.RISK, problem.getReason()));
             effect.risky = true;
         }
         for (Step step : result.getSteps()) {
@@ -132,7 +132,7 @@ public final class ChangeEffect {
     /** Dem Ergebnis fehlen POMs, oder ein Baum war zu groß. */
     public boolean isIncomplete() { return incomplete; }
 
-    /** Es entsteht ein neuer riskanter Konflikt, oder ein Schritt ließ sich nicht anwenden. */
+    /** Ein riskanter Konflikt entsteht oder verschärft sich, oder ein Schritt ließ sich nicht anwenden. */
     public boolean isRisky() { return risky; }
 
     /** @param request Version, die in diesem Modul gelten soll; {@code null}, wenn hier keine gewünscht ist */
@@ -157,13 +157,16 @@ public final class ChangeEffect {
                 lines.add(new Line(Kind.CHANGE, d.message()));
             }
         }
-        for (String below : newlyBelowRequested(m, ga)) {
-            lines.add(new Line(Kind.RISK, below));
-            risky = true;
+        for (Line below : belowRequested(m, ga)) {
+            lines.add(below);
+            risky |= below.kind == Kind.RISK;
         }
         for (Risk r : m.getRisks()) {
-            lines.add(new Line(Kind.RISK, Texts.t("effect.risk", r.message())));
+            lines.add(new Line(Kind.RISK, r.describe()));
             risky = true;
+        }
+        for (Risk r : m.getRemaining()) {
+            lines.add(new Line(Kind.REMAINING, r.describe()));
         }
         if (!m.getGaps().isEmpty()) {
             lines.add(new Line(Kind.GAP, Texts.t("effect.incomplete", m.getGaps().size(), named(m.getGaps()))));
@@ -198,23 +201,31 @@ public final class ChangeEffect {
 
     /**
      * Stellen, an denen das {@code dependencyManagement} das Artifact nach der Änderung unter die verlangte Version
-     * drückt. Im Baum fallen sie nicht auf: Dort steht nur die verwaltete Version, kein Konflikt.
+     * drückt. Im Baum fallen sie nicht auf: Dort steht nur die verwaltete Version, kein Konflikt. Gab es dieselbe
+     * Stelle schon, zählt sie wie bei {@link Risk}.
      */
-    private static Set<String> newlyBelowRequested(ModuleResult m, String ga) {
-        Set<String> after = belowRequested(m.getAfter(), ga);
-        after.removeAll(belowRequested(m.getBefore(), ga));
-        return after;
-    }
-
-    private static Set<String> belowRequested(DepNode root, String ga) {
+    private static List<Line> belowRequested(ModuleResult m, String ga) {
         int colon = ga.indexOf(':');
-        Set<String> out = new LinkedHashSet<String>();
-        for (DepNode n : root.findAll(ga.substring(0, colon), ga.substring(colon + 1))) {
+        List<DepNode> below = new ArrayList<DepNode>();
+        for (DepNode n : m.getAfter().findAll(ga.substring(0, colon), ga.substring(colon + 1))) {
             String wanted = n.getPremanagedVersion();
-            String used = n.getState() == DepNode.State.CONFLICT ? n.getRelatedVersion() : n.getVersion();
-            if (wanted != null && used != null && n.depth() > 1 && MavenVersion.compare(wanted, used) > 0) {
-                out.add(Texts.t("effect.below", ga, used, n.getParent().gav(), wanted));
+            String used = DisplacedVersions.effective(n);
+            // Konflikte, die der Baum zeigt, stehen schon unter den riskanten
+            if (wanted != null && used != null && n.depth() > 1 && MavenVersion.compare(wanted, used) > 0
+                    && !UpgradeSimulator.isLoser(n)) {
+                below.add(n);
             }
+        }
+        DisplacedVersions before = DisplacedVersions.of(m.getBefore());
+        List<Line> out = new ArrayList<Line>();
+        for (DepNode n : DisplacedVersions.highest(below)) {
+            DisplacedVersions.Change change = before.change(n);
+            if (change == DisplacedVersions.Change.NONE) {
+                continue;
+            }
+            boolean remains = change == DisplacedVersions.Change.REMAINS;
+            out.add(new Line(remains ? Kind.REMAINING : Kind.RISK, Texts.t(remains ? "effect.below.remains" : "effect.below",
+                    ga, DisplacedVersions.effective(n), n.getParent().gav(), n.getPremanagedVersion())));
         }
         return out;
     }

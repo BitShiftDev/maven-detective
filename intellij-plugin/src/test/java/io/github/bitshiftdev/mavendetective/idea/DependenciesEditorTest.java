@@ -366,6 +366,26 @@ public class DependenciesEditorTest extends FileEditorManagerTestCase {
         assertEquals(State.LOADED, state(page));
     }
 
+    public void testNichtLesbarePomNenntDenAltenStandBisZumNeuladen() throws Exception {
+        importModules("", "app");
+        String pom = Files.readString(files.pom("app"));
+        DependenciesPanel page = select(open("app"));
+        page.views().switchTo(Kind.LIST);
+        assertEquals("", page.views().staleText());
+
+        Files.writeString(files.pom("app"), "<project>");
+        IdeCaches.clear();
+        imported();
+        settle(page);
+        assertEquals("Die POM ist nicht lesbar. Zu sehen ist der Stand vom letzten erfolgreichen Import.", page.views().staleText());
+
+        Files.writeString(files.pom("app"), pom);
+        IdeCaches.clear();
+        imported();
+        settle(page);
+        assertEquals("", page.views().staleText());
+    }
+
     public void testPomOhneModulSagtDas() {
         importModules("", "app");
         DependenciesPanel page = select(open("web"));

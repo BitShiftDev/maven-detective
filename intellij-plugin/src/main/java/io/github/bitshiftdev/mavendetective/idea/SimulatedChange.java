@@ -1,6 +1,7 @@
 package io.github.bitshiftdev.mavendetective.idea;
 
 import io.github.bitshiftdev.mavendetective.core.deps.ChangeEffect;
+import io.github.bitshiftdev.mavendetective.core.deps.PlanProblem;
 import io.github.bitshiftdev.mavendetective.core.deps.PomSimulation;
 import io.github.bitshiftdev.mavendetective.core.deps.UpgradeSimulator;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
@@ -14,11 +15,13 @@ import java.util.Map;
 /**
  * Änderungen an POMs, deren Wirkung schon feststeht, aber noch nicht geschrieben ist.
  *
- * @param fixes  was zu ändern ist
- * @param texts  je POM der Text, mit dem die Wirkung berechnet wurde
- * @param effect Wirkung in Worten
+ * @param fixes   was zu ändern ist
+ * @param texts   je POM der Text, mit dem die Wirkung berechnet wurde
+ * @param effect  Wirkung in Worten
+ * @param blocked Stellen, die geändert werden müssten, aber nicht automatisch geändert werden
  */
-record SimulatedChange(@NotNull List<FixAction> fixes, @NotNull Map<Path, String> texts, @NotNull ChangeEffect effect) {
+record SimulatedChange(@NotNull List<FixAction> fixes, @NotNull Map<Path, String> texts, @NotNull ChangeEffect effect,
+                       @NotNull List<PlanProblem> blocked) {
 
     /** Schritte, die nichts bewirken oder sich nicht anwenden lassen, entfallen. */
     static @NotNull SimulatedChange of(@NotNull PomSimulation.Result result, @NotNull ChangeEffect effect) {
@@ -26,7 +29,13 @@ record SimulatedChange(@NotNull List<FixAction> fixes, @NotNull Map<Path, String
         for (UpgradeSimulator.Step step : result.getSteps()) {
             fixes.add(step.getFix());
         }
-        return new SimulatedChange(fixes, result.getTexts(), effect);
+        List<PlanProblem> blocked = new ArrayList<>();
+        for (PlanProblem problem : result.getPlanProblems()) {
+            if (problem.getOpen() != null) {
+                blocked.add(problem);
+            }
+        }
+        return new SimulatedChange(fixes, result.getTexts(), effect, blocked);
     }
 
     /** Erscheint die Vorschau auch dann, wenn der Nutzer sie abgeschaltet hat? */

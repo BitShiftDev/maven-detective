@@ -74,7 +74,7 @@ final class MisdiagnosisDialog extends DialogWrapper {
                 .addLabeledComponent(MavenDetectiveBundle.message("misdiagnosis.detected"), new javax.swing.JLabel(detected))
                 .addLabeledComponent(MavenDetectiveBundle.message("misdiagnosis.correct"), rule)
                 .addLabeledComponent(MavenDetectiveBundle.message("misdiagnosis.note"), noteScroll, true)
-                .addComponent(DiagnosisCard.text(MavenDetectiveBundle.message("misdiagnosis.hint"), com.intellij.util.ui.JBFont.small()))
+                .addComponent(ChangePanel.explanation(MavenDetectiveBundle.message("misdiagnosis.hint"), com.intellij.util.ui.JBFont.small()))
                 .getPanel();
         form.setPreferredSize(JBUI.size(460, 240));
         return form;

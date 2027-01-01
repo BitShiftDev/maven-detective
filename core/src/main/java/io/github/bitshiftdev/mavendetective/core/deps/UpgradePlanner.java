@@ -15,6 +15,7 @@ import io.github.bitshiftdev.mavendetective.core.pom.PomFile;
 import io.github.bitshiftdev.mavendetective.core.pom.PomLocator;
 
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -39,7 +40,8 @@ final class UpgradePlanner {
     private final Map<Path, DependencyResolver.Tree> before;
     private final Result result;
     private final Map<String, Step> steps;
-    private final Set<String> problems = new LinkedHashSet<String>();
+    /** Je Satz einmal: Viele Module können dieselbe Stelle benutzen. */
+    private final Map<String, PlanProblem> problems = new LinkedHashMap<String, PlanProblem>();
     /** Mindestens ein Modul hat die Zielversion schon. */
     private boolean upToDate;
 
@@ -65,10 +67,10 @@ final class UpgradePlanner {
         } else {
             planArtifact();
         }
-        result.problems.addAll(problems);
+        result.problems.addAll(problems.values());
         if (steps.isEmpty() && problems.isEmpty()) {
-            result.problems.add(upToDate ? Texts.t("upgrade.up.to.date", request.label(), request.getVersion())
-                    : Texts.t("upgrade.not.found", request.label()));
+            result.problems.add(PlanProblem.of(upToDate ? Texts.t("upgrade.up.to.date", request.label(), request.getVersion())
+                    : Texts.t("upgrade.not.found", request.label())));
         }
     }
 
@@ -86,6 +88,13 @@ final class UpgradePlanner {
             top = p;
         }
         return top;
+    }
+
+    /** @param reason wie {@code text}, aber ohne Pfad */
+    private void problem(PomFile pom, int line, String text, String reason) {
+        if (!problems.containsKey(text)) {
+            problems.put(text, PlanProblem.at(pom, line, request.label(), text, reason));
+        }
     }
 
     private void add(FixAction fix, String reason) {
@@ -115,13 +124,27 @@ final class UpgradePlanner {
     /**
      * Steht die Angabe in einem Profil des Projekts? Dann gewinnt sie gegen alles, was außerhalb geändert würde, und
      * {@link PomEditor} ändert nichts in Profilen: Der Plan nennt nur die Stelle.
+     *
+     * @param reason wie im Plan, aber ohne Pfad
      */
-    private boolean inProfile(PomFile file, String profile, String what) {
+    private boolean inProfile(PomFile file, String profile, int line, String what, String reason) {
         if (profile == null || !isProject(file)) {
             return false;
         }
-        problems.add(Texts.t("upgrade.in.profile", what, profile, file.getFile()));
+        problem(file, line, Texts.t("upgrade.in.profile", what, profile, file.getFile()), reason);
         return true;
+    }
+
+    private boolean inProfile(PropertyOrigin property) {
+        String name = "${" + property.name + "}";
+        return property.pom != null && inProfile(property.pom, property.profile, property.line, name,
+                Texts.t("upgrade.blocked.profile.property", name, property.profile, property.pom.getArtifactId()));
+    }
+
+    /** Ein Eintrag im {@code dependencyManagement}, auch der Import eines BOMs. */
+    private boolean inProfile(PomFile file, PomFile.Dep managed, String what) {
+        return inProfile(file, managed.getProfile(), managed.getLine(), what,
+                Texts.t("upgrade.blocked.profile.managed", managed.getProfile(), file.getArtifactId()));
     }
 
     /**
@@ -138,7 +161,7 @@ final class UpgradePlanner {
         if (o == null || o.pom == null) {
             return false;
         }
-        if (inProfile(o.pom, o.profile, "${" + name + "}")) {
+        if (inProfile(o)) {
             return true;
         }
         if (isProject(o.pom)) {
@@ -153,7 +176,7 @@ final class UpgradePlanner {
         boolean defined = false;
         for (PomFile p : poms) {
             PropertyOrigin used = locator.model(p).property(request.getProperty());
-            if (used != null && inProfile(used.pom, used.profile, "${" + request.getProperty() + "}")) {
+            if (used != null && inProfile(used)) {
                 defined = true;
                 continue;
             }
@@ -175,7 +198,8 @@ final class UpgradePlanner {
             }
         }
         if (tops.isEmpty()) {
-            problems.add(Texts.t("upgrade.property.undefined", "${" + request.getProperty() + "}"));
+            String text = Texts.t("upgrade.property.undefined", "${" + request.getProperty() + "}");
+            problems.put(text, PlanProblem.of(text));
         }
     }
 
@@ -188,7 +212,8 @@ final class UpgradePlanner {
             found = true;
             String v = p.getParentVersion();
             if (v != null && v.contains("${")) {
-                problems.add(Texts.t("upgrade.parent.expression", p.getFile(), v));
+                problem(p, p.getParentLine(), Texts.t("upgrade.parent.expression", p.getFile(), v),
+                        Texts.t("upgrade.parent.expression", p.getArtifactId(), v));
                 continue;
             }
             setVersion(p, "parent", request.ga(), v, Texts.t("upgrade.reason.parent", p.getArtifactId()));
@@ -209,15 +234,17 @@ final class UpgradePlanner {
                 if (viaProperty(module, model, s.declaration.getVersion(), s.version.value, what)) {
                     continue;
                 }
-                if (inProfile(s.declaredIn, s.declaration.getProfile(), what)) {
+                if (inProfile(s.declaredIn, s.declaration, what)) {
                     continue;
                 }
                 if (isProject(s.declaredIn) && s.declaration.getVersion() != null && !s.declaration.getVersion().contains("${")) {
                     setVersion(s.declaredIn, "dependencyManagement", request.ga(), s.version.value, what);
                 } else if (isProject(s.declaredIn)) {
-                    problems.add(Texts.t("upgrade.bom.expression", what, s.declaration.getVersion()));
+                    String text = Texts.t("upgrade.bom.expression", what, s.declaration.getVersion());
+                    problem(s.declaredIn, s.declaration.getLine(), text, text);
                 } else {
-                    problems.add(Texts.t("upgrade.bom.outside", what, s.version.value));
+                    String text = Texts.t("upgrade.bom.outside", what, s.version.value);
+                    problem(s.declaredIn, s.declaration.getLine(), text, text);
                 }
             }
         }
@@ -238,7 +265,7 @@ final class UpgradePlanner {
             String current = inc != null ? inc.getVersion() : declared != null || managed != null
                     ? model.versionOf(declared != null ? declared.dep : managed.dep) : null;
             if (request.isPin()) {
-                if (managed != null && inProfile(managed.declaredIn, managed.dep.getProfile(),
+                if (managed != null && inProfile(managed.declaredIn, managed.dep,
                         Texts.t("upgrade.reason.managed", managed.declaredIn.getArtifactId()))) {
                     continue;
                 }
@@ -254,7 +281,7 @@ final class UpgradePlanner {
             } else if (managed != null && managed.via.isEmpty()) {
                 String what = Texts.t("upgrade.reason.managed", managed.declaredIn.getArtifactId());
                 if (viaProperty(module, model, managed.dep.getVersion(), current, what)
-                        || inProfile(managed.declaredIn, managed.dep.getProfile(), what)) {
+                        || inProfile(managed.declaredIn, managed.dep, what)) {
                     continue;
                 }
                 if (isProject(managed.declaredIn) && managed.dep.getVersion() != null && !managed.dep.getVersion().contains("${")) {
@@ -277,13 +304,17 @@ final class UpgradePlanner {
             return;
         }
         if (raw.contains("${")) {
-            problems.add(Texts.t("upgrade.direct.expression", request.ga(), declared.declaredIn.getFile(), raw));
-        } else if (inProfile(declared.declaredIn, declared.dep.getProfile(), what)) {
+            problem(declared.declaredIn, declared.dep.getLine(),
+                    Texts.t("upgrade.direct.expression", request.ga(), declared.declaredIn.getFile(), raw),
+                    Texts.t("upgrade.direct.expression", request.ga(), declared.declaredIn.getArtifactId(), raw));
+        } else if (inProfile(declared.declaredIn, declared.dep.getProfile(), declared.dep.getLine(), what,
+                Texts.t("exclude.blocked.profile", declared.dep.getProfile(), declared.declaredIn.getArtifactId()))) {
             return;
         } else if (isProject(declared.declaredIn)) {
             setVersion(declared.declaredIn, "dependencies", request.ga(), current, what);
         } else {
-            problems.add(Texts.t("upgrade.direct.outside", request.ga(), declared.declaredIn.gav(), raw));
+            String text = Texts.t("upgrade.direct.outside", request.ga(), declared.declaredIn.gav(), raw);
+            problem(declared.declaredIn, declared.dep.getLine(), text, text);
         }
     }
 

@@ -13,6 +13,7 @@ import com.intellij.openapi.actionSystem.ex.ActionUtil;
 import com.intellij.openapi.project.DumbAwareAction;
 import com.intellij.openapi.project.DumbAwareToggleAction;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.ui.VerticalFlowLayout;
 import com.intellij.ui.DoubleClickListener;
 import com.intellij.ui.components.JBList;
 import com.intellij.ui.components.JBTabbedPane;
@@ -23,6 +24,7 @@ import io.github.bitshiftdev.mavendetective.core.deps.DepNode;
 import io.github.bitshiftdev.mavendetective.core.deps.ModuleConflicts;
 import io.github.bitshiftdev.mavendetective.idea.ui.DetectivePanel;
 import io.github.bitshiftdev.mavendetective.idea.ui.Mascot;
+import io.github.bitshiftdev.mavendetective.idea.ui.RowUnderMouse;
 import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -34,6 +36,7 @@ import javax.swing.KeyStroke;
 import javax.swing.tree.TreePath;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
+import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
@@ -132,7 +135,9 @@ final class DependencyViews {
     /** {@code null}, solange die Größen ausgeblendet oder noch nicht gelesen sind. */
     private @Nullable JarSizes sizes;
     private final JPanel treeCards = new JPanel(new CardLayout());
-    private final FilterBar filterBar = new FilterBar(this::resetFilter);
+    private final NoticeBar filterBar = new NoticeBar(JBUI.CurrentTheme.Banner.INFO_BACKGROUND,
+            MavenDetectiveBundle.message("views.filter.reset"), this::resetFilter);
+    private final NoticeBar staleBar;
     private final JPanel component = new JPanel(new BorderLayout());
     private String query = "";
     /** Der Baum steht auf dem Kopf; gilt auch, solange ein anderer Reiter offen ist. */
@@ -161,7 +166,7 @@ final class DependencyViews {
                 tabs.addTab(title(kind), null, rows, tooltip(kind));
             }
             if (kind != Kind.TREE) {
-                installShowInTree(view.view());
+                installShowInTree(view.view(), kind);
             }
         }
         tabs.addTab(title(Kind.TREE), null, treeCards, tooltip(Kind.TREE));
@@ -172,7 +177,12 @@ final class DependencyViews {
             PropertiesComponent.getInstance(project).setValue(VIEW_KEY, tab.name(), Kind.CONFLICTS.name());
             update();
         });
-        component.add(filterBar, BorderLayout.NORTH);
+        staleBar = new NoticeBar(JBUI.CurrentTheme.Banner.WARNING_BACKGROUND,
+                MavenDetectiveBundle.message("empty.reload.maven"), page::reload);
+        JPanel bars = new JPanel(new VerticalFlowLayout(VerticalFlowLayout.TOP, 0, 0, true, false));
+        bars.add(staleBar);
+        bars.add(filterBar);
+        component.add(bars, BorderLayout.NORTH);
         component.add(tabs, BorderLayout.CENTER);
         update();
     }
@@ -214,8 +224,11 @@ final class DependencyViews {
         };
     }
 
-    /** Enter und, wo er nichts auf- oder zuklappt, der Doppelklick springen zur Stelle im Baum. */
-    private void installShowInTree(JComponent view) {
+    /**
+     * Enter und der Doppelklick springen zur Stelle im Baum. In „Konflikte“ klappt der Doppelklick Zeilen mit Kindern auf
+     * und zu; im umgekehrten Baum springt er überall wie Enter.
+     */
+    private void installShowInTree(JComponent view, Kind kind) {
         view.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "md.tree");
         view.getActionMap().put("md.tree", new AbstractAction() {
             @Override
@@ -230,13 +243,23 @@ final class DependencyViews {
             @Override
             protected boolean onDoubleClick(@NotNull MouseEvent e) {
                 DepNode node = dependency();
-                if (node == null || view instanceof Tree t && !isLeafAt(t, e)) {
+                if (node == null || !RowUnderMouse.isSelected(view, e.getPoint()) || view instanceof Tree t && isToggle(t, kind, e)) {
                     return false;
                 }
                 showInTree(node);
                 return true;
             }
         }.installOn(view);
+    }
+
+    private static boolean isToggle(Tree tree, Kind kind, MouseEvent e) {
+        return kind == Kind.REVERSE ? isBeforeRow(tree, e) : !isLeafAt(tree, e);
+    }
+
+    /** Links vom Inhalt der gewählten Zeile steht der Pfeil zum Aufklappen. */
+    private static boolean isBeforeRow(Tree tree, MouseEvent e) {
+        Rectangle row = tree.getPathBounds(tree.getSelectionPath());
+        return row != null && e.getX() < row.x;
     }
 
     private static boolean isLeafAt(Tree tree, MouseEvent e) {
@@ -548,6 +571,21 @@ final class DependencyViews {
         view.locate(page);
         updateStatus();
         updateFilterBar();
+        updateStaleBar();
+    }
+
+    /** Liste und Baum zeigen bei kaputter POM weiter, was die IDE zuletzt kannte; die Konflikte sagen es selbst. */
+    private void updateStaleBar() {
+        if (data.isPomUnreadable() && current() != Kind.CONFLICTS) {
+            staleBar.show(MavenDetectiveBundle.message("views.stale"));
+        } else {
+            staleBar.setVisible(false);
+        }
+    }
+
+    /** Hinweis, dass Liste und Baum einen alten Stand zeigen; sonst leer. */
+    @Nls @NotNull String staleText() {
+        return staleBar.text();
     }
 
     private void updateStatus() {
@@ -587,8 +625,8 @@ final class DependencyViews {
             case NOT_LOADED -> page.empty(owner, Mascot.LOOKING, MavenDetectiveBundle.message("empty.no.tree"), reload);
             case EMPTY -> page.empty(owner, Mascot.HAPPY, MavenDetectiveBundle.message("views.empty.no.dependencies"), null);
             case LOADED -> {
-                if (view instanceof ConflictsView && data.conflicts() == null) {
-                    page.empty(owner, Mascot.SAD, MavenDetectiveBundle.message("popup.why.unreadable"), null);
+                if (view instanceof ConflictsView && data.isPomUnreadable()) {
+                    page.empty(owner, Mascot.SAD, MavenDetectiveBundle.message("popup.why.unreadable"), reload);
                 } else if (view instanceof ConflictsView && data.conflicts().getConflicts().isEmpty()) {
                     page.empty(owner, Mascot.HAPPY, MavenDetectiveBundle.message("views.empty.no.conflicts"), null);
                 } else if (visible.isFiltered() && visible.matchesWithoutFilter(current(), query)) {
