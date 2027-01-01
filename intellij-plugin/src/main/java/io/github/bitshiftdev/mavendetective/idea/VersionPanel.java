@@ -158,7 +158,7 @@ final class VersionPanel extends ChangePanel<VersionPanel.Versions> {
 
     @Override
     @NotNull JComponent preferredFocus() {
-        return versions;
+        return editor();
     }
 
     @Override

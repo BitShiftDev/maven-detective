@@ -8,7 +8,9 @@ import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import javax.swing.JButton;
 import javax.swing.JComponent;
+import java.util.Objects;
 import java.util.function.Function;
 
 /** Dialog um ein {@link ChangePanel}: Wirkung sehen, dann Vorschau mit Diff und schreiben. */
@@ -41,6 +43,12 @@ final class ChangeDialog extends DialogWrapper {
             @Override
             public void changed() {
                 ChangeDialog.this.changed();
+            }
+
+            @Override
+            public @NotNull JComponent button() {
+                JButton ok = getButton(getOKAction());
+                return ok != null && ok.isEnabled() ? ok : Objects.requireNonNull(getButton(getCancelAction()));
             }
         });
         Disposer.register(getDisposable(), panel);
@@ -105,8 +113,8 @@ final class ChangeDialog extends DialogWrapper {
     }
 
     @Override
-    public @Nullable JComponent getPreferredFocusedComponent() {
-        return panel.preferredFocus();
+    public @NotNull JComponent getPreferredFocusedComponent() {
+        return panel.initialFocus();
     }
 
     @Override

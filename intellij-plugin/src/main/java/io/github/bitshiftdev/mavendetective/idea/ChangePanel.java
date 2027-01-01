@@ -14,6 +14,7 @@ import io.github.bitshiftdev.mavendetective.core.deps.PlanProblem;
 import io.github.bitshiftdev.mavendetective.core.deps.PomSimulation;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
 import io.github.bitshiftdev.mavendetective.idea.ui.DetectiveColors;
+import io.github.bitshiftdev.mavendetective.idea.ui.FocusHandover;
 import io.github.bitshiftdev.mavendetective.idea.ui.Html;
 import io.github.bitshiftdev.mavendetective.idea.ui.HtmlView;
 import io.github.bitshiftdev.mavendetective.idea.ui.Locations;
@@ -24,7 +25,9 @@ import org.jetbrains.annotations.Nullable;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.ScrollPaneConstants;
+import javax.swing.SwingUtilities;
 import java.awt.BorderLayout;
+import java.awt.Font;
 import java.awt.event.ActionListener;
 import java.nio.file.Path;
 import java.util.List;
@@ -48,6 +51,9 @@ abstract class ChangePanel<P> implements Disposable {
 
         /** {@link #change()} hat sich geändert. */
         void changed();
+
+        /** Knopf, der den Fokus bekommt, wenn es im Inhalt nichts zu wählen gibt. */
+        @NotNull JComponent button();
     }
 
     /**
@@ -82,6 +88,7 @@ abstract class ChangePanel<P> implements Disposable {
     private final JPanel choices = new JPanel(new VerticalFlowLayout(VerticalFlowLayout.TOP, 0, JBUI.scale(2), true, false));
     private final JPanel notes = new JPanel(new VerticalFlowLayout(VerticalFlowLayout.TOP, 0, JBUI.scale(4), true, false));
     private final HtmlView effect;
+    private final FocusHandover focus = new FocusHandover(root, this::focusTarget);
     private @Nullable PomSession session;
     private @Nullable SimulatedChange change;
 
@@ -128,7 +135,7 @@ abstract class ChangePanel<P> implements Disposable {
     /** Zeigt {@code plan} an und rechnet die erste Wirkung aus. */
     protected abstract void show(@NotNull P plan, @NotNull PomSession session);
 
-    /** Wer den Fokus bekommt; {@code null}, wenn es nichts zu wählen gibt. */
+    /** Womit der Nutzer wählt; {@code null}, wenn es nichts zu wählen gibt. */
     abstract @Nullable JComponent preferredFocus();
 
     /** Liest die POMs und zeigt danach das Angebot; einmal am Ende des Konstruktors aufrufen. */
@@ -145,11 +152,26 @@ abstract class ChangePanel<P> implements Disposable {
             if (opened == null) {
                 choice(text(MavenDetectiveBundle.message("change.unreadable")));
                 say("");
+                focus.ready();
                 return;
             }
             session = opened.session();
             show(opened.plan(), opened.session());
+            if (preferredFocus() != null || !background.isRunning()) {
+                focus.ready();
+            }
         }, this::failed);
+    }
+
+    private JComponent focusTarget() {
+        JComponent preferred = preferredFocus();
+        // Ohne lesbare POM gibt es auch das Feld nicht, mit dem sonst gewählt wird
+        return preferred == null || !SwingUtilities.isDescendingFrom(preferred, root) ? host.button() : preferred;
+    }
+
+    /** Wer den Fokus bekommt, wenn der Dialog sich öffnet; solange noch gelesen wird, der Inhalt als Platzhalter. */
+    final @NotNull JComponent initialFocus() {
+        return focus.initial();
     }
 
     @NotNull JComponent component() {
@@ -178,6 +200,7 @@ abstract class ChangePanel<P> implements Disposable {
             change = result.texts().isEmpty() ? null : result;
             showBlocked(result.blocked());
             host.changed();
+            focus.ready();
         }, this::failed);
     }
 
@@ -210,6 +233,7 @@ abstract class ChangePanel<P> implements Disposable {
             choices.removeAll();
             refreshed();
         }
+        focus.ready();
     }
 
     protected final void choice(@NotNull JComponent line) {
@@ -251,12 +275,19 @@ abstract class ChangePanel<P> implements Disposable {
     }
 
     protected static @NotNull JComponent text(@Nls @NotNull String text) {
-        return DiagnosisCard.text(text, JBFont.label());
+        return explanation(text, JBFont.label());
     }
 
     protected static @NotNull JComponent secondary(@Nls @NotNull String text) {
-        JComponent area = DiagnosisCard.text(text, JBFont.small());
+        JComponent area = explanation(text, JBFont.small());
         area.setForeground(DetectiveColors.SECONDARY);
+        return area;
+    }
+
+    /** Text, der nur erklärt: Tab hält dort nicht. */
+    static @NotNull JComponent explanation(@Nls @NotNull String text, @NotNull Font font) {
+        JComponent area = DiagnosisCard.text(text, font);
+        area.setFocusable(false);
         return area;
     }
 
