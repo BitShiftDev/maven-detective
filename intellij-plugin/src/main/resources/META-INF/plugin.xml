@@ -68,9 +68,15 @@
     <depends>org.jetbrains.idea.maven</depends>
     <depends>com.intellij.modules.xml</depends>
     <depends>com.intellij.java</depends>
+    <!-- Nur ein Kennzeichen: ohne eigene Wahl bleibt der Tab „Dependencies“ aus, solange Maven Helper aktiv ist -->
+    <depends optional="true" config-file="maven-helper.xml">MavenRunHelper</depends>
 
     <!-- Texte von Aktionen (action.<id>.text/.description) und Oberfläche -->
     <resource-bundle>messages.MavenDetectiveBundle</resource-bundle>
+
+    <extensionPoints>
+        <extensionPoint name="mavenHelper" interface="io.github.bitshiftdev.mavendetective.idea.MavenHelper" dynamic="true"/>
+    </extensionPoints>
 
     <extensions defaultExtensionNs="com.intellij">
         <toolWindow id="Maven Detective"

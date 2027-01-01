@@ -70,7 +70,7 @@ public class DependenciesEditorTest extends FileEditorManagerTestCase {
             IdeMaven.useForTests(new IdeMaven.TestModel(files.root, files.repo, files.pom("app"), new ArrayList<>()),
                     getTestRootDisposable());
             IdeMaven.useTreesForTests(new IdeMaven.TestTrees(modules, this::load), getTestRootDisposable());
-            MavenHelper.useForTests(false, getTestRootDisposable());
+            MavenHelperFake.setActive(false, getTestRootDisposable());
             PropertiesComponent.getInstance(getProject()).unsetValue("MavenDetective.Dependencies.view");
             PropertiesComponent.getInstance(getProject()).unsetValue("MavenDetective.Dependencies.reversed");
             DependencyViewOptions.DEFAULT.save(getProject());
@@ -236,11 +236,11 @@ public class DependenciesEditorTest extends FileEditorManagerTestCase {
         try {
             settings.loadState(new DetectiveSettings.State());
             assertTrue(provider.accept(getProject(), pom));
-            MavenHelper.useForTests(true, getTestRootDisposable());
+            MavenHelperFake.setActive(true, getTestRootDisposable());
             assertFalse(provider.accept(getProject(), pom));
             settings.setDependenciesTab(true);
             assertTrue(provider.accept(getProject(), pom));
-            MavenHelper.useForTests(false, getTestRootDisposable());
+            MavenHelperFake.setActive(false, getTestRootDisposable());
             settings.setDependenciesTab(false);
             assertFalse(provider.accept(getProject(), pom));
         } finally {

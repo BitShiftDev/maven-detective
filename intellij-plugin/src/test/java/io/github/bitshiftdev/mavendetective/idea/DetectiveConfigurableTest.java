@@ -129,7 +129,7 @@ public class DetectiveConfigurableTest extends BasePlatformTestCase {
 
     private void showPage(DetectiveSettings.State state, boolean mavenHelper) {
         DetectiveSettings.getInstance().loadState(state);
-        MavenHelper.useForTests(mavenHelper, getTestRootDisposable());
+        MavenHelperFake.setActive(mavenHelper, getTestRootDisposable());
         page.reset();
     }
 
@@ -157,7 +157,7 @@ public class DetectiveConfigurableTest extends BasePlatformTestCase {
     /** Auch wer andere Einstellungen speichert, während Maven Helper verschwindet, hat damit nichts gewählt. */
     public void testTabDependenciesWirdNurGespeichertWennDerNutzerIhnUmlegt() throws Exception {
         showPage(new DetectiveSettings.State(), true);
-        MavenHelper.useForTests(false, getTestRootDisposable());
+        MavenHelperFake.setActive(false, getTestRootDisposable());
         assertFalse(page.isModified());
         box("settings.notify").doClick();
         page.apply();
