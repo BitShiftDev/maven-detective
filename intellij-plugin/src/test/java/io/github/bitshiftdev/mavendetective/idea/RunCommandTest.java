@@ -23,11 +23,17 @@ class RunCommandTest {
                 .profiles(profiles)
                 .property("skipITs", "true")
                 .property("name", "zwei Wörter")
-                .flag(true, "-o")
-                .flag(false, "-U")
+                .option(true, "-o", "--offline")
+                .option(false, "-U", "--update-snapshots")
                 .raw("")
                 .toString();
         assertEquals("mvn clean verify -pl app -am -Pci,!slow -DskipITs=true \"-Dname=zwei Wörter\" -o", c);
+    }
+
+    @Test
+    void optionIsNotRepeatedInEitherForm() {
+        assertEquals("mvn verify -o --update-snapshots -e", new RunCommand("mvn").args(List.of("verify", "-o")).raw("--update-snapshots -e")
+                .option(true, "-o", "--offline").option(true, "-U", "--update-snapshots").option(true, "-e", "--errors").toString());
     }
 
     @Test

@@ -10,6 +10,7 @@
 ### Fixed
 
 - A second *Rebuild* quick fix in a row keeps the option of the first one. After *Rebuild with `-am`* and then *Rebuild with `-U`*, Maven gets both options, each as its own argument. Options and multi-module directory of the run configuration are kept as well.
+- The command in the history of the *Build Doctor* is the one that was started. It now contains the selected modules (`--projects`) and a POM file with another name (`-f`). It no longer contains settings that the IDE did not pass to Maven, such as *Work offline* before IntelliJ IDEA 2026.3 or the failure behavior.
 
 ## [0.2.0] - 2027-01-01
 

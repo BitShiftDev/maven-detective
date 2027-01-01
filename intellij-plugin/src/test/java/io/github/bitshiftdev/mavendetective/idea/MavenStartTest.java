@@ -3,11 +3,15 @@ package io.github.bitshiftdev.mavendetective.idea;
 import com.intellij.execution.RunManager;
 import com.intellij.execution.RunnerAndConfigurationSettings;
 import com.intellij.execution.executors.DefaultRunExecutor;
+import com.intellij.execution.process.OSProcessHandler;
+import com.intellij.execution.process.ProcessHandler;
 import com.intellij.execution.runners.ExecutionEnvironmentBuilder;
 import com.intellij.openapi.util.SystemInfo;
+import com.intellij.openapi.util.registry.Registry;
 import com.intellij.testFramework.PlatformTestUtil;
 import com.intellij.util.xmlb.XmlSerializerUtil;
 import io.github.bitshiftdev.mavendetective.core.diagnosis.FixAction;
+import org.jetbrains.idea.maven.execution.MavenExecutionOptions;
 import org.jetbrains.idea.maven.execution.MavenRunConfiguration;
 import org.jetbrains.idea.maven.execution.MavenRunConfigurationType;
 import org.jetbrains.idea.maven.execution.MavenRunnerParameters;
@@ -24,10 +28,12 @@ import java.util.List;
 
 /**
  * Was bei Maven ankommt: IntelliJ startet hier wirklich einen Prozess, nur ist {@code bin/mvn} ein Skript, das seine
- * Argumente aufschreibt und mit dem gewünschten Exit-Code endet. Geprüft werden die Neubauten nach
- * Quick-Fixes.
+ * Argumente aufschreibt und mit dem gewünschten Exit-Code endet. Geprüft werden die Neubauten nach Quick-Fixes und der
+ * Befehl im Verlauf, für den Start über das Skript und für den alten über Java (Registry {@code maven.use.scripts}).
  */
 public class MavenStartTest extends PomFixtureTestCase {
+
+    private static final String USE_SCRIPTS = "maven.use.scripts";
 
     private Path maven;
     private DetectiveSettings.State settingsBefore;
@@ -51,6 +57,8 @@ public class MavenStartTest extends PomFixtureTestCase {
         maven = root.resolve("maven");
         Files.createDirectories(maven.resolve("bin"));
         Files.writeString(maven.resolve("bin/m2.conf"), "");
+        Files.createDirectories(maven.resolve("lib"));
+        Files.writeString(maven.resolve("lib/maven-core-3.9.11.jar"), "");   // daran liest der alte Startweg die Version
         exitCode(1);
         Path mvn = maven.resolve("bin/mvn");
         Files.writeString(mvn, """
@@ -83,6 +91,10 @@ public class MavenStartTest extends PomFixtureTestCase {
 
     private void exitCode(int code) throws IOException {
         Files.writeString(maven.resolve("exit"), String.valueOf(code));
+    }
+
+    private MavenGeneralSettings general() {
+        return MavenProjectsManager.getInstance(getProject()).getGeneralSettings();
     }
 
     private RunnerAndConfigurationSettings configuration(String... goals) {
@@ -196,5 +208,64 @@ public class MavenStartTest extends PomFixtureTestCase {
         BuildDoctorService.Run third = fix("Neu bauen mit -U", "args", "-U");
         assertTrue(third.green());
         assertEquals("Neu bauen mit -U", third.check().fix());
+    }
+
+    // --- Befehl im Verlauf ---
+
+    /** Alle Schalter der Maven-Einstellungen an, dazu Modulauswahl und eine anders benannte POM. */
+    private RunnerAndConfigurationSettings everything() throws IOException {
+        write(root.resolve("other.xml"), "<project/>");
+        MavenGeneralSettings general = general();
+        general.setWorkOffline(true);
+        general.setAlwaysUpdateSnapshots(true);
+        general.setNonRecursive(true);
+        general.setPrintErrorStackTraces(true);
+        general.setThreads("2");
+        general.setFailureBehavior(MavenExecutionOptions.FailureMode.AT_END);
+        general.setChecksumPolicy(MavenExecutionOptions.ChecksumPolicy.FAIL);
+        RunnerAndConfigurationSettings settings = configuration("verify");
+        parameters(settings).setProjectsCmdOptionValues(List.of(":app", ":core"));
+        parameters(settings).setPomFileName("other.xml");
+        return settings;
+    }
+
+    public void testBefehlNenntModuleUndPomUndNurUebergebeneSchalter() throws Exception {
+        Registry.get(USE_SCRIPTS).setValue(true, getTestRootDisposable());
+        String command = start(everything()).command();
+
+        // „Work offline“ übergibt das Skript erst ab 2026.3
+        boolean offline = arguments().contains("--offline");
+        assertEquals("mvn verify --projects=:app,:core -f other.xml" + (offline ? " -o" : "") + " -U -N -e -T 2", command);
+        assertTrue(arguments().containsAll(List.of("--projects=:app,:core", "-f", "other.xml", "--update-snapshots")));
+        assertFalse(arguments().contains("--fail-at-end"));
+    }
+
+    public void testBefehlBeimAltenStartwegNenntAlleSchalter() throws Exception {
+        Registry.get(USE_SCRIPTS).setValue(false, getTestRootDisposable());
+        assertEquals("mvn verify --projects=:app,:core -f other.xml -o -U -N -e -T 2 --fail-at-end --strict-checksums",
+                start(everything()).command());
+    }
+
+    public void testUeblichePomStehtNichtImBefehl() throws Exception {
+        RunnerAndConfigurationSettings settings = configuration("verify");
+        parameters(settings).setPomFileName("pom.xml");
+        assertEquals("mvn verify", start(settings).command());
+    }
+
+    /** IDE ab 2026.3: Das Skript bekommt {@code --offline}. Ohne lesbare Kommandozeile gilt es als nicht übergeben. */
+    public void testWorkOfflineStehtNurMitUebergabeImBefehl() throws Exception {
+        general().setWorkOffline(true);
+        MavenRunConfiguration cfg = (MavenRunConfiguration) configuration("verify").getConfiguration();
+        assertEquals("mvn verify -o", IdeMaven.command(getProject(), cfg, process("/bin/sh /opt/maven/bin/mvn --offline verify")));
+        assertEquals("mvn verify", IdeMaven.command(getProject(), cfg, process("/bin/sh /opt/maven/bin/mvn verify")));
+        assertEquals("mvn verify", IdeMaven.command(getProject(), cfg, null));
+    }
+
+    /** Beendeter Prozess, als dessen Kommandozeile die IDE {@code line} nennt. */
+    private static ProcessHandler process(String line) throws IOException {
+        ProcessHandler handler = new OSProcessHandler(new ProcessBuilder("true").start(), line);
+        handler.startNotify();
+        assertTrue(handler.waitFor(10_000));
+        return handler;
     }
 }
