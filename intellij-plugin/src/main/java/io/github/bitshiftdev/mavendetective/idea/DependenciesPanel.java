@@ -6,6 +6,7 @@ import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.fileEditor.FileDocumentManager;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.ComboBox;
+import com.intellij.openapi.util.text.StringUtil;
 import com.intellij.openapi.vfs.LocalFileSystem;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.ui.JBSplitter;
@@ -42,6 +43,7 @@ import java.awt.event.HierarchyEvent;
 import java.awt.event.KeyEvent;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -369,19 +371,26 @@ public final class DependenciesPanel extends DetectivePanel {
         load();
     }
 
-    /** Module neu lesen; gewählt bleibt {@code select}, ohne Angabe das bisherige. */
+    /**
+     * Module neu lesen, sortiert nach dem angezeigten Namen; gewählt bleibt {@code select}, ohne Angabe das bisherige
+     * und ohne bisheriges das erste der IDE, meist die Wurzel.
+     */
     private void fillModules(@Nullable Path select) {
         IdeMaven.ModuleRef before = (IdeMaven.ModuleRef) modules.getSelectedItem();
         Path wanted = select != null ? select : before == null ? null : before.pom();
         filling = true;
         try {
             modules.removeAllItems();
-            for (IdeMaven.ModuleRef m : IdeMaven.modules(project)) {
+            List<IdeMaven.ModuleRef> all = new ArrayList<>(IdeMaven.modules(project));
+            IdeMaven.ModuleRef chosen = all.isEmpty() ? null : all.get(0);
+            all.sort((a, b) -> StringUtil.naturalCompare(a.displayName(), b.displayName()));
+            for (IdeMaven.ModuleRef m : all) {
                 modules.addItem(m);
                 if (m.pom().equals(wanted)) {
-                    modules.setSelectedItem(m);
+                    chosen = m;
                 }
             }
+            modules.setSelectedItem(chosen);
         } finally {
             filling = false;
         }
