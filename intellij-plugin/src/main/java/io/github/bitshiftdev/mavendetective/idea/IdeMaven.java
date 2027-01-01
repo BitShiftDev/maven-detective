@@ -417,9 +417,9 @@ final class IdeMaven {
         return MavenProjectsManager.getInstance(project).isMavenizedProject();
     }
 
-    /** Die Phasen stehen fest und sind ohne Warten da. */
-    static @NotNull GoalEntries.Available goals(@NotNull List<GoalEntry.Configuration> configurations,
-                                                @NotNull List<GoalPlugin> plugins) {
+    /** Die Phasen stehen fest und sind ohne Warten da; was sonst noch nicht gelesen ist, ist {@code null}. */
+    static @NotNull GoalEntries.Available goals(@Nullable List<GoalEntry.Configuration> configurations,
+                                                @Nullable List<GoalPlugin> plugins) {
         return new GoalEntries.Available(MavenConstants.BASIC_PHASES, MavenConstants.PHASES, configurations, plugins);
     }
 
@@ -555,11 +555,11 @@ final class IdeMaven {
         return out;
     }
 
-    /** Gespeicherte Run-Konfiguration zu einem Eintrag; {@code null}: Es gibt sie nicht mehr. */
+    /** Gespeicherte Run-Konfiguration mit dieser Kennung; {@code null}: Es gibt sie nicht mehr. */
     static @Nullable RunnerAndConfigurationSettings savedConfiguration(@NotNull Project project,
-                                                                       @NotNull GoalEntry.Configuration configuration) {
+                                                                       @NotNull String id) {
         for (RunnerAndConfigurationSettings s : savedConfigurations(project)) {
-            if (s.getUniqueID().equals(configuration.id())) {
+            if (s.getUniqueID().equals(id)) {
                 return s;
             }
         }

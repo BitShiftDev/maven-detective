@@ -239,6 +239,9 @@
     </applicationListeners>
 
     <projectListeners>
+        <!-- Favoriten und zuletzt benutzte Goals: umbenannte und gelöschte Run-Konfigurationen -->
+        <listener class="io.github.bitshiftdev.mavendetective.idea.ProjectGoals$ConfigurationChanges"
+                  topic="com.intellij.execution.RunManagerListener"/>
         <listener class="io.github.bitshiftdev.mavendetective.idea.MavenRunListener"
                   topic="com.intellij.execution.ExecutionListener"/>
         <!-- U6: Erste Schritte – „Got it“-Hinweis beim ersten Öffnen einer pom.xml -->

@@ -19,7 +19,7 @@ public class GoalPluginTest extends GoalPluginTestCase {
                 {"Target: root, all modules", SET, "-o"}};
         for (int i = 0; i < expected.length; i++) {
             openFor(editor(file("app/src/main/java/A.java")));
-            assertFalse("ohne Suchtext", names().contains("stamp:set"));
+            assertEquals("ohne Suchtext erst, wenn es benutzt ist", i > 0, names().contains("stamp:set"));
             type("stamp:set");
             for (int n = 0; n < i; n++) {
                 tab();
