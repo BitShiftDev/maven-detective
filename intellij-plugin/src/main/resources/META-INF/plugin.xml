@@ -167,6 +167,28 @@
             <add-to-group group-id="ProjectViewPopupMenu" anchor="after" relative-to-action="MavenDetective.WhyThisVersion"/>
         </action>
 
+        <!-- Popup „Goal ausführen“; ganz oben im Menü „Maven“ und im Kontextmenü der Module. Auf macOS gibt es keine
+             Vorgabe für Kürzel: Die Keymaps dort erben $default mit Cmd statt Ctrl, und ⌥⌘R ist „Resume Program“. Deshalb
+             nehmen die beiden macOS-Keymaps, von denen alle anderen abstammen, das geerbte Kürzel wieder heraus -->
+        <group id="MavenDetective.RunGoalMenu">
+            <action id="MavenDetective.RunGoal"
+                    class="io.github.bitshiftdev.mavendetective.idea.RunGoalAction"
+                    icon="AllIcons.Actions.Execute">
+                <keyboard-shortcut keymap="$default" first-keystroke="control alt R"/>
+                <keyboard-shortcut keymap="Mac OS X" first-keystroke="meta alt R" remove="true"/>
+                <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="meta alt R" remove="true"/>
+            </action>
+            <action id="MavenDetective.RunGoalInRoot"
+                    class="io.github.bitshiftdev.mavendetective.idea.RunGoalAction$InRoot">
+                <keyboard-shortcut keymap="$default" first-keystroke="control alt shift R"/>
+                <keyboard-shortcut keymap="Mac OS X" first-keystroke="meta alt shift R" remove="true"/>
+                <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="meta alt shift R" remove="true"/>
+            </action>
+            <separator/>
+            <add-to-group group-id="Maven.GlobalProjectMenu" anchor="first"/>
+            <add-to-group group-id="Maven.NavigatorProjectMenu" anchor="first"/>
+        </group>
+
         <!-- Toolbar-Aktionen des Tool-Windows; wirken auf die Seite im Kontext (DetectivePanel.KEY) -->
         <action id="MavenDetective.Refresh"
                 class="io.github.bitshiftdev.mavendetective.idea.ui.DetectiveActions$Refresh"

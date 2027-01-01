@@ -2,6 +2,7 @@ package io.github.bitshiftdev.mavendetective.idea;
 
 import com.intellij.execution.ExecutionException;
 import com.intellij.execution.Executor;
+import com.intellij.execution.RunManager;
 import com.intellij.execution.RunnerAndConfigurationSettings;
 import com.intellij.execution.configurations.RunConfiguration;
 import com.intellij.execution.executors.DefaultRunExecutor;
@@ -51,6 +52,7 @@ import org.jetbrains.idea.maven.model.MavenArtifactState;
 import org.jetbrains.idea.maven.model.MavenConstants;
 import org.jetbrains.idea.maven.model.MavenId;
 import org.jetbrains.idea.maven.model.MavenPlugin;
+import org.jetbrains.idea.maven.navigator.MavenProjectsNavigator;
 import org.jetbrains.idea.maven.project.MavenGeneralSettings;
 import org.jetbrains.idea.maven.project.MavenHomeType;
 import org.jetbrains.idea.maven.project.MavenImportListener;
@@ -68,6 +70,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -86,6 +89,9 @@ import java.util.function.Supplier;
 final class IdeMaven {
 
     private static final Logger LOG = Logger.getInstance(IdeMaven.class);
+
+    /** Tool-Window „Maven“ der IDE. */
+    static final String TOOL_WINDOW_ID = MavenProjectsNavigator.TOOL_WINDOW_ID;
 
     /**
      * Nur für Plattform-Tests: Maven-Modell ohne echten Import. Ein Test-Projekt kennt kein Maven-Projekt
@@ -357,7 +363,8 @@ final class IdeMaven {
             MavenProject p = read(() -> {
                 MavenProjectsManager manager = MavenProjectsManager.getInstance(project);
                 MavenProject own = manager.findProject(file);
-                return own != null ? own : manager.findContainingProject(file);
+                MavenProject containing = own != null ? own : manager.findContainingProject(file);
+                return containing != null ? containing : above(manager, file);
             });
             return p == null ? null : Paths.get(p.getPath());
         } catch (ProcessCanceledException e) {
@@ -366,6 +373,76 @@ final class IdeMaven {
             LOG.warn("Maven Detective: Modul zu " + file + " nicht ermittelbar", e);
             return null;
         }
+    }
+
+    /**
+     * Nächstes Modul in den Ordnern darüber. Die Zuordnung der IDE kennt ausgeschlossene Ordner wie {@code target} nicht
+     * und während des ersten Imports noch gar keinen.
+     */
+    private static @Nullable MavenProject above(@NotNull MavenProjectsManager manager, @NotNull VirtualFile file) {
+        Map<VirtualFile, MavenProject> directories = new HashMap<>();
+        for (MavenProject p : manager.getProjects()) {
+            directories.put(p.getDirectoryFile(), p);
+        }
+        for (VirtualFile f = file; f != null; f = f.getParent()) {
+            MavenProject p = directories.get(f);
+            if (p != null) {
+                return p;
+            }
+        }
+        return null;
+    }
+
+    /** POMs der Module, zu denen die Dateien gehören, jede einmal; Dateien außerhalb fehlen. Nicht auf dem EDT aufrufen. */
+    static @NotNull List<Path> pomsOf(@NotNull Project project, @NotNull List<VirtualFile> files) {
+        Set<Path> out = new LinkedHashSet<>();
+        for (VirtualFile file : files) {
+            Path pom = file.isValid() ? pomOf(project, file) : null;
+            if (pom != null) {
+                out.add(pom);
+            }
+        }
+        return new ArrayList<>(out);
+    }
+
+    /** Nutzt das Projekt Maven? Auch schon, bevor es zum ersten Mal geladen ist. */
+    static boolean isMavenProject(@NotNull Project project) {
+        return MavenProjectsManager.getInstance(project).isMavenizedProject();
+    }
+
+    /** Nur die Phasen; sie stehen fest und sind ohne Warten da. */
+    static @NotNull GoalEntries phases() {
+        return new GoalEntries(MavenConstants.BASIC_PHASES, MavenConstants.PHASES, List.of());
+    }
+
+    /** Phasen und gespeicherte Maven-Run-Konfigurationen; vorübergehende hat der Nutzer nicht gespeichert, sie fehlen. */
+    static @NotNull GoalEntries goalEntries(@NotNull Project project) {
+        List<GoalEntry.Configuration> configurations = new ArrayList<>();
+        for (RunnerAndConfigurationSettings s : savedConfigurations(project)) {
+            configurations.add(new GoalEntry.Configuration(s.getUniqueID(), s.getName()));
+        }
+        return new GoalEntries(MavenConstants.BASIC_PHASES, MavenConstants.PHASES, configurations);
+    }
+
+    private static @NotNull List<RunnerAndConfigurationSettings> savedConfigurations(@NotNull Project project) {
+        List<RunnerAndConfigurationSettings> out = new ArrayList<>();
+        for (RunnerAndConfigurationSettings s : RunManager.getInstance(project).getConfigurationSettingsList(MavenRunConfigurationType.class)) {
+            if (!s.isTemporary()) {
+                out.add(s);
+            }
+        }
+        return out;
+    }
+
+    /** Gespeicherte Run-Konfiguration zu einem Eintrag; {@code null}: Es gibt sie nicht mehr. */
+    static @Nullable RunnerAndConfigurationSettings savedConfiguration(@NotNull Project project,
+                                                                       @NotNull GoalEntry.Configuration configuration) {
+        for (RunnerAndConfigurationSettings s : savedConfigurations(project)) {
+            if (s.getUniqueID().equals(configuration.id())) {
+                return s;
+            }
+        }
+        return null;
     }
 
     /** Startet einen Plan; {@code false}: nicht gestartet, der Nutzer hat eine Meldung bekommen. */

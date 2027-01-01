@@ -35,9 +35,6 @@ final class LaunchPlanner {
      */
     static final int RESERVED_WINDOWS_CHARS = 2500;
 
-    /** So viele Module nennt der Name des Laufs einzeln. */
-    private static final int NAMED_MODULES = 3;
-
     private final LaunchRequest request;
     private final LaunchContext ide;
     private final ReactorModule root;
@@ -97,7 +94,8 @@ final class LaunchPlanner {
         return new LaunchPlanner(request, ide, root, chosen, resolved.command()).plan();
     }
 
-    private static @Nullable ReactorModule rootOf(Path pom, List<ReactorModule> roots) {
+    /** Root-Build mit dieser POM, sonst {@code null}. */
+    static @Nullable ReactorModule rootOf(Path pom, List<ReactorModule> roots) {
         for (ReactorModule r : roots) {
             if (r.find(pom) != null) {
                 return r;
@@ -234,23 +232,8 @@ final class LaunchPlanner {
 
     /** Ziel und Befehl; der Name, den IntelliJ sonst vergibt, richtet sich nach dem Ordner und hieße immer wie das Root. */
     private @Nls String name(boolean ownSelection, boolean everything, boolean nonRecursive, String typed) {
-        if (ownSelection || everything) {
-            boolean all = !ownSelection && !nonRecursive && !root.modules().isEmpty();
-            return all ? MavenDetectiveBundle.message("launch.name.root", selectors.label(root), typed)
-                    : MavenDetectiveBundle.message("launch.name.module", selectors.label(root), typed);
-        }
-        List<String> labels = new ArrayList<>();
-        for (ReactorModule m : modules.subList(0, Math.min(modules.size(), NAMED_MODULES))) {
-            labels.add(selectors.label(m));
-        }
-        String names = String.join(", ", labels);
-        if (modules.size() > NAMED_MODULES) {
-            names = MavenDetectiveBundle.message("launch.name.more", names, modules.size() - NAMED_MODULES);
-        }
-        return switch (request.target()) {
-            case WITH_REQUIRED -> MavenDetectiveBundle.message("launch.name.required", names, typed);
-            case WITH_DEPENDENTS -> MavenDetectiveBundle.message("launch.name.dependents", names, typed);
-            default -> MavenDetectiveBundle.message("launch.name.module", names, typed);
-        };
+        String target = ownSelection ? selectors.label(root) : everything ? LaunchLabels.root(root, selectors, nonRecursive)
+                : LaunchLabels.modules(LaunchLabels.names(modules, selectors), request.target());
+        return MavenDetectiveBundle.message("launch.name", target, typed);
     }
 }
