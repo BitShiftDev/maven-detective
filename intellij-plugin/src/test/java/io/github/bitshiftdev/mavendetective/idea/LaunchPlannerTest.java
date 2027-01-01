@@ -153,7 +153,8 @@ class LaunchPlannerTest {
         assertEquals(reason, blocked(request("install -N", WITH_REQUIRED, CORE), sample()));
         assertEquals(reason, blocked(request("install -N", WITH_DEPENDENTS, CORE), sample()));
         assertEquals(reason, blocked(request("install -N", MODULE, CORE, APP), sample()));
-        assertEquals(reason, blocked(request("install", MODULE, CORE, APP), context(nonRecursive(), ROOT_MODULE)));
+        assertEquals(MavenDetectiveBundle.message("launch.reason.non.recursive.setting"),
+                blocked(request("install", WITH_REQUIRED, CORE), context(nonRecursive(), ROOT_MODULE)));
     }
 
     /** Ohne {@code -pl} scheitert nichts: Maven baut nur die POM im Root. */
@@ -179,15 +180,17 @@ class LaunchPlannerTest {
 
     @ParameterizedTest
     @CsvSource({
-            "install -pl :app,              WITH_REQUIRED,   install -pl :app -am",
+            "install -pl :app,              WITH_REQUIRED,   install -pl :app",
             "install -pl :app -am,          WITH_REQUIRED,   install -pl :app -am",
             "install -pl :app --also-make,  WITH_REQUIRED,   install -pl :app --also-make",
             "install -pl :app -amd,         WITH_DEPENDENTS, install -pl :app -amd",
             "install -pl :app --also-make-dependents, WITH_DEPENDENTS, install -pl :app --also-make-dependents",
             "install -am,                   WITH_REQUIRED,   install -am -pl :core",
+            "install --also-make-dependents, WITH_DEPENDENTS, install --also-make-dependents -pl :core",
+            "install -N -pl :app,           WITH_REQUIRED,   install -N -pl :app",
             "install -f app/pom.xml,        WITH_REQUIRED,   install -f app/pom.xml",
     })
-    void neighboursAreNotRepeated(String command, LaunchTarget target, String goals) {
+    void targetAddsNothingToAnOwnSelectionAndRepeatsNothing(String command, LaunchTarget target, String goals) {
         assertEquals(goals, goals(request(command, target, CORE), sample()));
     }
 

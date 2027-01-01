@@ -129,17 +129,14 @@ final class LaunchPlanner {
         boolean everything = request.target() == LaunchTarget.ROOT || modules.contains(root);
         boolean ownSelection = args.selectsProjects() || args.namesPom();
         ReactorModule start = root;
-        if (ownSelection) {
-            if (args.selectsProjects() && !everything) {
-                addNeighbours();
-            }
-        } else if (!everything && nonRecursive) {
+        if (!ownSelection && !everything && nonRecursive) {
             // „-N -pl :a“ scheitert in Maven 3: Ohne Rekursion kennt es nur die POM des Startordners
             if (request.target() != LaunchTarget.MODULE || modules.size() > 1) {
-                return new LaunchPlan.Blocked(MavenDetectiveBundle.message("launch.reason.non.recursive"));
+                return new LaunchPlan.Blocked(args.has("-N", "--non-recursive") ? MavenDetectiveBundle.message("launch.reason.non.recursive")
+                        : MavenDetectiveBundle.message("launch.reason.non.recursive.setting"));
             }
             start = modules.get(0);
-        } else if (!everything) {
+        } else if (!ownSelection && !everything) {
             args.add("-pl", String.join(",", selection()));
             addNeighbours();
         }
@@ -153,7 +150,7 @@ final class LaunchPlanner {
                 name(ownSelection, everything, nonRecursive, typed));
     }
 
-    /** {@code -am} bzw. {@code -amd} des Ziels. */
+    /** {@code -am} bzw. {@code -amd} des Ziels; im Befehl kann es schon stehen. */
     private void addNeighbours() {
         if (request.target() == LaunchTarget.WITH_REQUIRED) {
             args.addOnce("-am", "--also-make");

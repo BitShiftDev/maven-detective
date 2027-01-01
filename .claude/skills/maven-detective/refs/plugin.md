@@ -17,7 +17,16 @@ fix-and-check loop: FixRunner.rebuild(…, fixLabel) calls service.expectCheck b
 rebuild options go one by one into goals, NEVER cmdOptions: IntelliJ passes cmdOptions as ONE argument, MavenRunnerParameters.clone() drops cmdOptions + multimoduleDir ⇒ IdeMaven.copy
 command in history = IdeMaven.command(…, process): IDE settings only if StartLine finds them in the process command line (mvn script passes Work offline only since 263, never failure behavior/checksums; registry maven.use.scripts off passes all)
 snapshot offline = -o/--offline seen on the started process (IdeMaven.started → StartedRun), NEVER general settings; line unreadable ⇒ only goals count, else null (no change reported)
-tests with a real start: MavenStartTest (fake bin/mvn writes its arguments)
+tests with a real start: FakeMavenTestCase: MavenStartTest, MavenLauncherTest (fake bin/mvn writes its arguments)
+
+[starting goals] (no UI yet)
+MavenLauncher.plan(project, LaunchRequest, Caret) off EDT → LaunchPlan.Ready | Blocked(reason, open placeholders); MavenLauncher.start(project, Ready, executor Run|Debug)
+LaunchPlanner + LaunchPlaceholders + ReactorModule/ModuleSelectors/MavenArguments: pure, no IDE API; IdeMaven.launchContext/start = Maven API, EditorClasses = PSI via UAST (Java + Kotlin, no Kotlin dependency)
+start dir = root aggregator, ALWAYS list submodules in -pl (Maven 3 builds only the aggregator for -pl :group, Maven 4 its modules too); -N + -pl fails in Maven 3 ⇒ module dir or reason; own -pl/-f in the command ⇒ nothing added
+-DskipTests/-o/-U/failure/checksums go into goals, copies of general + runner settings have them off ⇒ same on every start way, never twice (--fail-fast beats -fn in any order)
+shown = started: plan and history both use RunCommand.of
+temporary run configuration via createRunnerAndConfigurationSettings (not saved), OWN_NAME user data keeps the name on rebuild; runConfiguration() knows neither name nor Debug, its trust question must be asked by hand
+real import in tests: manager.addManagedFilesOrUnignoreNoUpdate + scheduleUpdateAllMavenProjects, wait for syncFinished; modules from profiles need BundledMaven3 as home; Debug needs a project SDK
 console: BuildFailureConsoleFilter (consoleFilterProvider, link on BUILD FAILURE; inlay only hint, console inlays not clickable); DownloadConsoleFolding (console.folding, setting foldDownloads)
 "Wrong diagnosis?" = MisdiagnosisDialog → FixRunner.reportMisdiagnosis(…, rule, note)
 PreflightView: fixes via FixRunner.run with synthetic Result (session repo = preflight repo, param args removed ⇒ no rebuild); BuildDoctorService.preflight(network, cancel) off EDT + preflightDone → Listener.preflightChanged (tile in OverviewPanel)
