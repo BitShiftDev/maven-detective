@@ -209,6 +209,8 @@ project.
 IntelliJ IDEA opens a `pom.xml` in the tab you used last, *Text* or *Dependencies*. The tab *Dependencies* stays off while
 the plugin Maven Helper is active, unless you switch it on. The switch is under *Settings → Tools → Maven Detective*.
 
+![The tab Dependencies of a pom.xml in IntelliJ IDEA: the dependency tree of the module with displaced versions struck through, the context menu with Exclude… and Set Version…, and the reason for the selected version](docs/images/screenshots/pom-tab.webp)
+
 ### Conflict matrix
 
 One table for the whole reactor: artifact × module, resolved version in every cell, deviations on top. One click pins

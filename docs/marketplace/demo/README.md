@@ -35,10 +35,8 @@ which lacks ObjectNode.withObjectProperty() … loses against 2.15.4 (nearest wi
    Expand the sections *Evidence* and *Since the last green build*.
 
 **02 Why This Version?**
-1. First open *Dependencies → Conflict Matrix* once (fills the code vision in the editor).
-2. Open `order-service/pom.xml`: inlays after `jackson-databind`, `slf4j-api`, `jcl-over-slf4j`, `commons`.
-3. Put the caret on `jackson-databind`, **Alt+Enter → Why This Version?** The popup shows the BOM import, `${jackson.version}` and
-   the version displaced by `jjwt-jackson`.
+1. Open *Dependencies → Why This Version?* and choose the module `gateway`, view *Conflicts*.
+2. Select `jackson-databind`: the right side names the direct declaration of 2.15.4 and the displaced 2.18.2 from `commons`.
 
 **03 Conflict matrix** – *Dependencies → Conflict Matrix*: 7 divergences (jackson-databind, guava, snakeyaml, and the
 artifacts that come with guava: error_prone_annotations, failureaccess, j2objc-annotations, checker-qual). Select the row
@@ -53,6 +51,9 @@ first *Download Missing POMs*, then simulate.
 
 **06 Duplicate classes** – *Dependencies → Duplicate Classes* → check. `order-service`: `commons-logging 1.2` ↔
 `jcl-over-slf4j 2.0.16`, select it → recommendation "remove commons-logging", exclusion on `httpclient`.
+
+**09 Tab Dependencies** – open `gateway/pom.xml`, tab *Dependencies* → *Tree*. Expand `commons` and right-click `guava`, so that
+the menu with *Exclude…* and *Set Version…* lies over the tree.
 
 More motifs: *Exclusions* (`json-simple` in order-service is stale), *Usage* (`httpcore` undeclared, `commons-lang3` unused),
 *Overview* after *Check All*.
