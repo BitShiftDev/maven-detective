@@ -231,6 +231,11 @@ public class GoalShortcutsTest extends PomFixtureTestCase {
         // Den modalen Kontext leitet die IDE sonst aus dem Fenster ab, das es im Test nicht gibt
         DataContext dialog = id -> CommonDataKeys.PROJECT.is(id) ? getProject() : PlatformCoreDataKeys.IS_MODAL_CONTEXT.is(id) ? true : null;
         assertEquals(List.of(false, false), List.of(visible(MODULE, dialog), visible(ROOT, dialog)));
+        ProjectGoals.launched(getProject(), LastLaunch.configuration(SavedGoal.configuration("Maven.Nightly", "Nightly"), "Run"));
+        KeymapManagerEx.getInstanceEx().setActiveKeymap(keymap("$default"));
+        DataContext context = SimpleDataContext.getProjectContext(getProject());
+        assertEquals(List.of(REPEAT), IdeKeys.press("control alt shift Q", context, false, false));
+        assertEquals("auch nicht im offenen Popup", List.of(), IdeKeys.press("control alt shift Q", context, true, false));
     }
 
     // --- Menüs ---

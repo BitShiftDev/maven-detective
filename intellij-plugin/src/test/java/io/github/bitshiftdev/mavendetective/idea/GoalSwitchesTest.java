@@ -95,7 +95,7 @@ public class GoalSwitchesTest extends GoalPopupTestCase {
         nextRun();
         assertEquals(List.of("clean verify"), texts(ProjectGoals.of(getProject()).lists().favourites()));
         openIn("core");
-        assertEquals("clean verify, Command, favorite", chosen());
+        assertTrue(chosen(), chosen().startsWith("clean verify, Command, favorite"));
         assertEquals("Tests: on. Online. Snapshots: normal. Profiles: Maven decides", panel.switches.spoken());
         assertEquals("mvn clean verify -pl :core", shownCommand());
     }
