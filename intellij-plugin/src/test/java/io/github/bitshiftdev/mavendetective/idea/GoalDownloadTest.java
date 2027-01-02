@@ -58,7 +58,8 @@ public class GoalDownloadTest extends GoalPluginTestCase {
         missingPlugin("1.0");
         search("stamp");
         assertEquals(List.of(MISSING), names());
-        assertEquals("Plugin stamp-maven-plugin 1.0 is not downloaded, Enter: Download. Target: app",
+        assertEquals("Plugin stamp-maven-plugin 1.0 is not downloaded, Enter: Download. Target: app. "
+                        + "Tests: on. Offline. Snapshots: normal. Profiles: Maven decides",
                 panel.search.getAccessibleContext().getAccessibleDescription());
         down();
         tab();
@@ -92,7 +93,8 @@ public class GoalDownloadTest extends GoalPluginTestCase {
         downloadsWith("cp -r \"$remote/org\" \"$repo/\"; exit 0");
         missingPlugin(null);
         search("stamp");
-        assertEquals("Plugin stamp-maven-plugin is not downloaded, Enter: Download. Target: app",
+        assertEquals("Plugin stamp-maven-plugin is not downloaded, Enter: Download. Target: app. "
+                        + "Tests: on. Offline. Snapshots: normal. Profiles: Maven decides",
                 panel.search.getAccessibleContext().getAccessibleDescription());
         enter();
         downloaded();
