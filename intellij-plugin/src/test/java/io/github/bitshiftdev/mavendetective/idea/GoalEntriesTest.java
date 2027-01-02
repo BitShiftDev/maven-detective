@@ -24,7 +24,7 @@ class GoalEntriesTest {
 
     private static GoalEntries entries(List<GoalEntry.Configuration> configurations, GoalPlugin... plugins) {
         return new GoalEntries(new GoalEntries.Available(MavenConstants.BASIC_PHASES, MavenConstants.PHASES, configurations,
-                List.of(plugins)), GoalMemory.Lists.EMPTY);
+                List.of(plugins), List.of()), GoalMemory.Lists.EMPTY);
     }
 
     private static GoalPlugin plugin(String artifactId, String version, String prefix, String... goals) {
@@ -174,7 +174,7 @@ class GoalEntriesTest {
 
     private static GoalEntries entries(List<SavedGoal> favourites, List<SavedGoal> recent, GoalPlugin... plugins) {
         return new GoalEntries(new GoalEntries.Available(MavenConstants.BASIC_PHASES, MavenConstants.PHASES,
-                List.of(new GoalEntry.Configuration("a", "Verify alles")), List.of(plugins)), new GoalMemory.Lists(favourites, recent));
+                List.of(new GoalEntry.Configuration("a", "Verify alles")), List.of(plugins), List.of()), new GoalMemory.Lists(favourites, recent));
     }
 
     private static List<SavedGoal> phases(String... names) {
@@ -276,7 +276,7 @@ class GoalEntriesTest {
     @Test
     void savedGoalsShowBeforeAnythingIsRead() {
         List<SavedGoal> saved = List.of(SET, SavedGoal.configuration("b", "Nachtlauf"));
-        GoalEntries entries = new GoalEntries(new GoalEntries.Available(List.of("clean"), List.of("clean"), null, null),
+        GoalEntries entries = new GoalEntries(new GoalEntries.Available(List.of("clean"), List.of("clean"), null, null, List.of()),
                 new GoalMemory.Lists(saved, List.of()));
         assertEquals(List.of("versions:set", "Nachtlauf", "clean"), names(entries, ""));
         assertInstanceOf(GoalEntry.PluginGoal.class, entries.find("").get(0).entry());

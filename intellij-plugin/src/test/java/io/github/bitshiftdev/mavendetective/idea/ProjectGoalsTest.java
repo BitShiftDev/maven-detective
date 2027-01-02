@@ -16,6 +16,7 @@ public class ProjectGoalsTest extends FakeMavenTestCase {
 
     private static final SavedGoal VERIFY = SavedGoal.phase("verify");
     private static final SavedGoal STAMP = SavedGoal.pluginGoal(new PluginId("org.demo", "stamp-maven-plugin", "1.0"), "set", "stamp:set");
+    private static final SavedGoal COMMAND = SavedGoal.command("clean install -Dtext=\"a & <b>\" -P '!ci'");
 
     private GoalMemory memory() {
         return ProjectGoals.of(getProject());
@@ -26,7 +27,9 @@ public class ProjectGoalsTest extends FakeMavenTestCase {
         Project other = PlatformTestUtil.loadAndOpenProject(directory, getTestRootDisposable());
         ProjectGoals.of(other).toggleFavourite(STAMP);
         ProjectGoals.of(other).toggleFavourite(VERIFY);
+        ProjectGoals.of(other).toggleFavourite(COMMAND);
         ProjectGoals.of(other).used(VERIFY);
+        ProjectGoals.of(other).used(COMMAND);
         ProjectGoals.of(other).used(STAMP);
         memory().used(SavedGoal.phase("clean"));
         PlatformTestUtil.saveProject(other, true);
@@ -37,7 +40,7 @@ public class ProjectGoalsTest extends FakeMavenTestCase {
         assertFalse("ohne Version", workspace.contains("1.0:set"));
 
         Project again = PlatformTestUtil.loadAndOpenProject(directory, getTestRootDisposable());
-        assertEquals(new GoalMemory.Lists(List.of(STAMP, VERIFY), List.of(STAMP, VERIFY)), ProjectGoals.of(again).lists());
+        assertEquals(new GoalMemory.Lists(List.of(STAMP, VERIFY, COMMAND), List.of(STAMP, COMMAND, VERIFY)), ProjectGoals.of(again).lists());
         assertEquals(new GoalMemory.Lists(List.of(), List.of(SavedGoal.phase("clean"))), memory().lists());
         PlatformTestUtil.forceCloseProjectWithoutSaving(again);
     }
@@ -45,7 +48,7 @@ public class ProjectGoalsTest extends FakeMavenTestCase {
     /** Eine neuere Version kennt vielleicht weitere Arten; der Rest bleibt lesbar. */
     public void testUnbekannteArtFehltNurSelbst() throws Exception {
         Element xml = com.intellij.openapi.util.JDOMUtil.load("""
-                <state><favourites><goal kind="COMMAND" value="clean verify -DskipTests" name="schnell"/>
+                <state><favourites><goal kind="SOMETHING_NEW" value="clean verify -DskipTests" name="schnell"/>
                 <goal kind="PHASE" value="verify" name="verify"/><goal kind="PHASE"/></favourites></state>""");
         ProjectGoals goals = getProject().getService(ProjectGoals.class);
         goals.loadState(XmlSerializer.deserialize(xml, ProjectGoals.Stored.class));
@@ -83,7 +86,7 @@ public class ProjectGoalsTest extends FakeMavenTestCase {
         RunManager.getInstance(getProject()).removeConfiguration(settings);
         PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue();
         assertEquals(1, memory().lists().favourites().size());
-        GoalEntries entries = new GoalEntries(IdeMaven.goals(IdeMaven.goalConfigurations(getProject()), List.of()), memory().lists());
+        GoalEntries entries = new GoalEntries(IdeMaven.goals(IdeMaven.goalConfigurations(getProject()), List.of(), List.of()), memory().lists());
         for (GoalEntries.Hit hit : entries.find("")) {
             assertInstanceOf(hit.entry(), GoalEntry.Phase.class);
         }

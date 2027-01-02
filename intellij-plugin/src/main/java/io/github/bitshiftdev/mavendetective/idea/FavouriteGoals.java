@@ -13,6 +13,7 @@ import com.intellij.openapi.progress.ProgressIndicator;
 import com.intellij.openapi.progress.Task;
 import com.intellij.openapi.project.DumbAware;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.util.text.StringUtil;
 import com.intellij.openapi.vfs.VirtualFile;
 import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.NotNull;
@@ -25,6 +26,8 @@ import java.util.List;
 public final class FavouriteGoals extends ActionGroup implements DumbAware {
 
     private static final int MAX_ENTRIES = 10;
+    /** Länger wird kein Eintrag im Menü; die Statusleiste zeigt den ganzen Befehl. */
+    private static final int MAX_TEXT_CHARS = 60;
 
     @Override
     public @NotNull ActionUpdateThread getActionUpdateThread() {
@@ -53,7 +56,7 @@ public final class FavouriteGoals extends ActionGroup implements DumbAware {
 
         Start(SavedGoal goal) {
             this.goal = goal;
-            getTemplatePresentation().setText(goal.name(), false);
+            getTemplatePresentation().setText(StringUtil.shortenTextWithEllipsis(goal.name(), MAX_TEXT_CHARS, 0, true), false);
             getTemplatePresentation().setDescription(MavenDetectiveBundle.message("goal.favourite.description", goal.name()));
             getTemplatePresentation().setIcon(AllIcons.Nodes.Favorite);
         }
@@ -77,10 +80,11 @@ public final class FavouriteGoals extends ActionGroup implements DumbAware {
                 return;
             }
             List<VirtualFile> selection = RunGoalAction.selection(project, e.getDataContext());
+            MavenLauncher.Caret caret = RunGoalAction.caret(project, e.getDataContext());
             new Task.Backgroundable(project, MavenDetectiveBundle.message("goal.favourite.task", goal.name()), true) {
                 @Override
                 public void run(@NotNull ProgressIndicator indicator) {
-                    String reason = start(project, selection, goal, indicator);
+                    String reason = start(project, selection, caret, goal, indicator);
                     if (reason != null) {
                         FixRunner.notify(project, MavenDetectiveBundle.message("goal.favourite.not.started", goal.name(), reason),
                                 NotificationType.WARNING);
@@ -91,7 +95,8 @@ public final class FavouriteGoals extends ActionGroup implements DumbAware {
     }
 
     /** @return warum es nicht geht; {@code null}: gestartet, oder der Nutzer hat schon eine Meldung bekommen */
-    private static @Nls @Nullable String start(Project project, List<VirtualFile> selection, SavedGoal goal, ProgressIndicator indicator) {
+    private static @Nls @Nullable String start(Project project, List<VirtualFile> selection, MavenLauncher.@Nullable Caret caret,
+                                                 SavedGoal goal, ProgressIndicator indicator) {
         GoalSelection loaded = GoalSelection.load(project, selection, indicator::checkCanceled);
         GoalTargets targets = new GoalTargets(LaunchTarget.MODULE);
         targets.load(loaded.targets());
@@ -99,13 +104,13 @@ public final class FavouriteGoals extends ActionGroup implements DumbAware {
             return MavenDetectiveBundle.message("goal.favourite.choose");
         }
         GoalTarget target = targets.current();
-        GoalEntries entries = new GoalEntries(IdeMaven.goals(loaded.configurations(), loaded.plugins(target)), GoalMemory.Lists.EMPTY);
+        GoalEntries entries = new GoalEntries(loaded.available(target), GoalMemory.Lists.EMPTY);
         // Mehrere sind es nur, wenn die gewählten Module verschiedene Versionen verwenden: Dann gilt die des ersten
         GoalEntry entry = entries.current(goal).get(0);
         if (target != null && entry instanceof GoalEntry.Unavailable unavailable) {
             return unavailable.reason();
         }
-        LaunchPlan plan = MavenLauncher.plan(project, LaunchRequest.of(entry, target), null);
+        LaunchPlan plan = MavenLauncher.plan(project, LaunchRequest.of(entry, target, entries.plugins()), caret);
         if (plan instanceof LaunchPlan.Ready ready) {
             MavenLauncher.start(project, ready, DefaultRunExecutor.getRunExecutorInstance());
             return null;

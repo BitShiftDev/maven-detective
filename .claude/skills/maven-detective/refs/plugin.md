@@ -25,6 +25,13 @@ plugin goals: IdeMaven.goalPlugins (MavenProject.getPlugins; getPluginInfos is @
 missing plugin = GoalEntry.MissingPlugin → PluginDownload → PomFetcher.fetchPlugin (dependency:get, -U) ONLY on Enter/click; Esc cancels first (popup cancel key off, panel decides)
 favourites/recent: GoalMemory (pure) in ProjectGoals (workspace.xml, kind/value/name; unknown kind is skipped); run configuration ID contains its name ⇒ RunManagerListener renames; shared ones are only hidden when gone (branch switch); menu = FavouriteGoals
 GoalEntries = ordered entries + search, rebuilt on load/target/favourite; list has fixed cell size (else every key measures all rows)
+typed command: TypedCommand (split like a shell, drops mvn/mvnw, text() raw vs shown() masked) → GoalSearch (order of rows, "run as typed") + CommandCompletion (last word) + MavenOption (own table: which options take a value; IDE's MavenCommandLineOptions does not say) → GoalPlugins.translate (prefix → g:a:v) → LaunchPlanner; all pure
+preview line = the plan that starts (never re-plan on Enter); saved run configuration: compared on Enter, changed ⇒ shown anew, second Enter
+command with secret (TypedCommand.hasSecret) ⇒ GoalEntry.saved() null ⇒ never in workspace.xml
+-ep/-emp take a password as next word, `-D name=a,b` is two words ⇒ MavenOption.withoutSecret, Secrets.mask alone does not see (all of) it
+-T, -s twice ⇒ Maven takes first, IDE puts its own before the goals; -D twice ⇒ last ⇒ typed one: drop IDE's in LaunchPlanner (-T, -D) and IdeMaven.start (-s; setUserSettingsFile(null) ignored, "" clears)
+paste action of IDE turns line breaks into spaces before DocumentFilter of one-line field sees text ⇒ GoalPanel asks CopyPasteManager for original
+light test project never writes its services on save ⇒ load the state into a second real project (GoalFavouriteTest.savedWorkspace)
 tests with plugins: GoalPluginTestCase (offline, own local repository, import with BundledMaven3, start with the fake)
 popup = modal context for the IDE: only actions with setEnabledInModalContext work inside (RunGoalAction does, but is off in real dialogs)
 popup keys = InputMap/ActionMap of the search field (never type a character, testable via SwingUtilities.processKeyBindings); start only after closing, invokeLater nonModal

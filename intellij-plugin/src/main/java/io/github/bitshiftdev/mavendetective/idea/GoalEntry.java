@@ -59,6 +59,36 @@ sealed interface GoalEntry {
         }
     }
 
+    /** Ganzer Befehl, getippt, gemerkt oder vorgeschlagen; läuft für das gewählte Ziel. Der Name zeigt Geheimnisse maskiert. */
+    record Command(@NotNull TypedCommand command) implements GoalEntry {
+
+        static @NotNull Command of(@NotNull String text) {
+            return new Command(TypedCommand.of(text));
+        }
+
+        @Override
+        public @NotNull String name() {
+            return command.shown();
+        }
+
+        /** Ein Geheimnis gehört nicht auf die Platte, und ein Befehl mit offenem Anführungszeichen startet nie. */
+        @Override
+        public @Nullable SavedGoal saved() {
+            return command.open() || command.hasSecret() ? null : SavedGoal.command(command.text());
+        }
+
+        /** Derselbe Befehl ist derselbe Eintrag, auch wenn beim Tippen noch ein Leerzeichen dahinter steht. */
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Command c && command.text().equals(c.command.text());
+        }
+
+        @Override
+        public int hashCode() {
+            return command.text().hashCode();
+        }
+    }
+
     /** Plugin, das nicht im lokalen Repository liegt. Es lässt sich nicht starten, sondern laden; danach sind seine Goals da. */
     record MissingPlugin(@NotNull PluginId plugin) implements GoalEntry {
 

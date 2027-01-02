@@ -36,7 +36,7 @@ public class MavenLauncherTest extends ImportedMavenTestCase {
         for (String d : directories) {
             poms.add(pom(d));
         }
-        return new LaunchRequest(MavenLauncher.split(command), target, poms, switches, Map.of(), Map.of(), null);
+        return new LaunchRequest(TypedCommand.of(command).arguments(), target, poms, switches, Map.of(), Map.of(), null);
     }
 
     private LaunchPlan plan(LaunchRequest request) throws Exception {
@@ -105,6 +105,42 @@ public class MavenLauncherTest extends ImportedMavenTestCase {
             n += a.startsWith(prefix) ? 1 : 0;
         }
         return n;
+    }
+
+    /** Bei -T und -s nimmt Maven die erste Angabe, und die IDE stellt ihre vor den Befehl. */
+    public void testGetipptesErsetztDieAngabeDerIdeAufBeidenStartwegen() throws Exception {
+        MavenRunnerSettings runner = MavenRunner.getInstance(getProject()).getSettings();
+        Map<String, String> properties = runner.getMavenProperties();
+        try {
+            runner.setMavenProperties(Map.of("x", "ide", "y", "ide"));
+            general().setThreads("2");
+            general().setUserSettingsFile(root.resolve("ide-settings.xml").toString());
+            for (boolean script : new boolean[] {true, false}) {
+                Registry.get(USE_SCRIPTS).setValue(script, getTestRootDisposable());
+                for (String own : List.of("-T 7 -s mine.xml -Dx=mine", "--threads=7 --settings=mine.xml --define=x=mine",
+                        "-T7 -smine.xml -D x=mine")) {
+                    String started = started("verify " + own);
+                    assertTrue(started, started.contains(" verify " + own));
+                    assertFalse(started, started.contains("ide-settings.xml") || started.contains("-Dx=ide") || started.contains("-T 2"));
+                    assertTrue(started, started.contains("-Dy=ide"));
+                }
+                String started = started("verify -show-version");
+                assertTrue(started, started.contains("-T 2") && started.contains("ide-settings.xml") && started.contains("-Dx=ide"));
+            }
+            assertEquals("2", general().getThreads());
+            assertTrue(general().getUserSettingsFile().endsWith("ide-settings.xml"));
+            assertEquals(Map.of("x", "ide", "y", "ide"), runner.getMavenProperties());
+        } finally {
+            runner.setMavenProperties(properties);
+        }
+    }
+
+    /** Zeile des Prozesses; der Verlauf nennt denselben Befehl wie der Plan. */
+    private String started(String command) throws Exception {
+        LaunchPlan.Ready plan = ready(request(command, LaunchTarget.ROOT, LaunchSwitches.CONFIGURED, ""));
+        assertTrue(MavenLauncher.start(getProject(), plan, run));
+        assertEquals(plan.command(), nextRun().command());
+        return lines.get(lines.size() - 1);
     }
 
     public void testFehlerverhaltenUndPruefsummenAufBeidenStartwegen() throws Exception {

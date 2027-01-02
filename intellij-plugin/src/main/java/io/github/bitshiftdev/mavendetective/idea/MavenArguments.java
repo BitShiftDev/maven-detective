@@ -6,6 +6,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -49,6 +50,60 @@ final class MavenArguments {
 
     void remove(@NotNull String... names) {
         args.removeAll(List.of(names));
+    }
+
+    /** Stellen der Goals und Phasen, also von allem, was weder Option noch deren Wert ist. */
+    @NotNull Set<Integer> goals() {
+        Set<Integer> out = new LinkedHashSet<>();
+        for (int i = 0; i < args.size(); i++) {
+            MavenOption option = MavenOption.named(args.get(i));
+            if (option != null && option.takesValue()) {
+                i++;
+            } else if (!args.get(i).startsWith("-")) {
+                out.add(i);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Die erste Option, der ihr Wert fehlt; {@code null}: keiner. Auch eine Option dahinter ist für Maven kein Wert:
+     * {@code -pl -am} lehnt es ab.
+     */
+    @Nullable String optionWithoutValue() {
+        for (int i = 0; i < args.size(); i++) {
+            MavenOption option = MavenOption.named(args.get(i));
+            if (option != null && option.takesValue()) {
+                if (i + 1 == args.size() || MavenOption.named(args.get(i + 1)) != null) {
+                    return args.get(i);
+                }
+                i++;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Kommt Maven ohne Goal aus: Es zeigt nur etwas an ({@code -v}, {@code -h}), verschlüsselt ein Passwort, oder die Goals
+     * stehen in einer Datei?
+     */
+    boolean needsNoGoal() {
+        return names(MavenOption.VERSION) || names(MavenOption.HELP) || names(MavenOption.AT_FILE)
+                || names(MavenOption.ENCRYPT_PASSWORD) || names(MavenOption.ENCRYPT_MASTER_PASSWORD);
+    }
+
+    /** Steht die Option da, kurz oder lang, mit dem Wert daran oder dahinter? */
+    boolean names(@NotNull MavenOption wanted) {
+        for (int i = 0; i < args.size(); i++) {
+            if (wanted.is(args.get(i))) {
+                return true;
+            }
+            MavenOption option = MavenOption.named(args.get(i));
+            if (option != null && option.takesValue()) {
+                i++;
+            }
+        }
+        return false;
     }
 
     /** Wählt der Befehl selbst Module ({@code -pl}, {@code --projects})? */

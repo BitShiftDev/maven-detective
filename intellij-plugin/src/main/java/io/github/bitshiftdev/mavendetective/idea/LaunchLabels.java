@@ -2,7 +2,9 @@ package io.github.bitshiftdev.mavendetective.idea;
 
 import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -43,5 +45,15 @@ final class LaunchLabels {
             names.add(selectors.label(m));
         }
         return names;
+    }
+
+    /**
+     * Ordner eines Laufs: unter dem Namen des Projekts, wenn er darin liegt ({@code shop/service}), sonst der ganze Pfad.
+     *
+     * @param project Ordner des Projekts; {@code null}: hat keinen
+     */
+    static @NotNull String folder(@NotNull Path directory, @Nullable Path project) {
+        Path above = project == null ? null : project.getParent();
+        return above == null || !directory.startsWith(project) ? directory.toString() : above.relativize(directory).toString();
     }
 }

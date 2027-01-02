@@ -2,9 +2,12 @@ package io.github.bitshiftdev.mavendetective.idea;
 
 import com.intellij.execution.RunManager;
 import com.intellij.execution.RunnerAndConfigurationSettings;
+import com.intellij.openapi.project.Project;
+import com.intellij.testFramework.PlatformTestUtil;
 
 import java.awt.event.KeyEvent;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
 /** Favoriten und zuletzt benutzte Goals im Popup. */
@@ -18,10 +21,6 @@ public class GoalFavouriteTest extends GoalPluginTestCase {
 
     private void favourite() {
         press(GoalPanel.FAVOURITE, KeyEvent.CHAR_UNDEFINED);
-    }
-
-    private String spoken() {
-        return panel.search.getAccessibleContext().getAccessibleDescription();
     }
 
     public void testTasteSetztUndEntferntJedeArtVonEintrag() throws Exception {
@@ -131,6 +130,58 @@ public class GoalFavouriteTest extends GoalPluginTestCase {
         assertEquals("lässt sich entfernen", COMMON, names());
         assertEquals("clean", panel.list.getSelectedValue().entry().name());
         assertNull(reason());
+    }
+
+    public void testGetippterBefehlStehtNachDemStartObenUndWirdFavorit() throws Exception {
+        sync(7);
+        for (String text : List.of("mvn clean  install -DskipTests", "verify", "clean install -DskipTests ")) {
+            openInApp();
+            panel.search.setText(text);
+            enter();
+            nextRun();
+        }
+        openInApp();
+        assertEquals(List.of("clean install -DskipTests", "verify", "clean"), names().subList(0, 3));
+        assertTrue(spoken(), spoken().startsWith("clean install -DskipTests, Command, used recently. "));
+        type("skip");
+        assertEquals(List.of("clean install -DskipTests"), names());
+        favourite();
+        assertTrue(spoken(), spoken().startsWith("clean install -DskipTests, Command, favorite. "));
+        enter();
+        started("Run", "clean", "install", "-DskipTests", "-pl", ":app", "-o");
+    }
+
+    /** Gespeichert wird wirklich: Der Befehl daneben steht in der Datei. */
+    public void testBefehlMitGeheimnisStehtDanachNichtImWorkspace() throws Exception {
+        sync(7);
+        for (String text : List.of("verify -Dharmless=value", "deploy -Dpassword=hunter2", "verify -ep hunter2",
+                "deploy -Durl=https://me:hunter2@host/repo")) {
+            openInApp();
+            panel.search.setText(text);
+            boolean secret = text.contains("hunter2");
+            assertEquals(text, secret, panel.preview.hint.isVisible());
+            if (secret) {
+                assertEquals("The command contains a secret. It is not remembered and cannot be a favorite.", panel.preview.hint.getText());
+                assertTrue(spoken(), spoken().endsWith(panel.preview.hint.getText()));
+                favourite();
+            }
+            enter();
+            nextRun();
+        }
+        assertEquals("auch keine vorübergehende Run-Konfiguration", List.of(), RunManager.getInstance(getProject()).getAllSettings());
+        String workspace = savedWorkspace();
+        assertTrue(workspace, workspace.contains("verify -Dharmless=value"));
+        assertFalse(workspace, workspace.contains("deploy") || workspace.contains("hunter2"));
+    }
+
+    /** Das Projekt der Tests speichert seine Dienste nicht; ein echtes nimmt deshalb seinen Stand. */
+    private String savedWorkspace() throws Exception {
+        Path directory = Files.createDirectories(root.resolve("other"));
+        Project other = PlatformTestUtil.loadAndOpenProject(directory, getTestRootDisposable());
+        other.getService(ProjectGoals.class).loadState(getProject().getService(ProjectGoals.class).getState());
+        PlatformTestUtil.saveProject(other, true);
+        PlatformTestUtil.forceCloseProjectWithoutSaving(other);
+        return Files.readString(directory.resolve(".idea/workspace.xml"));
     }
 
     /** Die Beschreibung ist gelesen: Ein zweites Öffnen fragt die Datei nicht mehr. */

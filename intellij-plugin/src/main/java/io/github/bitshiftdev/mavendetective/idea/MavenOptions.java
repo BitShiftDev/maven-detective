@@ -20,6 +20,11 @@ record MavenOptions(boolean skipTests, @NotNull Map<String, String> properties, 
 
     static final MavenOptions NONE = new MavenOptions(false, Map.of(), false, false, false, false, false, null, "", "");
 
+    /** Ohne {@code -T}: Der Befehl nennt selbst eines, und Maven nähme das erste. */
+    @NotNull MavenOptions withoutThreads() {
+        return new MavenOptions(skipTests, properties, offline, updateSnapshots, nonRecursive, errors, debug, null, failure, checksums);
+    }
+
     /**
      * Ohne die Schalter, die ein Startplan selbst in den Befehl schreibt, und mit anderen Properties. Die übrigen gibt
      * IntelliJ auf jedem Startweg weiter.

@@ -63,6 +63,25 @@ class GoalMemoryTest {
         assertEquals(List.of(), memory.lists().favourites());
     }
 
+    @Test
+    void sameCommandIsRememberedOnce() {
+        memory.used(SavedGoal.command("clean install -DskipTests"));
+        memory.used(SavedGoal.command("clean install"));
+        memory.used(SavedGoal.command("clean install -DskipTests"));
+        assertEquals(List.of("clean install -DskipTests", "clean install"), names(memory.lists().recent()));
+    }
+
+    /** In einem Modul, das dieses Plugin nicht verwendet, ist das Goal nur ein getippter Befehl. */
+    @Test
+    void typedPluginGoalIsThePluginGoal() {
+        memory.toggleFavourite(pluginGoal("1.0"));
+        memory.used(pluginGoal("1.0"));
+        memory.used(SavedGoal.command("stamp:set"));
+        memory.toggleFavourite(SavedGoal.command("stamp:set"));
+        assertEquals(List.of(), memory.lists().favourites());
+        assertEquals(List.of(SavedGoal.command("stamp:set")), memory.lists().recent());
+    }
+
     /** Eine Run-Konfiguration kann heißen wie eine Phase. */
     @Test
     void kindsStayApart() {

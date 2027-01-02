@@ -17,4 +17,8 @@ import java.util.Map;
  */
 record LaunchContext(@NotNull List<ReactorModule> roots, @NotNull Map<String, Boolean> importProfiles,
                      @NotNull MavenOptions options, @NotNull String executable, @Nullable EditorClass editor, boolean windowsShell) {
+
+    @NotNull LaunchContext withEditor(@Nullable EditorClass opened) {
+        return new LaunchContext(roots, importProfiles, options, executable, opened, windowsShell);
+    }
 }

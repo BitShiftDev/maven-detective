@@ -3,11 +3,8 @@ package io.github.bitshiftdev.mavendetective.idea;
 import com.intellij.execution.Executor;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.vfs.VirtualFile;
-import com.intellij.util.execution.ParametersListUtil;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
 
 /**
  * Startet Goals aus Maven Detective: erst {@link #plan}, dann {@link #start} mit genau diesem Plan. Was der Plan anzeigt,
@@ -20,11 +17,6 @@ final class MavenLauncher {
     }
 
     private MavenLauncher() {
-    }
-
-    /** Zerlegt einen Befehl wie das Feld „Run“ einer Maven-Run-Konfiguration. */
-    static @NotNull List<String> split(@NotNull String command) {
-        return ParametersListUtil.parse(command);
     }
 
     /**

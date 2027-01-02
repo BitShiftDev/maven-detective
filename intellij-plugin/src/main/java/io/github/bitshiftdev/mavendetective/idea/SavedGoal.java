@@ -18,7 +18,9 @@ record SavedGoal(@NotNull Kind kind, @NotNull String value, @NotNull String name
         /** {@code value} ist {@code groupId:artifactId:goal}. */
         PLUGIN_GOAL,
         /** {@code value} ist die Kennung der Run-Konfiguration in der IDE. */
-        CONFIGURATION
+        CONFIGURATION,
+        /** {@code value} ist der getippte Befehl ohne {@code mvn}. */
+        COMMAND
     }
 
     static @NotNull SavedGoal phase(@NotNull String name) {
@@ -33,8 +35,19 @@ record SavedGoal(@NotNull Kind kind, @NotNull String value, @NotNull String name
         return new SavedGoal(Kind.PLUGIN_GOAL, plugin.ga() + ":" + goal, name);
     }
 
-    /** Derselbe Eintrag, auch wenn er inzwischen anders heißt. */
+    static @NotNull SavedGoal command(@NotNull String text) {
+        return new SavedGoal(Kind.COMMAND, text, text);
+    }
+
+    /**
+     * Derselbe Eintrag, auch wenn er inzwischen anders heißt. Ein getipptes {@code versions:set} ist das Goal des Plugins,
+     * auch wenn es in einem Modul getippt wurde, das dieses Plugin nicht kennt.
+     */
     boolean sameAs(@NotNull SavedGoal other) {
-        return kind == other.kind && value.equals(other.value);
+        return kind == other.kind && value.equals(other.value) || isTyped(other) || other.isTyped(this);
+    }
+
+    private boolean isTyped(SavedGoal goal) {
+        return kind == Kind.COMMAND && goal.kind == Kind.PLUGIN_GOAL && value.equals(goal.name);
     }
 }

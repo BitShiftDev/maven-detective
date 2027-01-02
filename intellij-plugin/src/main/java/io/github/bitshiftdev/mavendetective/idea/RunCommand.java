@@ -16,9 +16,16 @@ import java.util.Map;
 final class RunCommand {
 
     private final List<String> parts = new ArrayList<>();
+    /** Dieselben Teile zum Anzeigen; was noch nicht maskiert ist, maskiert {@link #toString}. */
+    private final List<String> shown = new ArrayList<>();
 
     RunCommand(@NotNull String executable) {
-        parts.add(executable);
+        add(executable);
+    }
+
+    private void add(String part) {
+        parts.add(part);
+        shown.add(part);
     }
 
     /**
@@ -55,9 +62,14 @@ final class RunCommand {
     /** Einzelne Argumente (z. B. Goals einer Run-Konfiguration). */
     RunCommand args(@Nullable List<String> args) {
         if (args != null) {
+            String before = null;
             for (String a : args) {
                 if (a != null && !a.isBlank()) {
-                    parts.add(quote(a.trim()));
+                    String arg = a.trim();
+                    String masked = MavenOption.withoutSecret(before, arg);
+                    parts.add(quote(arg));
+                    shown.add(quote(masked == null ? arg : masked));
+                    before = arg;
                 }
             }
         }
@@ -67,7 +79,7 @@ final class RunCommand {
     /** Fertiger Teil einer Kommandozeile (Optionen-Feld der Run-Konfiguration); leer: nichts. */
     RunCommand raw(@Nullable String options) {
         if (options != null && !options.isBlank()) {
-            parts.add(options.trim());
+            add(options.trim());
         }
         return this;
     }
@@ -84,14 +96,14 @@ final class RunCommand {
             }
         });
         if (!ids.isEmpty()) {
-            parts.add(quote("-P" + String.join(",", ids)));
+            add(quote("-P" + String.join(",", ids)));
         }
         return this;
     }
 
     RunCommand property(@Nullable String name, @Nullable String value) {
         if (name != null && !name.isBlank()) {
-            parts.add(quote("-D" + name.trim() + (value == null ? "" : "=" + value)));
+            add(quote("-D" + name.trim() + (value == null ? "" : "=" + value)));
         }
         return this;
     }
@@ -99,7 +111,7 @@ final class RunCommand {
     /** Schalter in kurzer Form, wenn {@code set}; steht er schon da (kurz oder in {@code longForm}), nicht noch einmal. */
     RunCommand option(boolean set, @NotNull String flag, @NotNull String longForm) {
         if (set && !has(flag) && !has(longForm)) {
-            parts.add(flag);
+            add(flag);
         }
         return this;
     }
@@ -128,6 +140,6 @@ final class RunCommand {
 
     @Override
     public String toString() {
-        return Secrets.mask(String.join(" ", parts));
+        return Secrets.mask(String.join(" ", shown));
     }
 }

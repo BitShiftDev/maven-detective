@@ -14,11 +14,14 @@ import java.util.Map;
 /**
  * Was sich für gewählte Dateien starten lässt und wofür.
  *
- * @param ide     Stand für die Vorschau; gestartet wird mit einem Plan auf dem Stand des Starts
- * @param plugins Plugins der gewählten Module, ohne Modul die der Root-Builds; Schlüssel ist die POM
+ * @param ide      Stand, auf dem die Pläne entstehen; die offene Datei fehlt darin
+ * @param runs     was die Run-Konfigurationen starten, Schlüssel ist ihre Kennung
+ * @param profiles Profile, die die IDE kennt
+ * @param plugins  Plugins der gewählten Module, ohne Modul die der Root-Builds; Schlüssel ist die POM
  */
 record GoalSelection(@NotNull LaunchContext ide, @NotNull List<GoalTarget> targets,
-                     @NotNull List<GoalEntry.Configuration> configurations, @NotNull Map<Path, List<GoalPlugin>> plugins) {
+                     @NotNull List<GoalEntry.Configuration> configurations, @NotNull Map<String, ShownRun> runs,
+                     @NotNull List<String> profiles, @NotNull Map<Path, List<GoalPlugin>> plugins) {
 
     /** Liest Modell, Run-Konfigurationen und Beschreibungen der Plugins, nichts davon aus dem Netz. Nicht auf dem EDT aufrufen. */
     static @NotNull GoalSelection load(@NotNull Project project, @NotNull List<VirtualFile> files, @NotNull Cancellation check) {
@@ -32,7 +35,13 @@ record GoalSelection(@NotNull LaunchContext ide, @NotNull List<GoalTarget> targe
             }
         }
         return new GoalSelection(ide, GoalTarget.of(poms, ide), IdeMaven.goalConfigurations(project),
+                IdeMaven.shownConfigurations(project), IdeMaven.profiles(project),
                 IdeMaven.goalPlugins(project, modules, check));
+    }
+
+    /** Was es für dieses Ziel gibt; ohne Modul wählt es den Build, und damit dessen Plugins. */
+    @NotNull GoalEntries.Available available(@Nullable GoalTarget target) {
+        return IdeMaven.goals(configurations, plugins(target), profiles);
     }
 
     /**
