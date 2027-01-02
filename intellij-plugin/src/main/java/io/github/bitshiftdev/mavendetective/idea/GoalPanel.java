@@ -145,6 +145,17 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
         public boolean getScrollableTracksViewportWidth() {
             return true;
         }
+
+        /** Ein Klick, der eine Auswahl über der Liste schließt, startet nicht auch noch die Zeile darunter. */
+        @Override
+        protected void processMouseEvent(MouseEvent e) {
+            if (e.getID() == MouseEvent.MOUSE_PRESSED) {
+                closesChooser = choosing;
+            }
+            if (!closesChooser) {
+                super.processMouseEvent(e);
+            }
+        }
     };
     /** Zeigt das Ziel, solange es eine Wahl gibt, sonst steht es in {@link #targetLabel}. */
     final ActionLink targetLink = new ActionLink("", (ActionListener) e -> chooseTarget());
@@ -160,6 +171,11 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
     /** Bricht den Download ab; nur währenddessen zu sehen. */
     final ActionLink cancelLink = new ActionLink(MavenDetectiveBundle.message("goal.download.cancel"),
             (ActionListener) e -> cancelDownload());
+
+    /** Ist eine Auswahl offen, oder schließt sie das Ereignis, das gerade läuft? */
+    private boolean choosing;
+    /** Hat der letzte Mausdruck eine Auswahl geschlossen? */
+    private boolean closesChooser;
 
     private final GoalTargets targets;
     private final ChoiceEditor choice = new ChoiceEditor();
@@ -610,6 +626,7 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
                 })
                 .setSelectedValue(targets.current(), true)
                 .setItemChosenCallback(this::choose)
+                .addListener(new Choosing())
                 .createPopup().show(new RelativePoint(targetLink, underTarget()));
     }
 
@@ -683,17 +700,26 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
                 .setRequestFocus(true)
                 .setCancelOnClickOutside(true)
                 .setCancelKeyEnabled(false)   // Esc beendet zuerst die Suche in der Liste
-                .addListener(new JBPopupListener() {
-                    @Override
-                    public void onClosed(@NotNull LightweightWindowEvent event) {
-                        if (!disposed) {
-                            IdeFocusManager.getInstance(project).requestFocus(search, true);
-                        }
-                    }
-                })
+                .addListener(new Choosing())
                 .createPopup();
         Disposer.register(this, self[0]);
         self[0].show(new RelativePoint(switches.profiles, new Point(0, switches.profiles.getHeight())));
+    }
+
+    /** Hört einer Auswahl über dem Popup zu; danach hat wieder das Suchfeld den Fokus. */
+    private final class Choosing implements JBPopupListener {
+
+        Choosing() {
+            choosing = true;
+        }
+
+        @Override
+        public void onClosed(@NotNull LightweightWindowEvent event) {
+            if (!disposed) {
+                IdeFocusManager.getInstance(project).requestFocus(search, true);
+                ApplicationManager.getApplication().invokeLater(() -> choosing = false, ModalityState.any(), o -> disposed);
+            }
+        }
     }
 
     /** Was die IDE kennt, danach, was nur im Befehl oder in der Wahl steht. */

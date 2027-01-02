@@ -24,6 +24,7 @@ import javax.swing.JScrollPane;
 import javax.swing.KeyStroke;
 import javax.swing.ListCellRenderer;
 import javax.swing.ListSelectionModel;
+import javax.swing.SwingUtilities;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
@@ -62,7 +63,18 @@ final class ProfileChooser extends JPanel {
         super(new BorderLayout());
         this.state = state;
         this.choose = choose;
-        this.list = new JBList<>(new CollectionListModel<>(profiles));
+        this.list = new JBList<>(new CollectionListModel<>(profiles)) {
+            /** Auch während der Suche stellt die Leertaste um; sonst suchte sie nach einem Leerzeichen. */
+            @Override
+            protected void processKeyEvent(KeyEvent e) {
+                if (e.getKeyCode() != KeyEvent.VK_SPACE && e.getKeyChar() != ' ') {
+                    super.processKeyEvent(e);
+                    return;
+                }
+                SwingUtilities.processKeyBindings(e);
+                e.consume();
+            }
+        };
         setBackground(JBUI.CurrentTheme.Popup.BACKGROUND);
         list.setBackground(JBUI.CurrentTheme.Popup.BACKGROUND);
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);

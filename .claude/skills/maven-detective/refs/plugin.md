@@ -30,6 +30,10 @@ preview line = the plan that starts (never re-plan on Enter); saved run configur
 command with secret (TypedCommand.hasSecret) ⇒ GoalEntry.saved() null ⇒ never in workspace.xml
 -ep/-emp take a password as next word, `-D name=a,b` is two words ⇒ MavenOption.withoutSecret, Secrets.mask alone does not see (all of) it
 -T, -s twice ⇒ Maven takes first, IDE puts its own before the goals; -D twice ⇒ last ⇒ typed one: drop IDE's in LaunchPlanner (-T, -D) and IdeMaven.start (-s; setUserSettingsFile(null) ignored, "" clears)
+choice in popup (switches, profiles) > command > IDE setting > .mvn/maven.config: EffectiveCommand = single place, used by LaunchPlanner (start) and GoalSelection.state (display, LaunchState); ChoiceEditor = what user changed, lives as long as popup, second press = no choice
+.mvn/maven.config is always read by Maven: -D on command line wins, -o/-U/-nsu cannot be taken back (LaunchState.fixed ⇒ hint); -P from it is not shown
+measured 3.9.11 + 4.0.0-rc-7: -oB = -o -B, -offline, -P=ci accepted; -U with -nsu ⇒ no update; unknown profile: 3 warns, 4 aborts (also with !), -P?x may be missing
+popup over popup (ProfileChooser, target chooser): click outside closes it AND reaches list below ⇒ GoalPanel swallows that click
 paste action of IDE turns line breaks into spaces before DocumentFilter of one-line field sees text ⇒ GoalPanel asks CopyPasteManager for original
 light test project never writes its services on save ⇒ load the state into a second real project (GoalFavouriteTest.savedWorkspace)
 tests with plugins: GoalPluginTestCase (offline, own local repository, import with BundledMaven3, start with the fake)

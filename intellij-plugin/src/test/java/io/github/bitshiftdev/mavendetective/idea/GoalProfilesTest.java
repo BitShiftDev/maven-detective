@@ -1,6 +1,7 @@
 package io.github.bitshiftdev.mavendetective.idea;
 
 import com.intellij.openapi.ui.popup.JBPopup;
+import com.intellij.testFramework.PlatformTestUtil;
 import com.intellij.ui.UiInterceptors;
 import com.intellij.util.ui.UIUtil;
 import org.jetbrains.annotations.NotNull;
@@ -10,6 +11,7 @@ import org.jetbrains.idea.maven.project.MavenProjectsManager;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import java.awt.event.KeyEvent;
+import java.awt.event.MouseEvent;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -160,6 +162,32 @@ public class GoalProfilesTest extends GoalPopupTestCase {
         press(GoalPanel.CLOSE, KeyEvent.CHAR_UNDEFINED);
         openIn("core");
         assertEquals("Profiles: dev", shownProfiles());
+    }
+
+    /** Der Klick geht durch bis zur Liste: Die Plattform schließt die Auswahl und reicht ihn weiter. */
+    public void testKlickDerDieAuswahlSchliesstStartetNichts() throws Exception {
+        openIn("core");
+        type("ver");
+        panel.setSize(panel.getPreferredSize());
+        UIUtil.layoutRecursively(panel);
+        openChooser();
+        chooserPopup.cancel();
+        click();
+        assertFalse(popup.isDisposed());
+        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue();
+        click();
+        assertTrue(popup.isDisposed());
+        nextRun();
+    }
+
+    /** Gedrückt ist die rechte Taste: Bei der linken fragt Swing nach dem Bildschirm, den es hier nicht gibt. */
+    private void click() {
+        mouse(MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON3);
+        mouse(MouseEvent.MOUSE_CLICKED, MouseEvent.BUTTON1);
+    }
+
+    private void mouse(int id, int button) {
+        panel.list.dispatchEvent(new MouseEvent(panel.list, id, System.currentTimeMillis(), 0, 5, 5, 1, false, button));
     }
 
     public void testUnbekanntesProfilStartetMitHinweis() throws Exception {
