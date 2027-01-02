@@ -48,6 +48,7 @@ final class ProfileChooser extends JPanel {
     private static final int VISIBLE_ROWS = 10;
     private static final int MIN_WIDTH = 280;
     private static final int MAX_WIDTH = 480;
+    private static final int EMPTY_HEIGHT = 72;
 
     final JBList<String> list;
     private final Function<String, ProfileState> state;
@@ -74,6 +75,12 @@ final class ProfileChooser extends JPanel {
                 SwingUtilities.processKeyBindings(e);
                 e.consume();
             }
+
+            /** Ein langer Name wird gekürzt; sonst schöbe er den Zustand aller Zeilen aus dem Bild. */
+            @Override
+            public boolean getScrollableTracksViewportWidth() {
+                return true;
+            }
         };
         setBackground(JBUI.CurrentTheme.Popup.BACKGROUND);
         list.setBackground(JBUI.CurrentTheme.Popup.BACKGROUND);
@@ -81,7 +88,7 @@ final class ProfileChooser extends JPanel {
         list.getEmptyText().setText(MavenDetectiveBundle.message("goal.profiles.empty"));
         list.getAccessibleContext().setAccessibleName(MavenDetectiveBundle.message("goal.profiles.accessible"));
         list.setCellRenderer(new Row());
-        list.setVisibleRowCount(Math.max(2, Math.min(VISIBLE_ROWS, profiles.size())));
+        list.setVisibleRowCount(Math.max(1, Math.min(VISIBLE_ROWS, profiles.size())));
         list.setSelectedIndex(0);
         ListSpeedSearch.installOn(list);
         onKey(CHANGE, this::change);
@@ -101,7 +108,8 @@ final class ProfileChooser extends JPanel {
         });
         JScrollPane scroll = ScrollPaneFactory.createScrollPane(list, true);
         Dimension size = scroll.getPreferredSize();
-        scroll.setPreferredSize(new Dimension(Math.max(JBUI.scale(MIN_WIDTH), Math.min(JBUI.scale(MAX_WIDTH), size.width)), size.height));
+        int width = Math.max(JBUI.scale(MIN_WIDTH), Math.min(JBUI.scale(MAX_WIDTH), size.width));
+        scroll.setPreferredSize(new Dimension(width, profiles.isEmpty() ? JBUI.scale(EMPTY_HEIGHT) : size.height));
         add(scroll, BorderLayout.CENTER);
         add(keys(profiles.isEmpty()), BorderLayout.SOUTH);
     }

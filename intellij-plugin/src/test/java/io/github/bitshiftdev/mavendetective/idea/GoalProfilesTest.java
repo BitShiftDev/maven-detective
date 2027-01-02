@@ -164,6 +164,16 @@ public class GoalProfilesTest extends GoalPopupTestCase {
         assertEquals("Profiles: dev", shownProfiles());
     }
 
+    public void testEinLangerNameLaesstDenZustandImBild() throws Exception {
+        profiles("kurz", "lang-" + "x".repeat(200));
+        openIn("a");
+        openChooser();
+        chooser.setSize(chooser.getPreferredSize());
+        UIUtil.layoutRecursively(chooser);
+        assertTrue(chooser.list.getWidth() > 0);
+        assertTrue(chooser.list.getWidth() + " in " + chooser.getWidth(), chooser.list.getWidth() <= chooser.getWidth());
+    }
+
     /** Der Klick geht durch bis zur Liste: Die Plattform schließt die Auswahl und reicht ihn weiter. */
     public void testKlickDerDieAuswahlSchliesstStartetNichts() throws Exception {
         openIn("core");
