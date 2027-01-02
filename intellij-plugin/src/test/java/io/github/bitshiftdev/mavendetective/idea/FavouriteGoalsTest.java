@@ -85,6 +85,25 @@ public class FavouriteGoalsTest extends GoalPluginTestCase {
         assertEquals("zählt nicht als Start aus dem Popup", List.of(), ProjectGoals.of(getProject()).lists().recent());
     }
 
+    public void testGetippterBefehlStartetWieAusDemPopup() throws Exception {
+        install("stamp-maven-plugin", "1.0", "stamp", "set");
+        use("app", "stamp-maven-plugin", "1.0");
+        sync(7);
+        favourite(SavedGoal.command("clean stamp:set@mark -Dtest=$class$ -am"));
+        click(0, editor(write(root.resolve("app/src/main/java/demo/Box.java"), "package demo; class Box {}")));
+        started("Run", "clean", STAMP + ":1.0:set@mark", "-Dtest=Box", "-am", "-pl", ":app", "-o");
+    }
+
+    public void testLangerBefehlIstImMenueGekuerzt() throws Exception {
+        sync(7);
+        String command = "clean install -DskipTests -Dstyle.color=always -Denforcer.skip=true -Dspotbugs.skip=true";
+        favourite(SavedGoal.command(command));
+        AnAction entry = menu(editor(file("core/src/main/java/A.java")))[0];
+        String text = entry.getTemplatePresentation().getText();
+        assertTrue(text, text.startsWith("clean install -DskipTests -D") && text.endsWith("…") && text.length() == 60);
+        assertTrue(entry.getTemplatePresentation().getDescription().contains(command));
+    }
+
     public void testRunKonfigurationStartetWieGespeichert() throws Exception {
         sync(7);
         RunnerAndConfigurationSettings settings = configuration("clean", "verify");

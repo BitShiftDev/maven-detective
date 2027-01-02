@@ -598,7 +598,8 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
     // ---- Anzeige ---------------------------------------------------------------------------
 
     private void showState() {
-        showState(whyNot(), null);
+        boolean secret = selected() instanceof GoalEntry.Command command && command.command().hasSecret();
+        showState(whyNot(), secret ? MavenDetectiveBundle.message("goal.command.secret") : null);
     }
 
     /**

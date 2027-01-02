@@ -13,6 +13,7 @@ import com.intellij.openapi.progress.ProgressIndicator;
 import com.intellij.openapi.progress.Task;
 import com.intellij.openapi.project.DumbAware;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.util.text.StringUtil;
 import com.intellij.openapi.vfs.VirtualFile;
 import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.NotNull;
@@ -25,6 +26,8 @@ import java.util.List;
 public final class FavouriteGoals extends ActionGroup implements DumbAware {
 
     private static final int MAX_ENTRIES = 10;
+    /** Länger wird kein Eintrag im Menü; die Statusleiste zeigt den ganzen Befehl. */
+    private static final int MAX_TEXT_CHARS = 60;
 
     @Override
     public @NotNull ActionUpdateThread getActionUpdateThread() {
@@ -53,7 +56,7 @@ public final class FavouriteGoals extends ActionGroup implements DumbAware {
 
         Start(SavedGoal goal) {
             this.goal = goal;
-            getTemplatePresentation().setText(goal.name(), false);
+            getTemplatePresentation().setText(StringUtil.shortenTextWithEllipsis(goal.name(), MAX_TEXT_CHARS, 0, true), false);
             getTemplatePresentation().setDescription(MavenDetectiveBundle.message("goal.favourite.description", goal.name()));
             getTemplatePresentation().setIcon(AllIcons.Nodes.Favorite);
         }

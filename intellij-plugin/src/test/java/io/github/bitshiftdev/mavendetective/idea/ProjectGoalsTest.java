@@ -16,6 +16,7 @@ public class ProjectGoalsTest extends FakeMavenTestCase {
 
     private static final SavedGoal VERIFY = SavedGoal.phase("verify");
     private static final SavedGoal STAMP = SavedGoal.pluginGoal(new PluginId("org.demo", "stamp-maven-plugin", "1.0"), "set", "stamp:set");
+    private static final SavedGoal COMMAND = SavedGoal.command("clean install -Dtext=\"a & <b>\" -P '!ci'");
 
     private GoalMemory memory() {
         return ProjectGoals.of(getProject());
@@ -26,7 +27,9 @@ public class ProjectGoalsTest extends FakeMavenTestCase {
         Project other = PlatformTestUtil.loadAndOpenProject(directory, getTestRootDisposable());
         ProjectGoals.of(other).toggleFavourite(STAMP);
         ProjectGoals.of(other).toggleFavourite(VERIFY);
+        ProjectGoals.of(other).toggleFavourite(COMMAND);
         ProjectGoals.of(other).used(VERIFY);
+        ProjectGoals.of(other).used(COMMAND);
         ProjectGoals.of(other).used(STAMP);
         memory().used(SavedGoal.phase("clean"));
         PlatformTestUtil.saveProject(other, true);
@@ -37,7 +40,7 @@ public class ProjectGoalsTest extends FakeMavenTestCase {
         assertFalse("ohne Version", workspace.contains("1.0:set"));
 
         Project again = PlatformTestUtil.loadAndOpenProject(directory, getTestRootDisposable());
-        assertEquals(new GoalMemory.Lists(List.of(STAMP, VERIFY), List.of(STAMP, VERIFY)), ProjectGoals.of(again).lists());
+        assertEquals(new GoalMemory.Lists(List.of(STAMP, VERIFY, COMMAND), List.of(STAMP, COMMAND, VERIFY)), ProjectGoals.of(again).lists());
         assertEquals(new GoalMemory.Lists(List.of(), List.of(SavedGoal.phase("clean"))), memory().lists());
         PlatformTestUtil.forceCloseProjectWithoutSaving(again);
     }
