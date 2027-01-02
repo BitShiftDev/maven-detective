@@ -2,12 +2,21 @@ package io.github.bitshiftdev.mavendetective.idea;
 
 import com.intellij.execution.RunManager;
 import com.intellij.execution.RunnerAndConfigurationSettings;
+import com.intellij.openapi.actionSystem.ActionManager;
+import com.intellij.openapi.actionSystem.ActionUiKind;
+import com.intellij.openapi.actionSystem.AnAction;
+import com.intellij.openapi.actionSystem.AnActionEvent;
+import com.intellij.openapi.actionSystem.CommonDataKeys;
+import com.intellij.openapi.actionSystem.DataContext;
+import com.intellij.openapi.actionSystem.IdeActions;
+import com.intellij.openapi.actionSystem.PlatformCoreDataKeys;
+import com.intellij.openapi.actionSystem.ex.ActionUtil;
+import com.intellij.openapi.actionSystem.impl.SimpleDataContext;
 import com.intellij.openapi.ide.CopyPasteManager;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.testFramework.PlatformTestUtil;
 
 import javax.swing.KeyStroke;
-import javax.swing.TransferHandler;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.awt.datatransfer.StringSelection;
@@ -93,12 +102,38 @@ public class GoalCommandTest extends GoalPluginTestCase {
     }
 
     /** Aus dem Terminal kopiert, über die Zwischenablage wie in der IDE. */
+    /** So fügt die Taste ein: Die Aktion der IDE macht aus Zeilenumbrüchen schon Leerzeichen. */
+    private void paste(String clipboard) {
+        CopyPasteManager.getInstance().setContents(new StringSelection(clipboard));
+        AnAction action = ActionManager.getInstance().getAction(IdeActions.ACTION_EDITOR_PASTE);
+        DataContext context = SimpleDataContext.builder().add(CommonDataKeys.PROJECT, getProject())
+                .add(PlatformCoreDataKeys.CONTEXT_COMPONENT, panel.search).build();
+        AnActionEvent event = AnActionEvent.createEvent(action, context, null, "test", ActionUiKind.NONE, null);
+        ActionUtil.updateAction(action, event);
+        assertTrue(event.getPresentation().isEnabled());
+        ActionUtil.performAction(action, event);
+    }
+
+    public void testEingefuegterBefehlUeberMehrereZeilen() throws Exception {
+        sync(7);
+        openIn("core");
+        for (String clipboard : List.of("mvn clean\\\n  validate", "mvn clean \\\r\n  validate\n", "mvn clean\nvalidate")) {
+            panel.search.setText("");
+            paste(clipboard);
+            assertEquals(clipboard, "mvn clean validate", panel.search.getText());
+            assertEquals("Run “clean validate” as typed, Command", chosen());
+        }
+        panel.search.setText("verify ");
+        paste("-f C:\\shop\\");
+        assertEquals("einzeilig bleibt, was eingefügt ist", "verify -f C:\\shop\\", panel.search.getText());
+        paste(" a\\ b");
+        assertEquals("verify -f C:\\shop\\ a\\ b", panel.search.getText());
+    }
+
     public void testKopierterBefehlUeberMehrereZeilen() throws Exception {
         sync(7);
         openIn("core");
-        CopyPasteManager.getInstance().setContents(new StringSelection("mvn clean \\\n    install \\\n    '-Dname=a b'\n"));
-        TransferHandler handler = panel.search.getTransferHandler();
-        handler.importData(panel.search, CopyPasteManager.getInstance().getContents());
+        paste("mvn clean \\\n    install \\\n    '-Dname=a b'\n");
         assertEquals("mvn clean install '-Dname=a b'", panel.search.getText());
         assertEquals("Run “clean install '-Dname=a b'” as typed, Command", chosen());
         enter();

@@ -13,6 +13,7 @@ import com.intellij.openapi.actionSystem.UiDataProvider;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.application.ModalityState;
 import com.intellij.openapi.diagnostic.Logger;
+import com.intellij.openapi.ide.CopyPasteManager;
 import com.intellij.openapi.keymap.KeymapUtil;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.popup.JBPopupFactory;
@@ -61,6 +62,7 @@ import java.awt.Dimension;
 import java.awt.Insets;
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.awt.datatransfer.DataFlavor;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.InputEvent;
@@ -242,20 +244,29 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
         return top;
     }
 
-    /** Ein Textfeld macht aus Zeilenumbrüchen nur Leerzeichen; der {@code \} davor bliebe mitten im Befehl stehen. */
+    /**
+     * Ein Textfeld macht aus Zeilenumbrüchen nur Leerzeichen; der {@code \} davor bliebe mitten im Befehl stehen. Fügt eine
+     * Aktion der IDE ein, sind es hier schon Leerzeichen, und nur die Zwischenablage weiß noch, wo eine Zeile endete.
+     */
     private void joinPastedLines() {
         ((AbstractDocument) search.getDocument()).setDocumentFilter(new DocumentFilter() {
             @Override
             public void insertString(FilterBypass bypass, int offset, String text, AttributeSet attributes) throws BadLocationException {
-                super.insertString(bypass, offset, text == null ? null : TypedCommand.oneLine(text), attributes);
+                super.insertString(bypass, offset, text == null ? null : oneLine(text), attributes);
             }
 
             @Override
             public void replace(FilterBypass bypass, int offset, int length, String text,
                                 AttributeSet attributes) throws BadLocationException {
-                super.replace(bypass, offset, length, text == null ? null : TypedCommand.oneLine(text), attributes);
+                super.replace(bypass, offset, length, text == null ? null : oneLine(text), attributes);
             }
         });
+    }
+
+    private static String oneLine(String text) {
+        boolean pasted = text.length() > 1 && text.indexOf('\\') >= 0;
+        String copied = !pasted ? null : CopyPasteManager.getInstance().getContents(DataFlavor.stringFlavor);
+        return TypedCommand.oneLine(copied != null && TypedCommand.isSameInOneLine(copied, text) ? copied : text);
     }
 
     private JScrollPane center() {
