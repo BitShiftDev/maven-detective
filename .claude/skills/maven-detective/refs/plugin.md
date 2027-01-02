@@ -38,6 +38,10 @@ MavenProject.getProfilesIds (253): inherited + settings.xml included; external p
 -am/-amd edges: also from inactive profiles (PomReferences reads raw POM); import BOM + pluginManagement give no edge (measured)
 popup over popup (ProfileChooser, target chooser): click outside closes it AND reaches list below ⇒ GoalPanel swallows that click
 paste action of IDE turns line breaks into spaces before DocumentFilter of one-line field sees text ⇒ GoalPanel asks CopyPasteManager for original
+last result: GoalResults (pure, max 200) keyed by GoalRun = SavedGoal + Scope(target, relative POMs; ROOT always = root POM); run carries it as copyable user data GOAL (IdeMaven.goalRun; saved configuration wins) ⇒ rebuild after fix counts; recorded in MavenRunListener.finish, not in BuildDoctorService
+repeat: RepeatGoalAction → MavenLauncher.repeat; LastLaunch keeps the whole LaunchPlan.Ready (never re-planned ⇒ same arguments even if IDE settings changed); LaunchPlanner.whyNotAgain checks Ready.modules (POM → name in -pl); secret in arguments or runner -D ⇒ not stored (LaunchPlan.Ready.hasSecret)
+workspace beans StoredResult/StoredLaunch, paths via ProjectPaths (relative)
+⌥⇧⌘Q logs out on macOS ⇒ shortcut removed in both macOS base keymaps, GoalShortcutsTest reads every bundled macOS keymap
 light test project never writes its services on save ⇒ load the state into a second real project (GoalFavouriteTest.savedWorkspace)
 tests with plugins: GoalPluginTestCase (offline, own local repository, import with BundledMaven3, start with the fake)
 popup = modal context for the IDE: only actions with setEnabledInModalContext work inside (RunGoalAction does, but is off in real dialogs)
