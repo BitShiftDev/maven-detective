@@ -6,6 +6,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -146,6 +147,7 @@ final class LaunchPlanner {
             return new LaunchPlan.Blocked(MavenDetectiveBundle.message("launch.reason.no.goal"));
         }
         ReactorModule start = root;
+        Map<Path, String> needed = new LinkedHashMap<>();
         if (!ownSelection && !everything && nonRecursive) {
             // „-N -pl :a“ scheitert in Maven 3: Ohne Rekursion kennt es nur die POM des Startordners
             if (request.target() != LaunchTarget.MODULE || modules.size() > 1) {
@@ -154,9 +156,12 @@ final class LaunchPlanner {
             }
             start = modules.get(0);
         } else if (!ownSelection && !everything) {
-            args.add("-pl", String.join(",", selection()));
+            needed.put(root.pom(), selectors.selector(root));
+            needed.putAll(selection());
+            args.add("-pl", String.join(",", selection().values()));
             addNeighbours();
         }
+        needed.putIfAbsent(start.pom(), selectors.selector(start));
         effective.addSwitches();
         MavenOptions options = ide.options().withoutPlanned(effective.properties());
         if (args.names(MavenOption.THREADS)) {
@@ -168,7 +173,30 @@ final class LaunchPlanner {
             return new LaunchPlan.Blocked(MavenDetectiveBundle.message("launch.reason.too.long", command.length()));
         }
         return new LaunchPlan.Ready(start.directory(), pom, args.list(), profiles, options, command.toString(),
-                name(ownSelection, everything, nonRecursive, title));
+                name(ownSelection, everything, nonRecursive, title), needed);
+    }
+
+    /**
+     * Warum sich ein Plan von früher nicht wiederholen lässt: Die IDE hat das Projekt noch nicht geladen, oder es gibt ein Modul
+     * nicht mehr. {@code null}: Es geht.
+     */
+    static @Nls @Nullable String whyNotAgain(@NotNull LaunchPlan.Ready plan, @NotNull LaunchContext ide) {
+        if (ide.roots().isEmpty()) {
+            return MavenDetectiveBundle.message("launch.reason.not.loaded");
+        }
+        Path first = plan.modules().keySet().iterator().next();
+        ReactorModule root = rootOf(first, ide.roots());
+        ReactorModule start = root == null ? null : root.find(first);
+        ModuleSelectors selectors = start == null ? null : new ModuleSelectors(start);
+        for (Map.Entry<Path, String> needed : plan.modules().entrySet()) {
+            ReactorModule module = start == null ? null : start.find(needed.getKey());
+            // Heißt ein Modul im Befehl inzwischen anders, fände Maven es unter dem alten Namen nicht
+            if (module == null || module != start && !selectors.selector(module).equals(needed.getValue())) {
+                String selector = needed.getValue();
+                return MavenDetectiveBundle.message("goal.repeat.module.gone", selector.startsWith(":") ? selector.substring(1) : selector);
+            }
+        }
+        return null;
     }
 
     /**
@@ -199,12 +227,12 @@ final class LaunchPlanner {
         }
     }
 
-    /** Gewählte Module samt Untermodulen. */
-    private Set<String> selection() {
-        Set<String> out = new LinkedHashSet<>();
+    /** Gewählte Module samt Untermodulen und wie sie in {@code -pl} heißen; Schlüssel ist die POM. */
+    private Map<Path, String> selection() {
+        Map<Path, String> out = new LinkedHashMap<>();
         for (ReactorModule module : modules) {
             for (ReactorModule m : module.withDescendants()) {
-                out.add(selectors.selector(m));
+                out.put(m.pom(), selectors.selector(m));
             }
         }
         return out;

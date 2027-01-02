@@ -15,6 +15,7 @@ import com.intellij.openapi.actionSystem.Separator;
 import com.intellij.openapi.actionSystem.Shortcut;
 import com.intellij.openapi.actionSystem.impl.SimpleDataContext;
 import com.intellij.openapi.application.ApplicationManager;
+import com.intellij.openapi.application.PathManager;
 import com.intellij.openapi.keymap.Keymap;
 import com.intellij.openapi.keymap.KeymapManager;
 import com.intellij.openapi.keymap.ex.KeymapManagerEx;
@@ -29,6 +30,10 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.idea.maven.project.MavenProjectsManager;
 
 import javax.swing.KeyStroke;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -38,11 +43,13 @@ public class GoalShortcutsTest extends PomFixtureTestCase {
 
     private static final String MODULE = "MavenDetective.RunGoal";
     private static final String ROOT = "MavenDetective.RunGoalInRoot";
+    private static final String REPEAT = "MavenDetective.RepeatGoal";
     private static final String HELPER_MODULE = "MavenHelper.QuickRunMavenGoal";
     private static final String HELPER_ROOT = "MavenHelper.QuickRunRootMavenGoal";
 
     private static final Shortcut CTRL_ALT_R = shortcut("control alt R");
     private static final Shortcut CTRL_ALT_SHIFT_R = shortcut("control alt shift R");
+    private static final Shortcut CTRL_ALT_SHIFT_Q = shortcut("control alt shift Q");
 
     private Keymap before;
 
@@ -79,25 +86,38 @@ public class GoalShortcutsTest extends PomFixtureTestCase {
         for (String name : List.of("$default", "Default for XWin", "Default for GNOME", "Default for KDE")) {
             assertEquals(name, List.of(CTRL_ALT_R), List.of(keymap(name).getShortcuts(MODULE)));
             assertEquals(name, List.of(CTRL_ALT_SHIFT_R), List.of(keymap(name).getShortcuts(ROOT)));
+            assertEquals(name, List.of(CTRL_ALT_SHIFT_Q), List.of(keymap(name).getShortcuts(REPEAT)));
+            assertEquals(name, List.of(REPEAT), List.of(keymap(name).getActionIds(KeyStroke.getKeyStroke("control alt shift Q"))));
         }
     }
 
     public void testKeineVorgabeAufMac() throws Exception {
         List<Keymap> keymaps = new ArrayList<>(List.of(keymap("Mac OS X"), keymap("Mac OS X 10.5+")));
         // Abgeleitete lädt nur ein Mac von selbst
-        keymaps.add(bundled("macOS System Shortcuts"));
-        keymaps.add(bundled("Sublime Text (Mac OS X)"));
+        ClassLoader platform = KeymapManager.class.getClassLoader();
+        keymaps.add(bundled(platform, "macOS System Shortcuts"));
+        keymaps.add(bundled(platform, "Sublime Text (Mac OS X)"));
+        keymaps.add(bundled(plugin("keymap-eclipse"), "Eclipse (Mac OS X)"));
+        keymaps.add(bundled(plugin("keymap-visualStudio"), "Visual Studio OSX"));
         for (Keymap keymap : List.copyOf(keymaps)) {
             keymaps.add(keymap.deriveKeymap("Meine"));
         }
         for (Keymap keymap : keymaps) {
             assertEquals(keymap.getName(), List.of(), List.of(keymap.getShortcuts(MODULE)));
             assertEquals(keymap.getName(), List.of(), List.of(keymap.getShortcuts(ROOT)));
+            assertEquals(keymap.getName(), List.of(), List.of(keymap.getShortcuts(REPEAT)));
         }
     }
 
-    private static Keymap bundled(String name) throws Exception {
-        Element file = JDOMUtil.load(KeymapManager.class.getClassLoader().getResource("keymaps/" + name + ".xml"));
+    /** Keymaps anderer Programme bringt die IDE als Plugins mit; im Test sind sie nicht geladen. */
+    private static ClassLoader plugin(String id) throws Exception {
+        Path jar = Path.of(PathManager.getPreInstalledPluginsPath(), id, "lib", id + ".jar");
+        assertTrue(jar.toString(), Files.exists(jar));
+        return new URLClassLoader(new URL[] {jar.toUri().toURL()}, null);
+    }
+
+    private static Keymap bundled(ClassLoader from, String name) throws Exception {
+        Element file = JDOMUtil.load(from.getResourceAsStream("keymaps/" + name + ".xml"));
         KeymapImpl out = KeymapImplKt.KeymapImpl(name, () -> file);
         assertTrue(name, out.getOwnActionIds().length > 0);   // liest die Datei
         assertEquals(name, "Mac OS X 10.5+", out.getParent().getName());
@@ -112,6 +132,9 @@ public class GoalShortcutsTest extends PomFixtureTestCase {
         for (String key : List.of("meta alt R", "control alt R", "meta alt shift R", "control alt shift R")) {
             List<String> ids = List.of(mac.getActionIds(KeyStroke.getKeyStroke(key)));
             assertFalse(key + ids, ids.contains(MODULE) || ids.contains(ROOT));
+        }
+        for (String key : List.of("meta alt shift Q", "control alt shift Q")) {
+            assertEquals(key, List.of(), List.of(mac.getActionIds(KeyStroke.getKeyStroke(key))));
         }
     }
 
@@ -219,8 +242,9 @@ public class GoalShortcutsTest extends PomFixtureTestCase {
             AnAction[] entries = ((DefaultActionGroup) first).getChildren(ActionManager.getInstance());
             assertEquals(id, List.of(MODULE, ROOT), List.of(ActionManager.getInstance().getId(entries[0]),
                     ActionManager.getInstance().getId(entries[1])));
-            assertInstanceOf(entries[2], FavouriteGoals.class);
-            assertInstanceOf(entries[3], Separator.class);
+            assertEquals(REPEAT, ActionManager.getInstance().getId(entries[2]));
+            assertInstanceOf(entries[3], FavouriteGoals.class);
+            assertInstanceOf(entries[4], Separator.class);
         }
     }
 

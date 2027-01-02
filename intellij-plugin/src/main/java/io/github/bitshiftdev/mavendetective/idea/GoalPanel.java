@@ -1,7 +1,6 @@
 package io.github.bitshiftdev.mavendetective.idea;
 
 import com.intellij.execution.Executor;
-import com.intellij.execution.ProgramRunnerUtil;
 import com.intellij.execution.RunnerAndConfigurationSettings;
 import com.intellij.execution.executors.DefaultDebugExecutor;
 import com.intellij.execution.executors.DefaultRunExecutor;
@@ -948,9 +947,8 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
             } else if (!isShown(configuration, IdeMaven.shown(project, settings))) {
                 showState(null, MavenDetectiveBundle.message("goal.command.changed"));
             } else {
-                // Der Start der Plattform: eigener Ordner, eigene Einstellungen, „Before launch“
                 memory.used(configuration.saved());
-                closeAndThen(() -> ProgramRunnerUtil.executeConfiguration(settings, executor));
+                closeAndThen(() -> MavenLauncher.start(project, settings, executor));
             }
         } else if (canPlan(entry) && plan(entry, loaded) instanceof LaunchPlan.Ready ready) {
             SavedGoal saved = entry.saved();
