@@ -184,6 +184,13 @@
                 <keyboard-shortcut keymap="Mac OS X" first-keystroke="meta alt shift R" remove="true"/>
                 <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="meta alt shift R" remove="true"/>
             </action>
+            <!-- ⌥⇧⌘Q meldet auf macOS den Benutzer ab -->
+            <action id="MavenDetective.RepeatGoal"
+                    class="io.github.bitshiftdev.mavendetective.idea.RepeatGoalAction">
+                <keyboard-shortcut keymap="$default" first-keystroke="control alt shift Q"/>
+                <keyboard-shortcut keymap="Mac OS X" first-keystroke="meta alt shift Q" remove="true"/>
+                <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="meta alt shift Q" remove="true"/>
+            </action>
             <group id="MavenDetective.FavouriteGoals" class="io.github.bitshiftdev.mavendetective.idea.FavouriteGoals"/>
             <separator/>
             <add-to-group group-id="Maven.GlobalProjectMenu" anchor="first"/>

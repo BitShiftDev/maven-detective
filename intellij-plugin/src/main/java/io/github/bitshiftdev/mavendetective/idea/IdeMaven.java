@@ -312,16 +312,44 @@ final class IdeMaven {
             general.setWorkOffline(false);
         }
         beforeStart.accept(runKey(params));
-        if (cfg.getCopyableUserData(OWN_NAME) != null) {
-            return start(project, temporary(project, cfg.getName(), params, general, cfg.getRunnerSettings()),
-                    DefaultRunExecutor.getRunExecutorInstance());
-        }
-        MavenRunConfigurationType.runConfiguration(project, params, general, cfg.getRunnerSettings(), null);
-        return true;
+        boolean ownName = cfg.getCopyableUserData(OWN_NAME) != null;
+        String name = ownName ? cfg.getName() : MavenRunConfigurationType.generateName(project, params);
+        RunnerAndConfigurationSettings copy = MavenRunConfigurationType.createRunnerAndConfigurationSettings(general,
+                cfg.getRunnerSettings(), params, project, name, false);
+        mark(copy, ownName, goalRun(project, cfg));
+        return start(project, copy, DefaultRunExecutor.getRunExecutorInstance());
     }
 
     /** Läufe aus einem Startplan: Ihr Name nennt Ziel und Befehl und bleibt beim Neubau. Sonst vergibt IntelliJ einen. */
     private static final Key<Boolean> OWN_NAME = Key.create("MavenDetective.ownRunName");
+
+    /** Zu welchem Goal ein Lauf gehört, auch nach einem Neubau mit anderen Argumenten. */
+    private static final Key<GoalRun> GOAL = Key.create("MavenDetective.goalRun");
+
+    /** {@code goal} {@code null}: Das Ergebnis des Laufs merkt sich niemand. */
+    private static void mark(@NotNull RunnerAndConfigurationSettings settings, boolean ownName, @Nullable GoalRun goal) {
+        if (settings.getConfiguration() instanceof MavenRunConfiguration cfg) {
+            cfg.putCopyableUserData(OWN_NAME, ownName ? true : null);
+            cfg.putCopyableUserData(GOAL, goal);
+        }
+    }
+
+    /**
+     * Zu welchem Goal dieser Lauf gehört; bei einer gespeicherten Run-Konfiguration ist es immer sie selbst. {@code null}: zu
+     * keinem, zum Beispiel ein Doppelklick im Maven-Fenster.
+     */
+    static @Nullable GoalRun goalRun(@NotNull Project project, @Nullable RunConfiguration run) {
+        MavenRunConfiguration cfg = maven(run);
+        if (cfg == null) {
+            return null;
+        }
+        for (RunnerAndConfigurationSettings s : savedConfigurations(project)) {
+            if (s.getConfiguration() == cfg) {
+                return GoalRun.configuration(SavedGoal.configuration(s.getUniqueID(), s.getName()));
+            }
+        }
+        return cfg.getCopyableUserData(GOAL);
+    }
 
     /**
      * Stand der IDE für einen Startplan; ohne lesbares Modell ohne Root-Builds. Nicht auf dem EDT aufrufen.
@@ -648,8 +676,12 @@ final class IdeMaven {
         return null;
     }
 
-    /** Startet einen Plan; {@code false}: nicht gestartet, der Nutzer hat eine Meldung bekommen. */
-    static boolean start(@NotNull Project project, @NotNull LaunchPlan.Ready plan, @NotNull Executor executor) {
+    /**
+     * Startet einen Plan; {@code false}: nicht gestartet, der Nutzer hat eine Meldung bekommen.
+     *
+     * @param goal dafür zählt das Ergebnis; {@code null}: Es wird nicht gemerkt
+     */
+    static boolean start(@NotNull Project project, @NotNull LaunchPlan.Ready plan, @NotNull Executor executor, @Nullable GoalRun goal) {
         MavenRunnerParameters params = new MavenRunnerParameters(FileUtil.toSystemIndependentName(plan.directory().toString()),
                 plan.pomFileName(), true, new ArrayList<>(plan.goals()), plan.profiles());
         // Kopien: Der Plan gilt nur für diesen Lauf, die Einstellungen der IDE bleiben, wie sie sind
@@ -668,20 +700,11 @@ final class IdeMaven {
         MavenRunnerSettings runner = MavenRunner.getInstance(project).getSettings().clone();
         runner.setSkipTests(options.skipTests());
         runner.setMavenProperties(new LinkedHashMap<>(options.properties()));
-        return start(project, temporary(project, plan.name(), params, general, runner), executor);
-    }
-
-    /** Run-Konfiguration, die nicht in der Liste des Nutzers steht, mit eigenem Namen. */
-    private static @NotNull RunnerAndConfigurationSettings temporary(@NotNull Project project, @NotNull String name,
-                                                                     @NotNull MavenRunnerParameters params,
-                                                                     @Nullable MavenGeneralSettings general,
-                                                                     @Nullable MavenRunnerSettings runner) {
-        RunnerAndConfigurationSettings settings =
-                MavenRunConfigurationType.createRunnerAndConfigurationSettings(general, runner, params, project, name, false);
-        if (settings.getConfiguration() instanceof MavenRunConfiguration cfg) {
-            cfg.putCopyableUserData(OWN_NAME, true);
-        }
-        return settings;
+        // Steht nicht in der Liste des Nutzers
+        RunnerAndConfigurationSettings temporary =
+                MavenRunConfigurationType.createRunnerAndConfigurationSettings(general, runner, params, project, plan.name(), false);
+        mark(temporary, true, goal);
+        return start(project, temporary, executor);
     }
 
     /**

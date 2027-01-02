@@ -1,10 +1,8 @@
 package io.github.bitshiftdev.mavendetective.idea;
 
-import com.intellij.execution.ProgramRunnerUtil;
 import com.intellij.execution.RunnerAndConfigurationSettings;
 import com.intellij.execution.executors.DefaultRunExecutor;
 import com.intellij.icons.AllIcons;
-import com.intellij.notification.NotificationType;
 import com.intellij.openapi.actionSystem.ActionGroup;
 import com.intellij.openapi.actionSystem.ActionUpdateThread;
 import com.intellij.openapi.actionSystem.AnAction;
@@ -27,7 +25,7 @@ public final class FavouriteGoals extends ActionGroup implements DumbAware {
 
     private static final int MAX_ENTRIES = 10;
     /** Länger wird kein Eintrag im Menü; die Statusleiste zeigt den ganzen Befehl. */
-    private static final int MAX_TEXT_CHARS = 60;
+    static final int MAX_TEXT_CHARS = 60;
 
     @Override
     public @NotNull ActionUpdateThread getActionUpdateThread() {
@@ -75,19 +73,18 @@ public final class FavouriteGoals extends ActionGroup implements DumbAware {
             if (goal.kind() == SavedGoal.Kind.CONFIGURATION) {
                 RunnerAndConfigurationSettings settings = IdeMaven.savedConfiguration(project, goal.value());
                 if (settings != null) {
-                    ProgramRunnerUtil.executeConfiguration(settings, DefaultRunExecutor.getRunExecutorInstance());
+                    MavenLauncher.start(project, settings, DefaultRunExecutor.getRunExecutorInstance());
                 }
                 return;
             }
             List<VirtualFile> selection = RunGoalAction.selection(project, e.getDataContext());
             MavenLauncher.Caret caret = RunGoalAction.caret(project, e.getDataContext());
-            new Task.Backgroundable(project, MavenDetectiveBundle.message("goal.favourite.task", goal.name()), true) {
+            new Task.Backgroundable(project, MavenDetectiveBundle.message("goal.starting", goal.name()), true) {
                 @Override
                 public void run(@NotNull ProgressIndicator indicator) {
                     String reason = start(project, selection, caret, goal, indicator);
                     if (reason != null) {
-                        FixRunner.notify(project, MavenDetectiveBundle.message("goal.favourite.not.started", goal.name(), reason),
-                                NotificationType.WARNING);
+                        MavenLauncher.notStarted(project, goal.name(), reason);
                     }
                 }
             }.queue();
@@ -112,7 +109,9 @@ public final class FavouriteGoals extends ActionGroup implements DumbAware {
         }
         LaunchPlan plan = MavenLauncher.plan(project, LaunchRequest.of(entry, target, entries.plugins()), caret);
         if (plan instanceof LaunchPlan.Ready ready) {
-            MavenLauncher.start(project, ready, DefaultRunExecutor.getRunExecutorInstance());
+            // Einen Favoriten mit Geheimnis gibt es nicht, der Eintrag lässt sich also merken
+            GoalRun run = new GoalRun(goal, ProjectGoals.paths(project).scope(target, loaded.ide()));
+            MavenLauncher.start(project, ready, DefaultRunExecutor.getRunExecutorInstance(), run);
             return null;
         }
         return ((LaunchPlan.Blocked) plan).reason();

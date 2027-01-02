@@ -50,7 +50,7 @@ public class MavenLauncherTest extends ImportedMavenTestCase {
 
     /** Startet und prüft: Der Plan zeigt, was im Verlauf steht, was die Run-Konfiguration hat und was Maven bekommt. */
     private BuildDoctorService.Run startAsShown(LaunchPlan.Ready plan, Executor executor) throws Exception {
-        assertTrue(MavenLauncher.start(getProject(), plan, executor));
+        assertTrue(MavenLauncher.start(getProject(), plan, executor, null));
         BuildDoctorService.Run finished = nextRun();
         assertEquals(plan.command(), finished.command());
         assertEquals(plan.name(), finished.name());
@@ -138,7 +138,7 @@ public class MavenLauncherTest extends ImportedMavenTestCase {
     /** Zeile des Prozesses; der Verlauf nennt denselben Befehl wie der Plan. */
     private String started(String command) throws Exception {
         LaunchPlan.Ready plan = ready(request(command, LaunchTarget.ROOT, LaunchSwitches.CONFIGURED, ""));
-        assertTrue(MavenLauncher.start(getProject(), plan, run));
+        assertTrue(MavenLauncher.start(getProject(), plan, run, null));
         assertEquals(plan.command(), nextRun().command());
         return lines.get(lines.size() - 1);
     }
@@ -178,7 +178,7 @@ public class MavenLauncherTest extends ImportedMavenTestCase {
     /** Von den Schaltern {@code all} kommt genau der aus dem Befehl an, ohne einen im Befehl der eingestellte. */
     private void onlyOne(String own, String configured, String... all) throws Exception {
         LaunchPlan.Ready plan = ready(request(("verify " + own).trim(), LaunchTarget.ROOT, LaunchSwitches.CONFIGURED, ""));
-        assertTrue(MavenLauncher.start(getProject(), plan, run));
+        assertTrue(MavenLauncher.start(getProject(), plan, run, null));
         BuildDoctorService.Run finished = nextRun();
         String expected = own.isEmpty() ? configured : own;
         assertEquals(("mvn verify " + expected).trim(), plan.command());
@@ -249,7 +249,7 @@ public class MavenLauncherTest extends ImportedMavenTestCase {
 
         LaunchPlan.Ready plan = ready(request("validate", LaunchTarget.MODULE, LaunchSwitches.CONFIGURED, "tools"));
         assertEquals("mvn validate -pl :tools -o -Pextra", plan.command());
-        assertTrue(MavenLauncher.start(getProject(), plan, run));
+        assertTrue(MavenLauncher.start(getProject(), plan, run, null));
         BuildDoctorService.Run finished = nextRun();
         assertTrue(lines.toString(), finished.green());
         assertEquals(plan.command(), finished.command());
@@ -291,7 +291,7 @@ public class MavenLauncherTest extends ImportedMavenTestCase {
                 asked.incrementAndGet();
                 return Messages.NO;
             }, getTestRootDisposable());
-            assertFalse(MavenLauncher.start(getProject(), plan, run));
+            assertFalse(MavenLauncher.start(getProject(), plan, run, null));
             assertEquals(1, asked.get());
             assertEquals(List.of(), lines);
 

@@ -32,6 +32,11 @@ public class ProjectGoalsTest extends FakeMavenTestCase {
         ProjectGoals.of(other).used(COMMAND);
         ProjectGoals.of(other).used(STAMP);
         memory().used(SavedGoal.phase("clean"));
+        List<GoalResults.Result> results = List.of(
+                new GoalResults.Result(new GoalRun(STAMP, new GoalRun.Scope(LaunchTarget.WITH_REQUIRED, List.of("app/pom.xml", "core/pom.xml"))), false, 187_000),
+                new GoalResults.Result(GoalRun.configuration(SavedGoal.configuration("Maven.Nightly", "Nightly")), true, 42_000),
+                new GoalResults.Result(new GoalRun(COMMAND, new GoalRun.Scope(LaunchTarget.ROOT, List.of("pom.xml"))), true, 0));
+        ProjectGoals.results(other).replace(results);
         PlatformTestUtil.saveProject(other, true);
         PlatformTestUtil.forceCloseProjectWithoutSaving(other);
 
@@ -42,6 +47,8 @@ public class ProjectGoalsTest extends FakeMavenTestCase {
         Project again = PlatformTestUtil.loadAndOpenProject(directory, getTestRootDisposable());
         assertEquals(new GoalMemory.Lists(List.of(STAMP, VERIFY, COMMAND), List.of(STAMP, COMMAND, VERIFY)), ProjectGoals.of(again).lists());
         assertEquals(new GoalMemory.Lists(List.of(), List.of(SavedGoal.phase("clean"))), memory().lists());
+        assertEquals(results, ProjectGoals.results(again).all());
+        assertEquals(List.of(), ProjectGoals.results(getProject()).all());
         PlatformTestUtil.forceCloseProjectWithoutSaving(again);
     }
 
@@ -49,10 +56,16 @@ public class ProjectGoalsTest extends FakeMavenTestCase {
     public void testUnbekannteArtFehltNurSelbst() throws Exception {
         Element xml = com.intellij.openapi.util.JDOMUtil.load("""
                 <state><favourites><goal kind="SOMETHING_NEW" value="clean verify -DskipTests" name="schnell"/>
-                <goal kind="PHASE" value="verify" name="verify"/><goal kind="PHASE"/></favourites></state>""");
+                <goal kind="PHASE" value="verify" name="verify"/><goal kind="PHASE"/></favourites>
+                <results><result green="true" millis="5" target="MOON"><goal kind="PHASE" value="verify"/></result>
+                <result green="true" target="ROOT"><goal kind="PHASE" value="verify"/><module pom="pom.xml"/></result><result/>
+                <result green="true" millis="5" target="ROOT"><goal kind="PHASE" value="verify"/><module pom="pom.xml"/></result></results>
+                </state>""");
         ProjectGoals goals = getProject().getService(ProjectGoals.class);
         goals.loadState(XmlSerializer.deserialize(xml, ProjectGoals.Stored.class));
         assertEquals(new GoalMemory.Lists(List.of(VERIFY), List.of()), memory().lists());
+        assertEquals(List.of(new GoalResults.Result(new GoalRun(VERIFY, new GoalRun.Scope(LaunchTarget.ROOT, List.of("pom.xml"))), true, 5)),
+                ProjectGoals.results(getProject()).all());
     }
 
     private RunnerAndConfigurationSettings saved(String name) {
@@ -61,6 +74,8 @@ public class ProjectGoalsTest extends FakeMavenTestCase {
         RunManager.getInstance(getProject()).addConfiguration(settings);
         memory().toggleFavourite(SavedGoal.configuration(settings.getUniqueID(), name));
         memory().used(SavedGoal.configuration(settings.getUniqueID(), name));
+        ProjectGoals.results(getProject()).finished(new GoalResults.Result(GoalRun.configuration(
+                SavedGoal.configuration(settings.getUniqueID(), name)), true, 1000));
         return settings;
     }
 
@@ -70,6 +85,7 @@ public class ProjectGoalsTest extends FakeMavenTestCase {
         RunManager.getInstance(getProject()).addConfiguration(settings);   // so übernimmt der Dialog der IDE einen neuen Namen
         SavedGoal expected = SavedGoal.configuration(settings.getUniqueID(), "Nightly");
         assertEquals(new GoalMemory.Lists(List.of(expected), List.of(expected)), memory().lists());
+        assertEquals(expected, ProjectGoals.results(getProject()).all().get(0).run().goal());
     }
 
     public void testGeloeschteRunKonfigurationIstVergessen() {
@@ -77,6 +93,7 @@ public class ProjectGoalsTest extends FakeMavenTestCase {
         RunManager.getInstance(getProject()).removeConfiguration(settings);
         PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue();
         assertEquals(GoalMemory.Lists.EMPTY, memory().lists());
+        assertEquals(List.of(), ProjectGoals.results(getProject()).all());
     }
 
     /** Der Wechsel des Branches nimmt sie weg und bringt sie wieder. */
@@ -86,6 +103,7 @@ public class ProjectGoalsTest extends FakeMavenTestCase {
         RunManager.getInstance(getProject()).removeConfiguration(settings);
         PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue();
         assertEquals(1, memory().lists().favourites().size());
+        assertEquals(1, ProjectGoals.results(getProject()).all().size());
         GoalEntries entries = new GoalEntries(IdeMaven.goals(IdeMaven.goalConfigurations(getProject()), List.of(), List.of()), memory().lists());
         for (GoalEntries.Hit hit : entries.find("")) {
             assertInstanceOf(hit.entry(), GoalEntry.Phase.class);

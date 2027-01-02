@@ -11,6 +11,7 @@ import com.intellij.util.ui.UIUtil;
 import io.github.bitshiftdev.mavendetective.idea.ui.DetectiveColors;
 import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import javax.swing.Icon;
 import javax.swing.JList;
@@ -21,8 +22,9 @@ import java.awt.Color;
 import java.awt.Component;
 import java.awt.FontMetrics;
 import java.awt.Insets;
+import java.util.function.Function;
 
-/** Zeile im Popup „Goal ausführen“: links der Name mit den getroffenen Stellen, rechts, was es ist. */
+/** Zeile im Popup „Goal ausführen“: links der Name mit den getroffenen Stellen, rechts, wie es zuletzt ausging und was es ist. */
 final class GoalRenderer extends JPanel implements ListCellRenderer<GoalEntries.Hit> {
 
     private static final Icon EMPTY = EmptyIcon.create(AllIcons.Nodes.Favorite);
@@ -31,16 +33,24 @@ final class GoalRenderer extends JPanel implements ListCellRenderer<GoalEntries.
 
     private final JBLabel mark = new JBLabel();
     private final SimpleColoredComponent name = new SimpleColoredComponent();
+    private final JBLabel result = new JBLabel();
     private final JBLabel kind = new JBLabel();
+    private final JPanel right = new JPanel(new BorderLayout(JBUI.scale(12), 0));
+    private final Function<GoalEntry, GoalResults.@Nullable Result> results;
 
-    GoalRenderer() {
+    /** @param results wie ein Eintrag zuletzt ausging, {@code null}: nicht bekannt */
+    GoalRenderer(@NotNull Function<GoalEntry, GoalResults.@Nullable Result> results) {
         super(new BorderLayout(JBUI.scale(8), 0));
+        this.results = results;
         setBorder(JBUI.Borders.empty(3, 12));
         name.setOpaque(false);
         name.setIpad(JBUI.emptyInsets());
         add(mark, BorderLayout.WEST);
         add(name, BorderLayout.CENTER);
-        add(kind, BorderLayout.EAST);
+        right.setOpaque(false);
+        right.add(result, BorderLayout.WEST);
+        right.add(kind, BorderLayout.EAST);
+        add(right, BorderLayout.EAST);
     }
 
     /** Alle Zeilen sind gleich hoch. */
@@ -67,6 +77,12 @@ final class GoalRenderer extends JPanel implements ListCellRenderer<GoalEntries.
         });
         kind.setText(kind(hit));
         kind.setForeground(selected ? foreground : DetectiveColors.SECONDARY);
+        GoalResults.Result last = results.apply(hit.entry());
+        result.setVisible(last != null);
+        if (last != null) {
+            result.setText(text(last));
+            result.setForeground(selected ? foreground : last.green() ? DetectiveColors.DELTA_UP : DetectiveColors.DELTA_DOWN);
+        }
         name.clear();
         String whole = text(hit);
         String text = shortened(whole, room(list));
@@ -81,7 +97,7 @@ final class GoalRenderer extends JPanel implements ListCellRenderer<GoalEntries.
             from = end;
         }
         append(text.substring(from), SimpleTextAttributes.STYLE_PLAIN, foreground);
-        getAccessibleContext().setAccessibleName(spoken(hit));
+        getAccessibleContext().setAccessibleName(spoken(hit, last));
         return this;
     }
 
@@ -89,7 +105,7 @@ final class GoalRenderer extends JPanel implements ListCellRenderer<GoalEntries.
     private int room(JList<?> list) {
         Insets border = getInsets();
         int around = border.left + border.right + 2 * ((BorderLayout) getLayout()).getHgap();
-        return list.getWidth() - around - mark.getPreferredSize().width - name.getPreferredSize().width - kind.getPreferredSize().width;
+        return list.getWidth() - around - mark.getPreferredSize().width - name.getPreferredSize().width - right.getPreferredSize().width;
     }
 
     /** So viel vom Anfang, wie Platz hat; ohne bekannte Breite der ganze Text. */
@@ -114,13 +130,18 @@ final class GoalRenderer extends JPanel implements ListCellRenderer<GoalEntries.
     }
 
     /** So liest ein Screenreader den Eintrag vor. */
-    static @Nls @NotNull String spoken(@NotNull GoalEntries.Hit hit) {
+    static @Nls @NotNull String spoken(@NotNull GoalEntries.Hit hit, GoalResults.@Nullable Result last) {
         String text = text(hit) + ", " + kind(hit);
-        return switch (hit.mark()) {
+        String marked = switch (hit.mark()) {
             case FAVOURITE -> text + ", " + MavenDetectiveBundle.message("goal.mark.favourite");
             case RECENT -> text + ", " + MavenDetectiveBundle.message("goal.mark.recent");
             case TYPED, NONE -> text;
         };
+        return last == null ? marked : marked + ", " + text(last);
+    }
+
+    private static @Nls String text(GoalResults.Result last) {
+        return MavenDetectiveBundle.message(last.green() ? "goal.result.green" : "goal.result.red", RunDurations.format(last.millis()));
     }
 
     /** Enthält den Namen, in dem die Suche trifft. */

@@ -36,6 +36,7 @@ abstract class ImportedMavenTestCase extends FakeMavenTestCase {
     final List<String> lines = new ArrayList<>();
     /** Womit jeder davon gestartet ist: {@code Run} oder {@code Debug}. */
     final List<String> executors = new ArrayList<>();
+    final List<ProcessHandler> handlers = new ArrayList<>();
     private MavenRunnerSettings runnerBefore;
     Executor run;
 
@@ -52,6 +53,7 @@ abstract class ImportedMavenTestCase extends FakeMavenTestCase {
             @Override
             public void processStarting(@NotNull String executorId, @NotNull ExecutionEnvironment env, @NotNull ProcessHandler handler) {
                 executors.add(executorId);
+                handlers.add(handler);
                 lines.add(((BaseProcessHandler<?>) handler).getCommandLine());
             }
         });

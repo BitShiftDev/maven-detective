@@ -168,6 +168,18 @@ enum MavenOption {
                 ? argument.substring(0, value) + Secrets.MASK : null;
     }
 
+    /** Enthält eines dieser Argumente ein Geheimnis? */
+    static boolean hasSecret(@NotNull List<String> arguments) {
+        String before = null;
+        for (String argument : arguments) {
+            if (withoutSecret(before, argument) != null || !argument.equals(Secrets.mask(argument))) {
+                return true;
+            }
+            before = argument;
+        }
+        return false;
+    }
+
     private static boolean isPassword(@Nullable MavenOption option) {
         return option == ENCRYPT_PASSWORD || option == ENCRYPT_MASTER_PASSWORD;
     }

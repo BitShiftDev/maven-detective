@@ -75,7 +75,7 @@ public class GoalFavouriteTest extends GoalPluginTestCase {
         openInApp();
         assertEquals("Target: app", target());
         assertEquals(List.of("process-classes", "verify", "stamp:set", "clean"), names().subList(0, 4));
-        assertTrue(spoken(), spoken().startsWith("process-classes, Phase, used recently. "));
+        assertTrue(spoken(), spoken().startsWith("process-classes, Phase, used recently"));
     }
 
     public void testWasNichtStartetIstNichtBenutzt() throws Exception {
@@ -142,11 +142,11 @@ public class GoalFavouriteTest extends GoalPluginTestCase {
         }
         openInApp();
         assertEquals(List.of("clean install -DskipTests", "verify", "clean"), names().subList(0, 3));
-        assertTrue(spoken(), spoken().startsWith("clean install -DskipTests, Command, used recently. "));
+        assertTrue(spoken(), spoken().startsWith("clean install -DskipTests, Command, used recently"));
         type("skip");
         assertEquals(List.of("clean install -DskipTests"), names());
         favourite();
-        assertTrue(spoken(), spoken().startsWith("clean install -DskipTests, Command, favorite. "));
+        assertTrue(spoken(), spoken().startsWith("clean install -DskipTests, Command, favorite"));
         enter();
         started("Run", "clean", "install", "-DskipTests", "-pl", ":app", "-o");
     }

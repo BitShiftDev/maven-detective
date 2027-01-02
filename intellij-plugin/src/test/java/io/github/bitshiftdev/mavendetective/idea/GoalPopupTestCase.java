@@ -110,7 +110,8 @@ abstract class GoalPopupTestCase extends ImportedMavenTestCase {
 
     /** Die gewählte Zeile, wie sie ein Screenreader vorliest. */
     String chosen() {
-        return GoalRenderer.spoken(panel.list.getSelectedValue());
+        GoalEntries.Hit hit = panel.list.getSelectedValue();
+        return GoalRenderer.spoken(hit, panel.lastResult(hit.entry()));
     }
 
     /** Drücken, Zeichen und Loslassen, wie sie das Betriebssystem meldet. */

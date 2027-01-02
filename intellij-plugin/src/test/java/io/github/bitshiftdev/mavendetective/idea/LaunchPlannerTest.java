@@ -30,6 +30,7 @@ import static io.github.bitshiftdev.mavendetective.idea.SampleBuilds.module;
 import static io.github.bitshiftdev.mavendetective.idea.SampleBuilds.request;
 import static io.github.bitshiftdev.mavendetective.idea.SampleBuilds.sample;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -441,5 +442,54 @@ class LaunchPlannerTest {
     @Test
     void valueMayStartWithADash() {
         assertEquals("verify -pl :core", goals(request("verify -P -dev", MODULE, CORE), sample()));
+    }
+
+    // --- Wiederholen ---
+
+    private static String whyNotAgain(LaunchPlan.Ready plan, ReactorModule... roots) {
+        return LaunchPlanner.whyNotAgain(plan, context(roots));
+    }
+
+    @Test
+    void samePlanRunsAgainWhileItsModulesExist() {
+        LaunchPlan.Ready group = ready(request("verify", MODULE, GROUP), sample());
+        assertNull(whyNotAgain(group, ROOT_MODULE, OUTSIDE));
+        assertEquals("The Maven project is not loaded yet. Try again when the import has finished.", whyNotAgain(group));
+        assertEquals("The module root no longer exists.", whyNotAgain(group, OUTSIDE));
+        assertNull(whyNotAgain(group, module("root", "root", GROUP)), "die anderen braucht der Lauf nicht");
+        ReactorModule withoutG2 = module("root/group", "group", G1);
+        assertEquals("The module g2 no longer exists.", whyNotAgain(group, module("root", "root", CORE, withoutG2, APP)));
+    }
+
+    /** {@code -pl :core} fände nichts, auch wenn die POM noch an ihrem Platz liegt. */
+    @Test
+    void renamedModuleIsGoneButTheRootMayHaveAnotherName() {
+        LaunchPlan.Ready core = ready(request("verify", MODULE, CORE), sample());
+        assertEquals("The module core no longer exists.", whyNotAgain(core, module("root", "root", module("root/core", "kernel"))));
+        assertNull(whyNotAgain(core, module("root", "parent", CORE)));
+        assertNull(whyNotAgain(ready(request("verify", ROOT, CORE), sample()), module("root", "parent")));
+    }
+
+    @Test
+    void ownSelectionNeedsOnlyTheBuild() {
+        LaunchPlan.Ready own = ready(request("verify -pl :gone", MODULE, CORE), sample());
+        assertEquals(List.of(ROOT_MODULE.pom()), List.copyOf(own.modules().keySet()));
+        assertNull(whyNotAgain(own, module("root", "root")));
+    }
+
+    @Test
+    void nonRecursiveRunNeedsItsOwnModule() {
+        LaunchPlan.Ready alone = ready(request("verify -N", MODULE, CORE), sample());
+        assertEquals(List.of(CORE.pom()), List.copyOf(alone.modules().keySet()));
+        assertEquals("The module core no longer exists.", whyNotAgain(alone, module("root", "root", APP)));
+    }
+
+    @Test
+    void secretInCommandOrSettings() {
+        assertFalse(ready(request("verify -Dtest=Box", MODULE, CORE), sample()).hasSecret());
+        assertTrue(ready(request("deploy -Dpassword=hunter2", MODULE, CORE), sample()).hasSecret());
+        assertTrue(ready(request("deploy -D password=hunter2", MODULE, CORE), sample()).hasSecret());
+        MavenOptions options = MavenOptions.NONE.withoutPlanned(Map.of("repo.password", "hunter2"));
+        assertTrue(ready(request("deploy", MODULE, CORE), context(options, ROOT_MODULE)).hasSecret());
     }
 }
