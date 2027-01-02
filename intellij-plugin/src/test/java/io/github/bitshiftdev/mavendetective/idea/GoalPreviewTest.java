@@ -2,7 +2,9 @@ package io.github.bitshiftdev.mavendetective.idea;
 
 import com.intellij.execution.RunManager;
 import com.intellij.execution.RunnerAndConfigurationSettings;
+import com.intellij.util.ui.UIUtil;
 
+import java.awt.Component;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -90,11 +92,17 @@ public class GoalPreviewTest extends GoalPluginTestCase {
         assertEquals(before, panel.getPreferredSize());
         String tooltip = panel.preview.command.getToolTipText();
         assertTrue(tooltip, tooltip.contains("name-0,\u200b:some") && tooltip.contains("name-49 -o"));
+        panel.search.setText(panel.search.getText() + " cle");
         panel.setSize(panel.getPreferredSize());
-        panel.addNotify();
-        panel.validate();
+        UIUtil.layoutRecursively(panel);
         assertTrue(panel.preview.command.getWidth() < panel.preview.command.getPreferredSize().width);
         assertTrue(panel.preview.folder.getWidth() >= panel.preview.folder.getPreferredSize().width);
+        assertEquals("auch die Liste rollt nicht zur Seite", panel.list.getParent().getWidth(), panel.list.getWidth());
+        assertTrue(panel.hits.getSize() > 1);
+        for (int i = 0; i < panel.hits.getSize(); i++) {
+            Component row = panel.list.getCellRenderer().getListCellRendererComponent(panel.list, panel.hits.getElementAt(i), i, false, false);
+            assertTrue(row.getPreferredSize() + " in " + panel.list.getSize(), row.getPreferredSize().width <= panel.list.getWidth());
+        }
     }
 
     public void testGrundStehtAnDerStelleDesBefehls() throws Exception {

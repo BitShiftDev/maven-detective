@@ -124,7 +124,13 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
 
     final ExtendableTextField search = new ExtendableTextField();
     final CollectionListModel<GoalEntries.Hit> hits = new CollectionListModel<>();
-    final JBList<GoalEntries.Hit> list = new JBList<>(hits);
+    final JBList<GoalEntries.Hit> list = new JBList<>(hits) {
+        /** Zur Seite rollt sie nie: Einen langen Befehl kürzt der {@link GoalRenderer}. */
+        @Override
+        public boolean getScrollableTracksViewportWidth() {
+            return true;
+        }
+    };
     /** Zeigt das Ziel, solange es eine Wahl gibt, sonst steht es in {@link #targetLabel}. */
     final ActionLink targetLink = new ActionLink("", (ActionListener) e -> chooseTarget());
     private final JBLabel targetLabel = new JBLabel();
@@ -258,7 +264,7 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
         list.setBackground(JBUI.CurrentTheme.Popup.BACKGROUND);
         GoalRenderer renderer = new GoalRenderer();
         list.setCellRenderer(renderer);
-        // Sonst mäße die Liste bei jedem Tastendruck alle Zeilen; so breit wie das Popup werden sie ohnehin
+        // Sonst mäße die Liste bei jedem Tastendruck alle Zeilen; so breit wie das Popup sind sie ohnehin
         list.setFixedCellHeight(renderer.rowHeight());
         list.setFixedCellWidth(1);
         list.getAccessibleContext().setAccessibleName(MavenDetectiveBundle.message("goal.list.accessible"));
@@ -305,7 +311,7 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
         notice.setVisible(false);
 
         JBLabel keys = new JBLabel(MavenDetectiveBundle.message("goal.keys", text(RUN), text(DEBUG), text(NEXT_TARGET),
-                text(ACCEPT), text(FAVOURITE)));
+                text(FAVOURITE)));
         keys.setFont(JBFont.small());
         keys.setForeground(DetectiveColors.SECONDARY);
         keys.setBorder(JBUI.Borders.compound(JBUI.Borders.customLineTop(JBUI.CurrentTheme.Popup.separatorColor()),
