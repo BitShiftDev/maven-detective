@@ -17,6 +17,7 @@ import com.intellij.openapi.keymap.KeymapUtil;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.popup.JBPopupFactory;
 import com.intellij.openapi.util.Disposer;
+import com.intellij.openapi.util.SystemInfo;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.ui.CollectionListModel;
 import com.intellij.ui.DocumentAdapter;
@@ -51,6 +52,7 @@ import javax.swing.event.DocumentEvent;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Dimension;
+import java.awt.Insets;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
@@ -59,13 +61,12 @@ import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
-import java.nio.file.Path;
 import java.util.List;
 
 /**
  * Inhalt des Popups „Goal ausführen“: Ziel, Suche, Liste und Tasten. Der Fokus bleibt im Suchfeld, alle Tasten wirken dort.
  *
- * <p>Phasen stehen sofort da. Module und Run-Konfigurationen liest der Hintergrund, auch nach jedem Import, der fertig
+ * <p>Phasen stehen sofort da. Module, Plugins und Run-Konfigurationen liest der Hintergrund, auch nach jedem Import, der fertig
  * wird, solange das Popup offen ist. Was der Nutzer vorher drückt, gilt, sobald sie da sind.
  */
 final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
@@ -78,6 +79,9 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
     static final KeyStroke DEBUG = KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, InputEvent.SHIFT_DOWN_MASK);
     static final KeyStroke NEXT_TARGET = KeyStroke.getKeyStroke(KeyEvent.VK_TAB, 0);
     static final KeyStroke PREVIOUS_TARGET = KeyStroke.getKeyStroke(KeyEvent.VK_TAB, InputEvent.SHIFT_DOWN_MASK);
+    /** Wie das Lesezeichen im Browser. Ctrl und Cmd schreiben kein Zeichen, Alt täte es auf macOS. */
+    static final KeyStroke FAVOURITE = KeyStroke.getKeyStroke(KeyEvent.VK_D,
+            SystemInfo.isMac ? InputEvent.META_DOWN_MASK : InputEvent.CTRL_DOWN_MASK);
     static final KeyStroke CLOSE = KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0);
     private static final KeyStroke UP = KeyStroke.getKeyStroke(KeyEvent.VK_UP, 0);
     private static final KeyStroke DOWN = KeyStroke.getKeyStroke(KeyEvent.VK_DOWN, 0);
@@ -88,15 +92,7 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
     private static final String LABEL = "label";
 
     private static final int VISIBLE_ROWS = 10;
-    private static final int WIDTH = 560;
-
-    /**
-     * Was der Hintergrund gelesen hat.
-     *
-     * @param ide Stand für die Vorschau; gestartet wird mit einem Plan auf dem Stand des Starts
-     */
-    private record Loaded(@NotNull GoalEntries entries, @NotNull LaunchContext ide, @NotNull List<GoalTarget> targets) {
-    }
+    private static final int WIDTH = 600;
 
     /** Ein Start, bevor die Module bekannt waren: der Eintrag, der beim Tastendruck gewählt war. */
     private record Early(@NotNull GoalEntry entry, @NotNull Executor executor) {
@@ -107,6 +103,7 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
     private final Runnable close;
     private final DialogBackground loading = new DialogBackground();
     private final DialogBackground planning = new DialogBackground();
+    private final DialogBackground downloading = new DialogBackground();
 
     final ExtendableTextField search = new ExtendableTextField();
     final CollectionListModel<GoalEntries.Hit> hits = new CollectionListModel<>();
@@ -117,17 +114,26 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
     private final CardLayout targetCards = new CardLayout();
     private final JPanel targetHolder = new JPanel(targetCards);
     final JTextArea reason = new JTextArea();
+    final JPanel notice = new JPanel(new BorderLayout(JBUI.scale(12), 0));
+    /** Bricht den Download ab; nur währenddessen zu sehen. */
+    final ActionLink cancelLink = new ActionLink(MavenDetectiveBundle.message("goal.download.cancel"),
+            (ActionListener) e -> cancelDownload());
 
     private final GoalTargets targets;
-    private GoalEntries entries = IdeMaven.phases();
+    private final GoalMemory memory;
+    private GoalEntries entries;
     /** {@code null}: noch nicht gelesen. */
-    private @Nullable LaunchContext ide;
+    private @Nullable GoalSelection loaded;
     /** Das Lesen ist gescheitert, und es gibt keinen früheren Stand. */
     private boolean failed;
     /** Ist er gesetzt, ändert nichts mehr etwas daran, als wäre das Popup schon zu. */
     private @Nullable Early early;
     /** Hat der Nutzer die Auswahl in der Liste bewegt? Dann bleibt sie, wenn Einträge dazukommen. */
     private boolean moved;
+    /** Wird gerade geladen oder ließ sich nicht laden; {@code null}: keines von beiden. */
+    private @Nullable PluginId download;
+    /** Warum es sich nicht laden ließ; {@code null}: lädt noch. */
+    private @Nls @Nullable String downloadError;
     private volatile boolean disposed;
 
     /**
@@ -141,14 +147,16 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
         this.selection = List.copyOf(selection);
         this.close = close;
         this.targets = new GoalTargets(start);
+        this.memory = ProjectGoals.of(project);
         Disposer.register(this, loading);
         Disposer.register(this, planning);
+        Disposer.register(this, downloading);
         setBackground(JBUI.CurrentTheme.Popup.BACKGROUND);
         add(top(), BorderLayout.NORTH);
         add(center(), BorderLayout.CENTER);
         add(bottom(), BorderLayout.SOUTH);
         installKeys();
-        refill();
+        update();
         // Feste Größe: Das Popup springt nicht, wenn die Liste kürzer wird oder ein Grund dazukommt
         setPreferredSize(new Dimension(JBUI.scale(WIDTH), getPreferredSize().height));
         load();
@@ -199,10 +207,13 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
 
     private JScrollPane center() {
         list.setFocusable(false);
-        list.setVisibleRowCount(VISIBLE_ROWS);
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         list.setBackground(JBUI.CurrentTheme.Popup.BACKGROUND);
-        list.setCellRenderer(new GoalRenderer());
+        GoalRenderer renderer = new GoalRenderer();
+        list.setCellRenderer(renderer);
+        // Sonst mäße die Liste bei jedem Tastendruck alle Zeilen; so breit wie das Popup werden sie ohnehin
+        list.setFixedCellHeight(renderer.rowHeight());
+        list.setFixedCellWidth(1);
         list.getAccessibleContext().setAccessibleName(MavenDetectiveBundle.message("goal.list.accessible"));
         list.addListSelectionListener(e -> showState());
         list.addMouseListener(new MouseAdapter() {
@@ -213,7 +224,10 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
                 }
             }
         });
-        return ScrollPaneFactory.createScrollPane(list, true);
+        JScrollPane scroll = ScrollPaneFactory.createScrollPane(list, true);
+        // Die Liste wünscht sich sonst weniger Platz, solange sie weniger Einträge hat, und die meisten kommen erst noch
+        scroll.setPreferredSize(new Dimension(JBUI.scale(WIDTH), VISIBLE_ROWS * list.getFixedCellHeight()));
+        return scroll;
     }
 
     private boolean selectRow(Point at) {
@@ -234,12 +248,17 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
         reason.setWrapStyleWord(true);
         reason.setFont(JBFont.label());
         reason.setForeground(UIUtil.getLabelForeground());
-        reason.setBackground(DetectiveColors.WARNING_BACKGROUND);
-        reason.setBorder(JBUI.Borders.empty(6, 12));
-        reason.setVisible(false);
+        reason.setOpaque(false);
+        cancelLink.setFocusable(false);
+        cancelLink.setVisible(false);
+        notice.setBackground(DetectiveColors.WARNING_BACKGROUND);
+        notice.setBorder(JBUI.Borders.empty(6, 12));
+        notice.add(reason, BorderLayout.CENTER);
+        notice.add(cancelLink, BorderLayout.EAST);
+        notice.setVisible(false);
 
         JBLabel keys = new JBLabel(MavenDetectiveBundle.message("goal.keys", text(RUN), text(DEBUG), text(NEXT_TARGET),
-                text(PREVIOUS_TARGET), text(UP), text(DOWN), text(CLOSE)));
+                text(PREVIOUS_TARGET), text(FAVOURITE)));
         keys.setFont(JBFont.small());
         keys.setForeground(DetectiveColors.SECONDARY);
         keys.setBorder(JBUI.Borders.compound(JBUI.Borders.customLineTop(JBUI.CurrentTheme.Popup.separatorColor()),
@@ -247,7 +266,7 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
 
         JPanel bottom = new JPanel(new BorderLayout());
         bottom.setOpaque(false);
-        bottom.add(reason, BorderLayout.CENTER);
+        bottom.add(notice, BorderLayout.CENTER);
         bottom.add(keys, BorderLayout.SOUTH);
         return bottom;
     }
@@ -263,7 +282,14 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
         onKey(DEBUG, () -> start(DefaultDebugExecutor.getDebugExecutorInstance()));
         onKey(NEXT_TARGET, () -> switchTarget(true));
         onKey(PREVIOUS_TARGET, () -> switchTarget(false));
-        onKey(CLOSE, close);
+        onKey(FAVOURITE, this::toggleFavourite);
+        onKey(CLOSE, () -> {
+            if (isDownloading()) {
+                cancelDownload();
+            } else {
+                close.run();
+            }
+        });
         onKey(UP, () -> moveSelection(Math.floorMod(list.getSelectedIndex() - 1, Math.max(1, hits.getSize()))));
         onKey(DOWN, () -> moveSelection(Math.floorMod(list.getSelectedIndex() + 1, Math.max(1, hits.getSize()))));
         onKey(PAGE_UP, () -> moveSelection(Math.max(0, list.getSelectedIndex() - VISIBLE_ROWS)));
@@ -278,6 +304,22 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
                 action.run();
             }
         });
+    }
+
+    /** Der Eintrag wechselt vielleicht den Platz; gewählt bleibt er, oder was jetzt an seiner Stelle steht. */
+    private void toggleFavourite() {
+        GoalEntry entry = selected();
+        SavedGoal saved = entry == null ? null : entry.saved();
+        if (saved == null || early != null) {
+            return;
+        }
+        int row = list.getSelectedIndex();
+        memory.toggleFavourite(saved);
+        moved = true;
+        update();
+        if (indexOf(hits.getItems(), entry) < 0 && !hits.isEmpty()) {
+            select(Math.min(row, hits.getSize() - 1));
+        }
     }
 
     private void moveSelection(int row) {
@@ -295,30 +337,34 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
     // ---- Laden -----------------------------------------------------------------------------
 
     private void load() {
-        loading.run(check -> {
-            List<Path> poms = IdeMaven.pomsOf(project, selection);
-            check.check();
-            LaunchContext context = IdeMaven.launchContext(project, null);
-            return new Loaded(IdeMaven.goalEntries(project), context, GoalTarget.of(poms, context));
-        }, this::loaded, e -> {
-            LOG.error("Maven Detective: Module und Run-Konfigurationen nicht lesbar", e);
+        loading.run(check -> GoalSelection.load(project, selection, check), this::loaded, e -> {
+            LOG.error("Maven Detective: Module, Plugins und Run-Konfigurationen nicht lesbar", e);
             failed = true;
             early = null;
             showState();
         });
     }
 
-    private void loaded(Loaded fresh) {
-        entries = fresh.entries();
-        ide = fresh.ide();
+    private void loaded(GoalSelection fresh) {
+        loaded = fresh;
         failed = false;
         targets.load(fresh.targets());
-        refill();
+        update();
         Early pressed = early;
         early = null;
         if (pressed != null) {
-            start(pressed.entry(), pressed.executor());
+            SavedGoal saved = pressed.entry().saved();
+            List<GoalEntry> now = saved == null ? List.of() : entries.current(saved);
+            start(now.isEmpty() ? pressed.entry() : now.get(0), pressed.executor());
         }
+    }
+
+    /** Sammelt die Einträge neu. Auch das Ziel zählt: Ohne Modul wählt es den Build, und damit dessen Plugins. */
+    private void update() {
+        GoalEntries.Available available = loaded == null ? IdeMaven.goals(null, null)
+                : IdeMaven.goals(loaded.configurations(), loaded.plugins(targets.current()));
+        entries = new GoalEntries(available, memory.lists());
+        refill();
     }
 
     /** Liste zum Suchtext; gewählt ist der beste Treffer, außer der Nutzer hat selbst gewählt. */
@@ -327,17 +373,27 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
         String text = search.getText();
         List<GoalEntries.Hit> found = entries.find(text);
         hits.replaceAll(found);
-        int row = 0;
-        for (int i = 0; i < found.size(); i++) {
-            if (found.get(i).entry().equals(before)) {
-                row = i;
-            }
-        }
-        list.getEmptyText().setText(ide == null ? "" : MavenDetectiveBundle.message("goal.no.match", text.trim()));
+        int row = Math.max(0, indexOf(found, before));
+        list.getEmptyText().setText(loaded == null ? "" : MavenDetectiveBundle.message("goal.no.match", text.trim()));
         if (!found.isEmpty()) {
             select(row);
         }
         showState();
+    }
+
+    /** Derselbe Eintrag, sonst ein gleichbedeutender: Ein gemerktes Plugin-Goal bekommt seine Version erst mit den Modulen. */
+    private static int indexOf(List<GoalEntries.Hit> found, @Nullable GoalEntry wanted) {
+        int similar = -1;
+        for (int i = 0; wanted != null && i < found.size(); i++) {
+            GoalEntry entry = found.get(i).entry();
+            if (entry.equals(wanted)) {
+                return i;
+            }
+            if (similar < 0 && entry.saved() != null && wanted.saved() != null && entry.saved().sameAs(wanted.saved())) {
+                similar = i;
+            }
+        }
+        return similar;
     }
 
     private @Nullable GoalEntry selected() {
@@ -351,12 +407,12 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
     void restart(@NotNull LaunchTarget start) {
         if (early == null) {
             targets.restart(start);
-            showState();
+            update();
         }
     }
 
     private void switchTarget(boolean forward) {
-        if (!targetApplies() || early != null) {
+        if (early != null) {
             return;
         }
         if (forward) {
@@ -364,12 +420,7 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
         } else {
             targets.previous();
         }
-        showState();
-    }
-
-    /** Gilt das Ziel für den gewählten Eintrag? */
-    private boolean targetApplies() {
-        return !(selected() instanceof GoalEntry.Configuration);
+        update();
     }
 
     private void chooseTarget() {
@@ -398,17 +449,19 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
 
     void choose(@NotNull GoalTarget target) {
         targets.select(target);
-        showState();
+        update();
     }
 
     private @Nls String targetText() {
-        if (!targetApplies()) {
-            return MavenDetectiveBundle.message("goal.target.saved");
+        GoalTarget target = targets.current();
+        if (selected() instanceof GoalEntry.Configuration) {
+            // Die Taste für das Ziel wirkt auch hier, für den nächsten Eintrag: Oft ist sie vor dem Suchtext gedrückt
+            return target == null ? MavenDetectiveBundle.message("goal.target.saved")
+                    : MavenDetectiveBundle.message("goal.target.saved.not.for", target.label());
         }
-        if (ide == null && !failed) {
+        if (loaded == null && !failed) {
             return MavenDetectiveBundle.message("goal.target.loading");
         }
-        GoalTarget target = targets.current();
         if (target != null) {
             return MavenDetectiveBundle.message("goal.target", target.label());
         }
@@ -423,19 +476,24 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
 
     private void showState(@Nls @Nullable String why) {
         String target = targetText();
-        boolean choice = targetApplies() && targets.options().size() > 1;
+        boolean choice = targets.options().size() > 1;
         targetLink.setText(target);
         targetLink.setToolTipText(target);
         targetLabel.setText(target);
         targetLabel.setToolTipText(target);
         targetCards.show(targetHolder, choice ? LINK : LABEL);
         reason.setText(why == null ? "" : why);
-        boolean resized = reason.isVisible() != (why != null);
-        reason.setVisible(why != null);
+        boolean resized = notice.isVisible() != (why != null);
+        notice.setVisible(why != null);
+        cancelLink.setVisible(isDownloading());
+        notice.setOpaque(!isDownloading());   // farbig ist nur, was den Nutzer aufhält
         revalidate();
         repaint();
         if (resized) {
-            // Der Grund nimmt der Liste Platz weg, die Auswahl soll trotzdem zu sehen sein
+            // Der Grund nimmt der Liste Platz weg, die Auswahl soll trotzdem zu sehen sein. Ohne Breite bräche er nach
+            // jedem Zeichen um und ließe der Liste für einen Moment gar keinen Platz; sie würde grundlos rollen.
+            Insets border = notice.getInsets();
+            reason.setSize(Math.max(1, getWidth() - border.left - border.right), Short.MAX_VALUE);
             validate();
             list.ensureIndexIsVisible(list.getSelectedIndex());
         }
@@ -445,7 +503,7 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
     /** Der Fokus bleibt im Suchfeld: Was sonst im Popup gilt, erfährt ein Screenreader nur von dort. */
     private void announce(String target, @Nullable String why) {
         GoalEntries.Hit hit = list.getSelectedValue();
-        String what = hit == null ? list.getEmptyText().getText() : GoalRenderer.spoken(hit.entry());
+        String what = hit == null ? list.getEmptyText().getText() : GoalRenderer.spoken(hit);
         String text = what + ". " + target + (why == null ? "" : ". " + why);
         if (!text.equals(search.getAccessibleContext().getAccessibleDescription())) {
             search.getAccessibleContext().setAccessibleDescription(text);
@@ -457,16 +515,27 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
 
     /** Warum sich der gewählte Eintrag jetzt nicht starten lässt; {@code null}: er lässt sich, oder es ist noch nicht bekannt. */
     private @Nls @Nullable String whyNot() {
-        if (!(selected() instanceof GoalEntry.Phase phase)) {
+        if (isDownloading()) {
+            return MavenDetectiveBundle.message("goal.download.running", download.artifactId());
+        }
+        GoalEntry entry = selected();
+        if (entry == null || entry instanceof GoalEntry.Configuration) {
             return null;
         }
-        if (ide == null) {
+        if (entry instanceof GoalEntry.MissingPlugin missing) {
+            return missing.plugin().equals(download) ? downloadError : null;
+        }
+        if (entry instanceof GoalEntry.Unavailable unavailable) {
+            return unavailable.reason();
+        }
+        if (loaded == null) {
             return failed ? MavenDetectiveBundle.message("launch.reason.not.loaded") : null;
         }
         if (targets.needsChoice()) {
             return MavenDetectiveBundle.message("goal.reason.choose", text(NEXT_TARGET));
         }
-        return LaunchPlanner.plan(request(phase), ide) instanceof LaunchPlan.Blocked blocked ? blocked.reason() : null;
+        LaunchPlan plan = LaunchPlanner.plan(LaunchRequest.of(entry, targets.current()), loaded.ide());
+        return plan instanceof LaunchPlan.Blocked blocked ? blocked.reason() : null;
     }
 
     // ---- Start -----------------------------------------------------------------------------
@@ -476,7 +545,7 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
         if (entry == null) {
             return;
         }
-        if (ide != null) {
+        if (loaded != null) {
             start(entry, executor);
         } else if (!failed && early == null) {
             early = new Early(entry, executor);
@@ -487,18 +556,27 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
         if (planning.isRunning()) {
             return;
         }
-        if (entry instanceof GoalEntry.Configuration configuration) {
-            RunnerAndConfigurationSettings settings = IdeMaven.savedConfiguration(project, configuration);
+        if (entry instanceof GoalEntry.MissingPlugin missing) {
+            download(missing.plugin());
+        } else if (entry instanceof GoalEntry.Unavailable unavailable) {
+            showState(unavailable.reason());
+        } else if (entry instanceof GoalEntry.Configuration configuration) {
+            RunnerAndConfigurationSettings settings = IdeMaven.savedConfiguration(project, configuration.id());
             if (settings == null) {
                 showState(MavenDetectiveBundle.message("goal.reason.gone"));
             } else {
                 // Der Start der Plattform: eigener Ordner, eigene Einstellungen, „Before launch“
+                memory.used(configuration.saved());
                 closeAndThen(() -> ProgramRunnerUtil.executeConfiguration(settings, executor));
             }
-        } else if (entry instanceof GoalEntry.Phase phase && !targets.needsChoice()) {
-            LaunchRequest request = request(phase);
+        } else if (!targets.needsChoice()) {
+            LaunchRequest request = LaunchRequest.of(entry, targets.current());
             planning.run(check -> MavenLauncher.plan(project, request, null), plan -> {
                 if (plan instanceof LaunchPlan.Ready ready) {
+                    SavedGoal saved = entry.saved();
+                    if (saved != null) {
+                        memory.used(saved);
+                    }
                     closeAndThen(() -> MavenLauncher.start(project, ready, executor));
                 } else if (plan instanceof LaunchPlan.Blocked blocked) {
                     showState(blocked.reason());
@@ -507,10 +585,52 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
         }
     }
 
-    private LaunchRequest request(GoalEntry.Phase phase) {
-        GoalTarget target = targets.current();
-        return target == null ? new LaunchRequest(List.of(phase.name()), LaunchTarget.MODULE, List.of())
-                : new LaunchRequest(List.of(phase.name()), target.target(), target.poms());
+    // ---- Plugin laden ----------------------------------------------------------------------
+
+    /** Nur auf Enter oder Klick: Das ist die einzige Stelle im Popup, die ins Netz geht. */
+    private void download(PluginId plugin) {
+        if (isDownloading()) {
+            return;
+        }
+        download = plugin;
+        downloadError = null;
+        downloading.run(check -> {
+            String error = PluginDownload.run(project, plugin, check);
+            return new Downloaded(error == null ? GoalSelection.load(project, selection, check) : null, error);
+        }, this::downloaded, e -> {
+            LOG.error("Maven Detective: Plugin nicht geladen", e);
+            downloaded(new Downloaded(null,
+                    MavenDetectiveBundle.message("goal.download.failed", plugin.artifactId(), String.valueOf(e.getMessage()))));
+        });
+        showState();
+    }
+
+    /** Genau eines von beiden ist {@code null}. */
+    private record Downloaded(@Nullable GoalSelection selection, @Nls @Nullable String error) {
+    }
+
+    private void downloaded(Downloaded result) {
+        PluginId plugin = download;
+        downloadError = result.error();
+        if (result.selection() != null) {
+            loaded(result.selection());
+            if (selected() instanceof GoalEntry.MissingPlugin missing && missing.plugin().equals(plugin)) {
+                downloadError = MavenDetectiveBundle.message("goal.download.no.goals", missing.name());
+            } else {
+                download = null;
+            }
+        }
+        showState();
+    }
+
+    boolean isDownloading() {
+        return downloading.isRunning();
+    }
+
+    private void cancelDownload() {
+        downloading.cancel();
+        download = null;
+        showState();
     }
 
     /** Der Start speichert Dokumente und fragt vielleicht nach; beides geht erst, wenn das Popup weg ist. */

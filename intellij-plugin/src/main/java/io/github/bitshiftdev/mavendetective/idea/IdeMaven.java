@@ -29,6 +29,8 @@ import com.intellij.openapi.util.SystemInfo;
 import com.intellij.openapi.util.io.FileUtil;
 import com.intellij.openapi.vfs.VirtualFile;
 import io.github.bitshiftdev.mavendetective.core.Cancellation;
+import io.github.bitshiftdev.mavendetective.core.base.MavenVersion;
+import io.github.bitshiftdev.mavendetective.core.deps.PomFetcher;
 import io.github.bitshiftdev.mavendetective.core.deps.DepNode;
 import io.github.bitshiftdev.mavendetective.core.env.BuildSetup;
 import io.github.bitshiftdev.mavendetective.core.env.RunArguments;
@@ -52,6 +54,7 @@ import org.jetbrains.idea.maven.model.MavenArtifactState;
 import org.jetbrains.idea.maven.model.MavenConstants;
 import org.jetbrains.idea.maven.model.MavenId;
 import org.jetbrains.idea.maven.model.MavenPlugin;
+import org.jetbrains.idea.maven.model.MavenRemoteRepository;
 import org.jetbrains.idea.maven.navigator.MavenProjectsNavigator;
 import org.jetbrains.idea.maven.project.MavenGeneralSettings;
 import org.jetbrains.idea.maven.project.MavenHomeType;
@@ -61,10 +64,14 @@ import org.jetbrains.idea.maven.project.MavenProjectsManager;
 import org.jetbrains.idea.maven.project.MavenSyncListener;
 import org.jetbrains.idea.maven.project.MavenWrapper;
 import org.jetbrains.idea.maven.project.StaticResolvedMavenHomeType;
+import org.jetbrains.idea.maven.utils.MavenArtifactUtil;
 import org.jetbrains.idea.maven.utils.MavenDataKeys;
+import org.jetbrains.idea.maven.utils.MavenPluginInfo;
 import org.jetbrains.idea.maven.utils.MavenUtil;
 import org.jetbrains.idea.maven.utils.actions.MavenActionUtil;
 
+import java.io.IOException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -410,18 +417,132 @@ final class IdeMaven {
         return MavenProjectsManager.getInstance(project).isMavenizedProject();
     }
 
-    /** Nur die Phasen; sie stehen fest und sind ohne Warten da. */
-    static @NotNull GoalEntries phases() {
-        return new GoalEntries(MavenConstants.BASIC_PHASES, MavenConstants.PHASES, List.of());
+    /** Die Phasen stehen fest und sind ohne Warten da; was sonst noch nicht gelesen ist, ist {@code null}. */
+    static @NotNull GoalEntries.Available goals(@Nullable List<GoalEntry.Configuration> configurations,
+                                                @Nullable List<GoalPlugin> plugins) {
+        return new GoalEntries.Available(MavenConstants.BASIC_PHASES, MavenConstants.PHASES, configurations, plugins);
     }
 
-    /** Phasen und gespeicherte Maven-Run-Konfigurationen; vorübergehende hat der Nutzer nicht gespeichert, sie fehlen. */
-    static @NotNull GoalEntries goalEntries(@NotNull Project project) {
-        List<GoalEntry.Configuration> configurations = new ArrayList<>();
+    /** Gespeicherte Maven-Run-Konfigurationen; vorübergehende hat der Nutzer nicht gespeichert, sie fehlen. */
+    static @NotNull List<GoalEntry.Configuration> goalConfigurations(@NotNull Project project) {
+        List<GoalEntry.Configuration> out = new ArrayList<>();
         for (RunnerAndConfigurationSettings s : savedConfigurations(project)) {
-            configurations.add(new GoalEntry.Configuration(s.getUniqueID(), s.getName()));
+            out.add(new GoalEntry.Configuration(s.getUniqueID(), s.getName()));
         }
-        return new GoalEntries(MavenConstants.BASIC_PHASES, MavenConstants.PHASES, configurations);
+        return out;
+    }
+
+    /** So nennt das Modell ein Plugin ohne Version. */
+    private static final Set<String> NO_VERSION = Set.of("null", "RELEASE", "LATEST");
+
+    /**
+     * Plugins je Modul, auch die der Lebenszyklus-Phasen. Liest Beschreibungen aus dem lokalen Repository; jede merkt sich
+     * die Plattform, solange die IDE läuft. Nicht auf dem EDT aufrufen.
+     */
+    static @NotNull Map<Path, List<GoalPlugin>> goalPlugins(@NotNull Project project, @NotNull List<Path> poms,
+                                                            @NotNull Cancellation check) {
+        Map<Path, List<GoalPlugin>> out = new LinkedHashMap<>();
+        try {
+            Map<Path, MavenProject> modules = new HashMap<>();
+            for (MavenProject p : read(() -> MavenProjectsManager.getInstance(project).getProjects())) {
+                modules.put(Paths.get(p.getPath()), p);
+            }
+            Map<MavenId, GoalPlugin> known = new HashMap<>();
+            for (Path pom : poms) {
+                MavenProject module = modules.get(pom);
+                if (module == null) {
+                    continue;
+                }
+                List<GoalPlugin> plugins = new ArrayList<>();
+                for (MavenPlugin p : module.getPlugins()) {
+                    check.check();
+                    plugins.add(known.computeIfAbsent(p.getMavenId(), id -> goalPlugin(module.getLocalRepositoryPath(), id)));
+                }
+                out.put(pom, plugins);
+            }
+        } catch (ProcessCanceledException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            LOG.warn("Maven Detective: Plugins der Module nicht lesbar", e);
+        }
+        return out;
+    }
+
+    /**
+     * Nennt die POM keine Version, steht im Modell {@code RELEASE}, wie Maven 3 es dann versteht. Dann gilt die höchste im
+     * lokalen Repository.
+     */
+    private static @NotNull GoalPlugin goalPlugin(@NotNull Path repository, @NotNull MavenId id) {
+        String groupId = String.valueOf(id.getGroupId());
+        String artifactId = String.valueOf(id.getArtifactId());
+        String version = NO_VERSION.contains(String.valueOf(id.getVersion())) ? null : id.getVersion();
+        Path versions = repository.resolve(groupId.replace('.', '/')).resolve(artifactId);
+        String installed = version != null ? version : highestVersion(versions, artifactId);
+        MavenPluginInfo info = installed == null ? null : MavenArtifactUtil.readPluginInfo(jar(versions, artifactId, installed));
+        if (version == null && info != null) {
+            version = info.getVersion();
+        }
+        GoalPlugin.Description description = null;
+        if (info != null) {
+            List<String> goals = new ArrayList<>();
+            for (MavenPluginInfo.Mojo mojo : info.getMojos()) {
+                goals.add(mojo.getGoal());
+            }
+            description = new GoalPlugin.Description(info.getGoalPrefix(), goals);
+        }
+        return new GoalPlugin(new PluginId(groupId, artifactId, version), description);
+    }
+
+    /** Plugin-Repositories der Module, die das Plugin verwenden, samt denen aus {@code settings.xml}: ID und URL. */
+    static @NotNull Map<String, String> pluginRepositories(@NotNull Project project, @NotNull PluginId plugin) {
+        Map<String, String> out = new LinkedHashMap<>();
+        for (MavenProject p : read(() -> MavenProjectsManager.getInstance(project).getProjects())) {
+            if (p.findPlugin(plugin.groupId(), plugin.artifactId()) != null) {
+                for (MavenRemoteRepository r : p.getRemotePluginRepositories()) {
+                    out.putIfAbsent(r.getId(), r.getUrl());
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Maven, wie die IDE es starten würde, für Downloads, die der Nutzer verlangt: mit ihrem JDK und ihrer
+     * {@code settings.xml}, für ein Projekt in WSL dort und nicht das Maven von Windows auf einem UNC-Pfad.
+     * Nicht auf dem EDT aufrufen.
+     */
+    static @NotNull PomFetcher.Maven mavenForDownloads(@NotNull Project project) {
+        Path root = reactorRoot(project);
+        PomFetcher.Launcher wsl = IdeWsl.launcher(project);
+        PomFetcher.Launcher launcher = wsl != null ? wsl : PomFetcher.LOCAL;
+        String executable = wsl != null ? IdeWsl.mavenCommand(root) : PomFetcher.executable(root, mavenHome(project));
+        BuildSetup setup = ideSetup(project, null);
+        Map<String, String> environment = setup.getJavaHome() == null ? null
+                : Map.of("JAVA_HOME", launcher.pathArgument(Paths.get(setup.getJavaHome())));
+        String settings = MavenProjectsManager.getInstance(project).getGeneralSettings().getUserSettingsFile();
+        return new PomFetcher.Maven(launcher, executable).directory(root).environment(environment)
+                .settings(settings == null || settings.isBlank() ? null : IdeWsl.path(project, settings));
+    }
+
+    private static @NotNull Path jar(@NotNull Path versions, @NotNull String artifactId, @NotNull String version) {
+        return versions.resolve(version).resolve(artifactId + "-" + version + ".jar");
+    }
+
+    /** {@code null}: Es liegt keine da. */
+    private static @Nullable String highestVersion(@NotNull Path versions, @NotNull String artifactId) {
+        String highest = null;
+        try (DirectoryStream<Path> directories = Files.newDirectoryStream(versions)) {
+            for (Path directory : directories) {
+                String version = directory.getFileName().toString();
+                if (Files.isRegularFile(jar(versions, artifactId, version))
+                        && (highest == null || MavenVersion.compare(version, highest) > 0)) {
+                    highest = version;
+                }
+            }
+        } catch (IOException ignored) {
+            // Kein Ordner: nichts geladen
+        }
+        return highest;
     }
 
     private static @NotNull List<RunnerAndConfigurationSettings> savedConfigurations(@NotNull Project project) {
@@ -434,11 +555,11 @@ final class IdeMaven {
         return out;
     }
 
-    /** Gespeicherte Run-Konfiguration zu einem Eintrag; {@code null}: Es gibt sie nicht mehr. */
+    /** Gespeicherte Run-Konfiguration mit dieser Kennung; {@code null}: Es gibt sie nicht mehr. */
     static @Nullable RunnerAndConfigurationSettings savedConfiguration(@NotNull Project project,
-                                                                       @NotNull GoalEntry.Configuration configuration) {
+                                                                       @NotNull String id) {
         for (RunnerAndConfigurationSettings s : savedConfigurations(project)) {
-            if (s.getUniqueID().equals(configuration.id())) {
+            if (s.getUniqueID().equals(id)) {
                 return s;
             }
         }

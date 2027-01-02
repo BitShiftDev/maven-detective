@@ -1,6 +1,8 @@
 package io.github.bitshiftdev.mavendetective.idea;
 
+import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 /** Was sich im Popup „Goal ausführen“ starten lässt. */
 sealed interface GoalEntry {
@@ -8,8 +10,16 @@ sealed interface GoalEntry {
     /** Name in der Liste; ihn findet die Suche. */
     @NotNull String name();
 
+    /** So merkt sich das Projekt den Eintrag; {@code null}: gar nicht. */
+    @Nullable SavedGoal saved();
+
     /** Phase eines Lebenszyklus; läuft für das gewählte Ziel. */
     record Phase(@NotNull String name) implements GoalEntry {
+
+        @Override
+        public @NotNull SavedGoal saved() {
+            return SavedGoal.phase(name);
+        }
     }
 
     /**
@@ -18,5 +28,57 @@ sealed interface GoalEntry {
      * @param id Kennung in der IDE, auch bei gleichen Namen in verschiedenen Ordnern eindeutig
      */
     record Configuration(@NotNull String id, @NotNull String name) implements GoalEntry {
+
+        @Override
+        public @NotNull SavedGoal saved() {
+            return SavedGoal.configuration(id, name);
+        }
+    }
+
+    /**
+     * Goal eines Plugins; läuft für das gewählte Ziel. Gestartet wird es mit vollen Koordinaten: Das Präfix kennt Maven
+     * nur in Modulen, die das Plugin verwenden, im Root oder mit {@code -am} scheiterte es.
+     *
+     * @param origin woran der Nutzer das Plugin erkennt: das Präfix, mit Version oder Gruppe, wenn es sonst nicht eindeutig ist
+     */
+    record PluginGoal(@NotNull PluginId plugin, @NotNull String prefix, @NotNull String goal, @NotNull String origin) implements GoalEntry {
+
+        @Override
+        public @NotNull String name() {
+            return prefix + ":" + goal;
+        }
+
+        @Override
+        public @NotNull SavedGoal saved() {
+            return SavedGoal.pluginGoal(plugin, goal, name());
+        }
+
+        /** So versteht es Maven in jedem Modul. */
+        @NotNull String command() {
+            return plugin.coordinates() + ":" + goal;
+        }
+    }
+
+    /** Plugin, das nicht im lokalen Repository liegt. Es lässt sich nicht starten, sondern laden; danach sind seine Goals da. */
+    record MissingPlugin(@NotNull PluginId plugin) implements GoalEntry {
+
+        @Override
+        public @NotNull String name() {
+            return plugin.artifactId();
+        }
+
+        @Override
+        public @Nullable SavedGoal saved() {
+            return null;
+        }
+    }
+
+    /** Gemerktes Plugin-Goal, das die gewählten Module nicht kennen; steht mit dem Grund in der Liste und startet nicht. */
+    record Unavailable(@NotNull SavedGoal saved, @Nls @NotNull String reason) implements GoalEntry {
+
+        @Override
+        public @NotNull String name() {
+            return saved.name();
+        }
     }
 }

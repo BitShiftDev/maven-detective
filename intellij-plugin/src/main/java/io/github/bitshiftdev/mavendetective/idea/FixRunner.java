@@ -683,7 +683,7 @@ final class FixRunner {
     }
 
     /** {@code text} ist Klartext (Zeilen mit {@code \n}), nie HTML. */
-    private static void notify(Project project, String text, NotificationType type) {
+    static void notify(Project project, String text, NotificationType type) {
         NotificationGroupManager.getInstance().getNotificationGroup(BuildDoctorService.TOOL_WINDOW_ID)
                 .createNotification(plainToHtml(String.valueOf(text)), type)
                 .notify(project);

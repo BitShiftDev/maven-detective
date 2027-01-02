@@ -185,7 +185,7 @@ class PluginXmlTest {
     @Test
     void jederListenerErfuelltSeinTopic() {
         List<Element> listeners = elements("listener");
-        assertEquals(3, listeners.size());
+        assertEquals(4, listeners.size());
         for (Element l : listeners) {
             String className = l.getAttribute("class");
             Class<?> type = load(className);

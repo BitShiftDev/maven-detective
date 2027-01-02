@@ -63,7 +63,7 @@ public class GoalPopupTest extends GoalPopupTestCase {
         }
         down();
         assertEquals("xyz", panel.search.getText());
-        assertEquals("No phase and no run configuration matches “xyz”.", panel.list.getEmptyText().getText());
+        assertEquals("No phase, plugin goal or run configuration matches “xyz”.", panel.list.getEmptyText().getText());
         settled();
         assertFalse(popup.isDisposed());
         assertEquals(List.of(), lines);
@@ -250,13 +250,13 @@ public class GoalPopupTest extends GoalPopupTestCase {
         temporary.setTemporary(true);
         String before = written(nightly);
         openFor(editor(file("core/src/main/java/A.java")));
-        assertEquals("ohne Suchtext nur Phasen", List.of("clean", "validate", "compile", "test", "package", "verify", "install",
+        assertEquals(List.of("Verify alles", "clean", "validate", "compile", "test", "package", "verify", "install",
                 "deploy", "site"), names());
         type("verify");
         assertEquals(List.of("verify", "Verify alles"), names());
         assertEquals("Target: core", target());
         down();
-        assertEquals("Starts as saved, without a target", target());
+        assertEquals("Starts as saved, not for core", target());
         tab();
         enter();
         BuildDoctorService.Run finished = nextRun();
@@ -269,14 +269,14 @@ public class GoalPopupTest extends GoalPopupTestCase {
         assertTrue(popup.isDisposed());
     }
 
-    public void testDasZielGiltWiederNachDerRunKonfiguration() throws Exception {
+    /** Ohne Suchtext steht oft eine Run-Konfiguration oben. Wer erst das Ziel wechselt und dann tippt, soll es behalten. */
+    public void testZielLaesstSichAuchBeiEinerRunKonfigurationWechseln() throws Exception {
         saved("Verify alles", "", "verify");
         openFor(editor(file("core/src/main/java/A.java")));
+        assertEquals("Starts as saved, not for core", target());
         tab();
+        assertEquals("Starts as saved, not for core with required modules", target());
         type("verify");
-        down();
-        tab();
-        down();
         assertEquals("Target: core with required modules", target());
     }
 

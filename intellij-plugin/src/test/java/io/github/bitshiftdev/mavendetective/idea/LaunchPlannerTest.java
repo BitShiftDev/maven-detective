@@ -224,7 +224,7 @@ class LaunchPlannerTest {
 
     private static LaunchPlan.Ready profiles(Map<String, Boolean> imported, String command, Map<String, Boolean> chosen) {
         LaunchContext ide = new LaunchContext(List.of(ROOT_MODULE), imported, MavenOptions.NONE, "mvn", null, false);
-        return ready(new LaunchRequest(List.of(command.split(" ")), MODULE, SampleBuilds.poms(CORE), LaunchSwitches.CONFIGURED, chosen, Map.of()), ide);
+        return ready(new LaunchRequest(List.of(command.split(" ")), MODULE, SampleBuilds.poms(CORE), LaunchSwitches.CONFIGURED, chosen, Map.of(), null), ide);
     }
 
     @Test
@@ -257,7 +257,7 @@ class LaunchPlannerTest {
     // --- Schalter ---
 
     private static LaunchPlan.Ready switched(String command, LaunchSwitches switches, MavenOptions options) {
-        return ready(new LaunchRequest(List.of(command.split(" ")), ROOT, SampleBuilds.poms(CORE), switches, Map.of(), Map.of()),
+        return ready(new LaunchRequest(List.of(command.split(" ")), ROOT, SampleBuilds.poms(CORE), switches, Map.of(), Map.of(), null),
                 context(options, ROOT_MODULE));
     }
 

@@ -36,7 +36,7 @@ class LaunchPlaceholdersTest {
 
     private static LaunchPlan plan(List<String> command, LaunchTarget target, EditorClass editor, Map<String, String> values,
                                    ReactorModule... modules) {
-        LaunchRequest request = new LaunchRequest(command, target, SampleBuilds.poms(modules), LaunchSwitches.CONFIGURED, Map.of(), values);
+        LaunchRequest request = new LaunchRequest(command, target, SampleBuilds.poms(modules), LaunchSwitches.CONFIGURED, Map.of(), values, null);
         return LaunchPlanner.plan(request, new LaunchContext(List.of(ROOT), Map.of(), MavenOptions.NONE, "mvn", editor, false));
     }
 

@@ -9,13 +9,20 @@
 
 ### Added
 
-- *Run Goal…* opens a popup that finds a lifecycle phase or a saved Maven run configuration with a few letters and starts it, without the mouse. Abbreviations work as everywhere in the IDE: `ptr` finds `process-test-resources`. Enter starts it with Run, Shift+Enter with Debug.
+- *Run Goal…* opens a popup that finds a lifecycle phase, a plugin goal or a saved Maven run configuration with a few letters and starts it, without the mouse. Abbreviations work as everywhere in the IDE: `ptr` finds `process-test-resources`. Enter starts it with Run, Shift+Enter with Debug.
 - The popup always says what is built, and Tab switches it: the module, the module with the modules it needs, the module with the modules that depend on it, or the whole build from the root. The module comes from the selection in the *Project* or *Maven* tool window, which can be several modules, otherwise from the open file. Run configurations start exactly as they are saved.
 - If something cannot be started, for example because the project is still loading, the popup says why and stays open.
+- The popup finds all goals of the plugins used by the selected modules, for example `versions:display-dependency-updates`. They also start for the root, for several modules and with required modules when only one module uses the plugin, where Maven on the command line says "No plugin found for prefix". If the modules use different versions of a plugin, each is listed with its version.
+- If a plugin is missing in the local repository, the popup says so and downloads it when you press Enter or click on it. Esc cancels the download. Nothing is downloaded without that.
+- `Ctrl+D` (`Cmd+D` on macOS) turns any entry of the popup into a favorite. Favorites come first, followed by the goals you started most recently. Both are remembered per project in your workspace, not in Git. A plugin goal is remembered without its version, so it stays valid after an update. If the selected module does not use the plugin, the entry is grey and says why.
+- The menu *Maven* lists up to ten favorites. A click starts them with Run for the selected module.
 - The shortcuts are `Ctrl+Alt+R` for the module and `Ctrl+Alt+Shift+R` for the root (*Run Goal in Root…*) on Windows and Linux. On macOS both actions have no default shortcut, because the IDE uses these keys itself. While the plugin Maven Helper is active, its popup keeps these keys, unless you assign your own shortcut to the actions. Both are also at the top of the menu *Maven* in the *Project* tool window and the editor, and in the context menu of the modules in the *Maven* tool window.
 
 ### Fixed
 
+- *Download Missing POMs* in the upgrade simulator uses the `settings.xml` selected in the Maven settings of the IDE, with its mirrors and credentials. So far Maven used the one in `~/.m2`.
+- With Maven 4, *Download Missing POMs* and `upgrade --fetch` no longer report an error after a successful download. The message only contained the path of a temporary folder.
+- If downloading missing POMs fails, the message names the cause. So far it left out exactly this line and only showed advice such as "Re-run Maven using the -X switch".
 - A second *Rebuild* quick fix in a row keeps the option of the first one. After *Rebuild with `-am`* and then *Rebuild with `-U`*, Maven gets both options, each as its own argument. Options and multi-module directory of the run configuration are kept as well.
 - The command in the history of the *Build Doctor* is the one that was started. It now contains the selected modules (`--projects`) and a POM file with another name (`-f`). It no longer contains settings that the IDE did not pass to Maven, such as *Work offline* before IntelliJ IDEA 2026.3 or the failure behavior.
 - The headline of an upgrade simulation lists the current versions in ascending order, as the status line does, no matter in which order the modules come. This also applies to the output of `upgrade` and to Markdown.

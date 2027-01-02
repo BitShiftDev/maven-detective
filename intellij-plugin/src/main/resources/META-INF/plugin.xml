@@ -184,6 +184,7 @@
                 <keyboard-shortcut keymap="Mac OS X" first-keystroke="meta alt shift R" remove="true"/>
                 <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="meta alt shift R" remove="true"/>
             </action>
+            <group id="MavenDetective.FavouriteGoals" class="io.github.bitshiftdev.mavendetective.idea.FavouriteGoals"/>
             <separator/>
             <add-to-group group-id="Maven.GlobalProjectMenu" anchor="first"/>
             <add-to-group group-id="Maven.NavigatorProjectMenu" anchor="first"/>
@@ -239,6 +240,9 @@
     </applicationListeners>
 
     <projectListeners>
+        <!-- Favoriten und zuletzt benutzte Goals: umbenannte und gelöschte Run-Konfigurationen -->
+        <listener class="io.github.bitshiftdev.mavendetective.idea.ProjectGoals$ConfigurationChanges"
+                  topic="com.intellij.execution.RunManagerListener"/>
         <listener class="io.github.bitshiftdev.mavendetective.idea.MavenRunListener"
                   topic="com.intellij.execution.ExecutionListener"/>
         <!-- U6: Erste Schritte – „Got it“-Hinweis beim ersten Öffnen einer pom.xml -->

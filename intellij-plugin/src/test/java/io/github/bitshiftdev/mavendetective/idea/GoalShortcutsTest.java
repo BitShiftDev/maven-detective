@@ -219,7 +219,8 @@ public class GoalShortcutsTest extends PomFixtureTestCase {
             AnAction[] entries = ((DefaultActionGroup) first).getChildren(ActionManager.getInstance());
             assertEquals(id, List.of(MODULE, ROOT), List.of(ActionManager.getInstance().getId(entries[0]),
                     ActionManager.getInstance().getId(entries[1])));
-            assertInstanceOf(entries[2], Separator.class);
+            assertInstanceOf(entries[2], FavouriteGoals.class);
+            assertInstanceOf(entries[3], Separator.class);
         }
     }
 
