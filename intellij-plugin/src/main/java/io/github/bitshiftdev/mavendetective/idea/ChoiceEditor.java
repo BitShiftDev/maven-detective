@@ -3,7 +3,10 @@ package io.github.bitshiftdev.mavendetective.idea;
 import io.github.bitshiftdev.mavendetective.idea.LaunchSwitches.State;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.Collections;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -43,6 +46,20 @@ final class ChoiceEditor {
         State next = pressed.isOn(state.apply(with(pressed, State.CONFIGURED))) == wanted ? State.CONFIGURED : wanted ? State.ON : State.OFF;
         // Kommt die Wahl gegen maven.config nicht an, gilt weiter dasselbe; der zweite Druck nimmt sie zurück
         choice = with(pressed, next == before ? State.CONFIGURED : next);
+    }
+
+    /** @param state was mit einer Wahl für den gewählten Eintrag gilt */
+    void choose(@NotNull String profile, @NotNull ProfileState wanted, @NotNull Function<LaunchChoice, LaunchState> state) {
+        Map<String, ProfileState> profiles = new LinkedHashMap<>(choice.profiles());
+        profiles.remove(profile);
+        LaunchChoice without = new LaunchChoice(choice.switches(), Collections.unmodifiableMap(profiles));
+        if (state.apply(without).profile(profile) == wanted) {
+            choice = without;
+            return;
+        }
+        Map<String, ProfileState> changed = new LinkedHashMap<>(profiles);
+        changed.put(profile, wanted);
+        choice = new LaunchChoice(choice.switches(), Collections.unmodifiableMap(changed));
     }
 
     private LaunchChoice with(LaunchSwitch changed, State state) {

@@ -4,17 +4,22 @@ import com.intellij.ui.components.ActionLink;
 import com.intellij.ui.components.JBLabel;
 import com.intellij.util.ui.JBUI;
 import io.github.bitshiftdev.mavendetective.idea.ui.DetectiveColors;
+import io.github.bitshiftdev.mavendetective.idea.ui.Html;
 import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import javax.swing.JPanel;
+import javax.swing.SwingConstants;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.event.ActionListener;
+import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 
 /** Zeile unter dem Suchfeld: was für den Lauf gilt. Ein Klick stellt es um. */
 final class SwitchLine extends JPanel {
@@ -24,7 +29,11 @@ final class SwitchLine extends JPanel {
 
     private final Map<LaunchSwitch, ActionLink> links = new EnumMap<>(LaunchSwitch.class);
 
-    SwitchLine(@NotNull Consumer<LaunchSwitch> flip) {
+    /** Füllt den Rest der Zeile; viele Profile sind gekürzt, der Tooltip nennt alle. */
+    final ActionLink profiles;
+    private @Nls String spokenProfiles = "";
+
+    SwitchLine(@NotNull Consumer<LaunchSwitch> flip, @NotNull Runnable chooseProfiles) {
         super(new BorderLayout());
         setOpaque(false);
         JPanel switches = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
@@ -33,11 +42,15 @@ final class SwitchLine extends JPanel {
             ActionLink link = new ActionLink(BLANK, (ActionListener) e -> flip.accept(s));
             link.setFocusable(false);
             links.put(s, link);
-            if (switches.getComponentCount() > 0) {
-                switches.add(separator());
-            }
             switches.add(link);
+            switches.add(separator());
         }
+        profiles = new ActionLink(BLANK, (ActionListener) e -> chooseProfiles.run());
+        profiles.putClientProperty("html.disable", true);
+        profiles.setHorizontalAlignment(SwingConstants.LEADING);
+        profiles.setFocusable(false);
+        profiles.setDropDownLinkIcon();
+        add(profiles, BorderLayout.CENTER);
         add(switches, BorderLayout.WEST);
     }
 
@@ -52,11 +65,30 @@ final class SwitchLine extends JPanel {
         return links.get(of);
     }
 
-    /** @param state {@code null}: noch nicht bekannt, die Zeile ist leer */
-    void show(@Nullable LaunchState state) {
+    /**
+     * @param state {@code null}: noch nicht bekannt, die Zeile ist leer
+     * @param none  hat das Projekt keine Profile?
+     */
+    void show(@Nullable LaunchState state, boolean none) {
         links.forEach((s, link) -> link.setText(state == null ? BLANK : text(s, state)));
         // Ohne Text stünden nur die Trennpunkte da
         getComponent(0).setVisible(state != null);
+        profiles.setVisible(state != null);
+        if (state != null) {
+            profiles.setText(profiles(state, none, id -> id, id -> "!" + id));
+            profiles.setToolTipText(Html.esc(profiles.getText()));
+            spokenProfiles = profiles(state, none, id -> MavenDetectiveBundle.message("goal.switch.profile.on", id),
+                    id -> MavenDetectiveBundle.message("goal.switch.profile.off", id));
+        }
+    }
+
+    private static @Nls String profiles(LaunchState state, boolean none, UnaryOperator<String> on, UnaryOperator<String> off) {
+        if (state.profiles().isEmpty()) {
+            return none ? MavenDetectiveBundle.message("goal.switch.profiles.none") : MavenDetectiveBundle.message("goal.switch.profiles.maven");
+        }
+        List<String> names = new ArrayList<>();
+        state.profiles().forEach((id, active) -> names.add((active ? on : off).apply(id)));
+        return MavenDetectiveBundle.message("goal.switch.profiles", String.join(", ", names));
     }
 
     private static @Nls String text(LaunchSwitch of, LaunchState state) {
@@ -78,8 +110,8 @@ final class SwitchLine extends JPanel {
             if (BLANK.equals(link.getText())) {
                 return null;
             }
-            out.append(out.isEmpty() ? "" : ". ").append(link.getText());
+            out.append(link.getText()).append(". ");
         }
-        return out.toString();
+        return out.append(spokenProfiles).toString();
     }
 }

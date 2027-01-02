@@ -96,7 +96,7 @@ public class GoalSwitchesTest extends GoalPopupTestCase {
         assertEquals(List.of("clean verify"), texts(ProjectGoals.of(getProject()).lists().favourites()));
         openIn("core");
         assertEquals("clean verify, Command, favorite", chosen());
-        assertEquals("Tests: on. Online. Snapshots: normal", panel.switches.spoken());
+        assertEquals("Tests: on. Online. Snapshots: normal. Profiles: Maven decides", panel.switches.spoken());
         assertEquals("mvn clean verify -pl :core", shownCommand());
     }
 
@@ -115,7 +115,7 @@ public class GoalSwitchesTest extends GoalPopupTestCase {
         assertEquals("mvn verify -pl :core -o", shownCommand());
         tab();
         assertEquals("mvn verify -pl :core -am -o", shownCommand());
-        assertTrue(spoken(), spoken().contains("Target: core with required modules. Tests: on. Offline. Snapshots: normal. Command: "));
+        assertTrue(spoken(), spoken().contains("Target: core with required modules. Tests: on. Offline. Snapshots: normal. Profiles: Maven decides. Command: "));
         panel.search.setText("verify -nsu");
         assertEquals("Snapshots: never update", shown(UPDATE_SNAPSHOTS));
         flip(UPDATE_SNAPSHOTS);
@@ -162,11 +162,11 @@ public class GoalSwitchesTest extends GoalPopupTestCase {
         write(root.resolve(".mvn/maven.config"), "-o\n-DskipTests\n");
         openIn("core");
         type("verify");
-        assertEquals("Tests: off. Offline. Snapshots: normal", panel.switches.spoken());
+        assertEquals("Tests: off. Offline. Snapshots: normal. Profiles: Maven decides", panel.switches.spoken());
         assertEquals(List.of(), panel.preview.notes());
         flip(SKIP_TESTS);
         flip(OFFLINE);
-        assertEquals("Tests: on. Offline. Snapshots: normal", panel.switches.spoken());
+        assertEquals("Tests: on. Offline. Snapshots: normal. Profiles: Maven decides", panel.switches.spoken());
         assertEquals("mvn verify -pl :core -DskipTests=false", shownCommand());
         assertEquals(List.of("“-o” is in .mvn/maven.config. Maven always reads that, so it cannot be turned off here."), panel.preview.notes());
     }

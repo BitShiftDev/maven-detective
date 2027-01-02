@@ -2,6 +2,8 @@ package io.github.bitshiftdev.mavendetective.idea;
 
 import org.jetbrains.annotations.NotNull;
 
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -19,6 +21,20 @@ record LaunchState(boolean skipTests, boolean offline, @NotNull Snapshots snapsh
         NORMAL,
         UPDATE,
         NEVER
+    }
+
+    /**
+     * Profile im Befehl, die es vielleicht nicht gibt: Maven 3.9.11 warnt dann nur, Maven 4.0.0-rc-7 bricht ab, auch bei einem
+     * ausgeschalteten. Die mit {@code ?} dürfen fehlen.
+     */
+    @NotNull List<String> unknownProfiles(@NotNull Collection<String> known) {
+        List<String> out = new ArrayList<>();
+        for (String id : profiles.keySet()) {
+            if (!id.startsWith("?") && !known.contains(id)) {
+                out.add(id);
+            }
+        }
+        return out;
     }
 
     /** Zustand des Profils mit diesem Namen, ohne Zeichen davor. */

@@ -320,9 +320,9 @@ public class GoalPopupTest extends GoalPopupTestCase {
     public void testScreenreaderErfahrenAuswahlUndZiel() throws Exception {
         openFor(editor(file("core/src/main/java/A.java")));
         type("verify");
-        assertEquals("verify, Phase. Target: core. Tests: on. Online. Snapshots: normal. Command: mvn verify -pl :core. Folder: " + shownFolder(), spoken());
+        assertEquals("verify, Phase. Target: core. Tests: on. Online. Snapshots: normal. Profiles: Maven decides. Command: mvn verify -pl :core. Folder: " + shownFolder(), spoken());
         tab();
-        assertEquals("verify, Phase. Target: core with required modules. Tests: on. Online. Snapshots: normal. Command: mvn verify -pl :core -am. Folder: " + shownFolder(), spoken());
+        assertEquals("verify, Phase. Target: core with required modules. Tests: on. Online. Snapshots: normal. Profiles: Maven decides. Command: mvn verify -pl :core -am. Folder: " + shownFolder(), spoken());
         assertEquals("Search for a goal", panel.search.getAccessibleContext().getAccessibleName());
         assertEquals("Target: core with required modules", panel.targetLink.getAccessibleContext().getAccessibleName());
     }

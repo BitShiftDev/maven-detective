@@ -120,7 +120,7 @@ public class GoalFavouriteTest extends GoalPluginTestCase {
         openFor(editor(file("core/src/main/java/A.java")));
         assertEquals("stamp:set", names().get(0));
         assertEquals("The selection does not use the plugin stamp-maven-plugin.", reason());
-        assertEquals("stamp:set, Not available here, favorite. Target: core. Tests: on. Offline. Snapshots: normal. The selection does not use the plugin stamp-maven-plugin.", spoken());
+        assertEquals("stamp:set, Not available here, favorite. Target: core. Tests: on. Offline. Snapshots: normal. Profiles: Maven decides. The selection does not use the plugin stamp-maven-plugin.", spoken());
         enter();
         settled();
         assertFalse(popup.isDisposed());
