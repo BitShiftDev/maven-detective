@@ -1,0 +1,52 @@
+Apache Maven 4.0.0-rc-7 (6d8f301b38af7399b36b862969d520974944f0b9)
+Maven home: /opt/apache-maven-4.0.0-rc-7
+Java version: 21.0.13.1, vendor: Ubuntu, runtime: /usr/lib/jvm/java-21-openjdk-amd64
+Default locale: en_US, platform encoding: UTF-8, time zone: Etc/UTC
+OS name: "linux", version: "6.18.44-fc-v5796", arch: "amd64", family: "unix"
+[INFO] Scanning for projects...
+[INFO] The requested optional profiles [nope] could not be activated or deactivated because they do not exist.
+[INFO] 
+[INFO] -----------------------< fixture:compile-error >------------------------
+[INFO] Building compile-error 1.0
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] Loaded 64 auto-discovered prefixes for remote repository apache.snapshots (prefixes-apache.snapshots.txt)
+[WARNING] Version not locked for default bindings plugins [maven-resources-plugin], you should define versions in pluginManagement section of your pom.xml or parent
+[INFO] 
+[INFO] --- resources:3.5.0:resources (default-resources) @ compile-error ---
+[INFO] skip non existing resourceDirectory /home/dev/projects/shop/src/main/resources
+[INFO] 
+[INFO] --- compiler:3.13.0:compile (default-compile) @ compile-error ---
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 1 source file with javac [debug target 1.8] to target/classes
+[INFO] -------------------------------------------------------------
+[WARNING] COMPILATION WARNING : 
+[INFO] -------------------------------------------------------------
+[WARNING] bootstrap class path not set in conjunction with -source 8
+[WARNING] source value 8 is obsolete and will be removed in a future release
+[WARNING] target value 8 is obsolete and will be removed in a future release
+[WARNING] To suppress warnings about obsolete options, use -Xlint:-options.
+[INFO] 4 warnings 
+[INFO] -------------------------------------------------------------
+[INFO] -------------------------------------------------------------
+[ERROR] COMPILATION ERROR : 
+[INFO] -------------------------------------------------------------
+[ERROR] /home/dev/projects/shop/src/main/java/fixture/App.java:[5,16] incompatible types: java.lang.String cannot be converted to int
+[INFO] 1 error
+[INFO] -------------------------------------------------------------
+[INFO] ------------------------------------------------------------------------
+[ERROR] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  4.604 s
+[INFO] Finished at: 2027-01-02T14:56:15Z
+[INFO] ------------------------------------------------------------------------
+[INFO] The requested optional profiles [nope] could not be activated or deactivated because they do not exist.
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.13.0:compile (default-compile) on project compile-error: Compilation failure
+[ERROR] /home/dev/projects/shop/src/main/java/fixture/App.java:[5,16] incompatible types: java.lang.String cannot be converted to int
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the '-e' switch
+[ERROR] Re-run Maven using the '-X' switch to enable verbose output
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/CompilationFailureException

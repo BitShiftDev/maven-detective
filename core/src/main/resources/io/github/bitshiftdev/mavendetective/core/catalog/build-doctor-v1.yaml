@@ -1179,6 +1179,30 @@ rules:
       label: 'Den Stacktrace weiter oben im Log lesen: Der Fehler liegt meist im Programm oder in seinen Argumenten (exec.args), nicht in Maven'
       label_en: 'Read the stack trace further up in the log: the error is usually in the program or its arguments (exec.args), not in Maven'
 
+  # ---------------------------------------------------------------- 30 (Erweiterung)
+  - id: profile-not-found
+    number: 30
+    category: Profil gibt es nicht
+    category_en: 'Profile does not exist'
+    priority: 84
+    confidence: certain
+    description: Nur Maven 4 bricht ab, und zwar vor dem ersten Modul und ohne „BUILD FAILURE“. Maven 3 warnt nur, ebenso Maven 4 bei -P?name.
+    outsideTests: true
+    patterns:
+      - 'The requested profiles \[(?<profile>[^,\]]+)\] could not be activated or deactivated because they do not exist'
+      - regex: 'The requested profiles \[(?<profiles>[^\]]+)\] could not be activated or deactivated because they do not exist'
+        cause: 'Maven 4 bricht ab, weil weder ein gebautes Modul noch die settings.xml diese Profile kennt: {profiles}. Entweder sind die Namen falsch geschrieben, oder die Profile stehen nur in Modulen, die dieser Lauf nicht baut, oder in einer anderen settings.xml.'
+        cause_en: 'Maven 4 stops because neither a module of this build nor the settings.xml has these profiles: {profiles}. Either the names are misspelled, or the profiles are only in modules that this run does not build or in another settings.xml.'
+    cause: 'Maven 4 bricht ab, weil weder ein gebautes Modul noch die settings.xml das Profil ''{profile}'' kennt. Entweder ist der Name falsch geschrieben, oder das Profil steht nur in einem Modul, das dieser Lauf nicht baut, oder in einer anderen settings.xml.'
+    cause_en: 'Maven 4 stops because neither a module of this build nor the settings.xml has the profile ''{profile}''. Either the name is misspelled, or the profile is only in a module that this run does not build or in another settings.xml.'
+    unless:
+      # Maven bricht ab, bevor ein Goal läuft. Scheitern Tests, kam die Meldung aus einem Maven, das ein Test gestartet hat
+      - 'Failed to execute goal [^\s:]+:maven-(?:surefire|failsafe)-plugin:'
+    fix:
+      type: manual
+      label: 'Namen prüfen oder das Modul mit dem Profil mitbauen: in -pl ergänzen, mit -am, wenn das gewählte Modul davon abhängt, oder alles bauen. Darf das Profil fehlen, ein ? vor den Namen setzen, z. B. "-P?name" (nur Maven 4)'
+      label_en: 'Check the name or build the module with the profile as well: add it to -pl, use -am if the selected module depends on it, or build everything. If the profile may be missing, put a ? before its name, e.g. "-P?name" (Maven 4 only)'
+
   # ---------------------------------------------------------------- 13 (Erweiterung)
   - id: test-failures
     number: 13

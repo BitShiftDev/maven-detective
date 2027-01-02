@@ -118,6 +118,7 @@ Only a confirmed cause is called `certain`.
 | 27 | No POM found | Maven started in the wrong directory, wrong `-f` |
 | 28 | Git directory missing | Plugins that read Git data from an unpacked archive or a Docker build |
 | 29 | Java program failed | `exec:java` (exec-maven-plugin): the exception of the program, a main class that is missing or not compiled; `spring-boot:run` |
+| 30 | Profile does not exist | Maven 4 stops at a profile (`-Pname`) that no module of this run and no `settings.xml` has: misspelled, or only in a module that is not built |
 
 On 140 logs of failed builds that the catalog had not seen before (Windows, releases and mixed CI runs), it named the
 right cause for 85 (61 %), a wrong one for 11 and none for 44
@@ -400,7 +401,7 @@ Rules live in a YAML catalog. A new rule needs no Java code as long as it reuses
 
 ```yaml
   - id: my-new-rule
-    number: 100                          # 1–29 are taken by the built-in rules
+    number: 100                          # 1–30 are taken by the built-in rules
     category: Kurzer Titel der Karte     # German text …
     category_en: 'Short card title'      # … and its English counterpart
     priority: 60                         # higher wins when several rules match

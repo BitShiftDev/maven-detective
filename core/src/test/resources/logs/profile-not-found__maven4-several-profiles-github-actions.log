@@ -1,0 +1,18 @@
+2027-01-02T14:56:10.8261367Z ##[group]Run mvn -B -V verify -Pnope,nada
+2027-01-02T14:56:10.8399278Z [36;1mmvn -B -V verify -Pnope,nada[0m
+2027-01-02T14:56:10.8537189Z shell: /usr/bin/bash -e {0}
+2027-01-02T14:56:10.8675100Z ##[endgroup]
+2027-01-02T14:56:10.8813011Z Apache Maven 4.0.0-rc-7 (6d8f301b38af7399b36b862969d520974944f0b9)
+2027-01-02T14:56:10.8950922Z Maven home: /opt/apache-maven-4.0.0-rc-7
+2027-01-02T14:56:10.9088833Z Java version: 21.0.13.1, vendor: Ubuntu, runtime: /usr/lib/jvm/java-21-openjdk-amd64
+2027-01-02T14:56:10.9226744Z Default locale: en_US, platform encoding: UTF-8, time zone: Etc/UTC
+2027-01-02T14:56:10.9364655Z OS name: "linux", version: "6.18.44-fc-v5796", arch: "amd64", family: "unix"
+2027-01-02T14:56:10.9502566Z [INFO] Scanning for projects...
+2027-01-02T14:56:10.9640477Z [ERROR] The requested profiles [nada, nope] could not be activated or deactivated because they do not exist. -> [Help 1]
+2027-01-02T14:56:10.9778388Z [ERROR] 
+2027-01-02T14:56:10.9916299Z [ERROR] To see the full stack trace of the errors, re-run Maven with the '-e' switch
+2027-01-02T14:56:11.0054210Z [ERROR] Re-run Maven using the '-X' switch to enable verbose output
+2027-01-02T14:56:11.0192121Z [ERROR] 
+2027-01-02T14:56:11.0330032Z [ERROR] For more information about the errors and possible solutions, please read the following articles:
+2027-01-02T14:56:11.0467943Z [ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MissingProfilesException
+2027-01-02T14:56:11.0605854Z ##[error]Process completed with exit code 1.

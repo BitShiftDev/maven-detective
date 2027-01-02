@@ -22,3 +22,4 @@
 12-no-such-method          | runtime-class-conflict  | test
 18-compile-error           | compile-error           | compile
 27-no-pom                  | no-pom                  | -o validate
+30-profile-not-found       | profile-not-found       | -o -pl :app -Ponly-core validate | 4

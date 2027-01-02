@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Absichtlich: Das Profil „only-core“ steht nur in core, gebaut wird aber nur app. Maven 4 bricht vor dem ersten Modul ab. -->
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.example.fixture</groupId>
+  <artifactId>profile-not-found</artifactId>
+  <version>1.0</version>
+  <packaging>pom</packaging>
+  <modules>
+    <module>core</module>
+    <module>app</module>
+  </modules>
+</project>
