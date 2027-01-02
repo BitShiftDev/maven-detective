@@ -10,18 +10,19 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Was sich für gewählte Dateien starten lässt und wofür.
  *
  * @param ide      Stand, auf dem die Pläne entstehen; die offene Datei fehlt darin
  * @param runs     was die Run-Konfigurationen starten, Schlüssel ist ihre Kennung
- * @param profiles Profile, die die IDE kennt
+ * @param profiles Profile, die die IDE kennt, auch je Modul
  * @param plugins  Plugins der gewählten Module, ohne Modul die der Root-Builds; Schlüssel ist die POM
  */
 record GoalSelection(@NotNull LaunchContext ide, @NotNull List<GoalTarget> targets,
                      @NotNull List<GoalEntry.Configuration> configurations, @NotNull Map<String, ShownRun> runs,
-                     @NotNull List<String> profiles, @NotNull Map<Path, List<GoalPlugin>> plugins) {
+                     @NotNull KnownProfiles profiles, @NotNull Map<Path, List<GoalPlugin>> plugins) {
 
     /** Liest Modell, Run-Konfigurationen und Beschreibungen der Plugins, nichts davon aus dem Netz. Nicht auf dem EDT aufrufen. */
     static @NotNull GoalSelection load(@NotNull Project project, @NotNull List<VirtualFile> files, @NotNull Cancellation check) {
@@ -41,7 +42,7 @@ record GoalSelection(@NotNull LaunchContext ide, @NotNull List<GoalTarget> targe
 
     /** Was es für dieses Ziel gibt; ohne Modul wählt es den Build, und damit dessen Plugins. */
     @NotNull GoalEntries.Available available(@Nullable GoalTarget target) {
-        return IdeMaven.goals(configurations, plugins(target), profiles);
+        return IdeMaven.goals(configurations, plugins(target), profiles.all());
     }
 
     /**
@@ -53,6 +54,18 @@ record GoalSelection(@NotNull LaunchContext ide, @NotNull List<GoalTarget> targe
         ReactorModule root = target == null || target.poms().isEmpty() ? null
                 : LaunchPlanner.rootOf(target.poms().get(0), ide.roots());
         return EffectiveCommand.state(command, ide, root == null ? List.of() : ide.mavenConfig(root), choice);
+    }
+
+    /**
+     * Profile, die es im Projekt gibt, aber in keinem Modul, das dieser Lauf baut. Leer auch dann, wenn nicht sicher ist, was
+     * er baut: Ein falscher Hinweis wäre schlimmer als ein fehlender.
+     */
+    @NotNull List<String> missingProfiles(@NotNull LaunchPlan.Ready plan) {
+        if (plan.profiles().isEmpty()) {
+            return List.of();
+        }
+        Set<ReactorModule> built = BuiltModules.of(plan, ide, profiles);
+        return built == null ? List.of() : profiles.missingIn(built, plan.profiles().keySet());
     }
 
     /**

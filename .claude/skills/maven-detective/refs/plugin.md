@@ -33,6 +33,9 @@ command with secret (TypedCommand.hasSecret) ⇒ GoalEntry.saved() null ⇒ neve
 choice in popup (switches, profiles) > command > IDE setting > .mvn/maven.config: EffectiveCommand = single place, used by LaunchPlanner (start) and GoalSelection.state (display, LaunchState); ChoiceEditor = what user changed, lives as long as popup, second press = no choice
 .mvn/maven.config is always read by Maven: -D on command line wins, -o/-U/-nsu cannot be taken back (LaunchState.fixed ⇒ hint); -P from it is not shown
 measured 3.9.11 + 4.0.0-rc-7: -oB = -o -B, -offline, -P=ci accepted; -U with -nsu ⇒ no update; unknown profile: 3 warns, 4 aborts (also with !), -P?x may be missing
+Maven 4 aborts on -Pid unless a BUILT module (or its parents, settings.xml) has it; aggregator alone does not count; Maven 3 warns. BuiltModules = modules of a ready plan (superset; null = uncertain ⇒ no hint), KnownProfiles = profiles + needs per module
+MavenProject.getProfilesIds (253): inherited + settings.xml included; external parent missing after first import, parents missing when IDE cannot run Maven (no error reported!) ⇒ KnownProfiles adds them from POM files
+-am/-amd edges: also from inactive profiles (PomReferences reads raw POM); import BOM + pluginManagement give no edge (measured)
 popup over popup (ProfileChooser, target chooser): click outside closes it AND reaches list below ⇒ GoalPanel swallows that click
 paste action of IDE turns line breaks into spaces before DocumentFilter of one-line field sees text ⇒ GoalPanel asks CopyPasteManager for original
 light test project never writes its services on save ⇒ load the state into a second real project (GoalFavouriteTest.savedWorkspace)

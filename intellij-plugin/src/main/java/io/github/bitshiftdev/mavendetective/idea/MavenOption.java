@@ -129,6 +129,15 @@ enum MavenOption {
         return out;
     }
 
+    /** Wert, der an dieser Option hängt: {@code -Tx}, {@code -T=x}; {@code null}: Er folgt als eigenes Argument. */
+    @Nullable String valueIn(@NotNull String argument) {
+        int assigned = argument.indexOf('=');
+        if (withValue(argument) == this) {
+            return assigned < 0 ? null : argument.substring(assigned + 1);
+        }
+        return argument.substring(assigned == 2 ? 3 : 2);
+    }
+
     /** Die Option vor einem {@code =} oder allein, lang auch mit einem Strich; {@code null}: keine bekannte. */
     private static @Nullable MavenOption withValue(String argument) {
         int assigned = argument.indexOf('=');

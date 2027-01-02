@@ -724,7 +724,7 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
 
     /** Was die IDE kennt, danach, was nur im Befehl oder in der Wahl steht. */
     private List<String> profiles(GoalSelection on, LaunchState state) {
-        Set<String> out = new LinkedHashSet<>(on.profiles());
+        Set<String> out = new LinkedHashSet<>(on.profiles().all());
         for (String id : state.profiles().keySet()) {
             out.add(EffectiveCommand.profileId(id));
         }
@@ -732,8 +732,12 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
         return new ArrayList<>(out);
     }
 
-    /** Hinweise zu dem, was startet. */
-    private List<@Nls String> notes(@Nullable LaunchState state) {
+    /**
+     * Hinweise zu dem, was startet.
+     *
+     * @param plan {@code null}: Der gewählte Eintrag hat keinen
+     */
+    private List<@Nls String> notes(@Nullable LaunchState state, @Nullable LaunchPlan.Ready plan) {
         List<String> out = new ArrayList<>();
         GoalEntry entry = selected();
         if (entry instanceof GoalEntry.Configuration) {
@@ -742,9 +746,17 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
             for (String option : state.fixed()) {
                 out.add(MavenDetectiveBundle.message("goal.switch.fixed", option));
             }
-            List<String> unknown = loaded == null ? List.of() : state.unknownProfiles(loaded.profiles());
+            List<String> unknown = loaded == null ? List.of() : state.unknownProfiles(loaded.profiles().all());
             if (!unknown.isEmpty()) {
                 out.add(MavenDetectiveBundle.message("goal.switch.profile.unknown", String.join(", ", unknown)));
+            }
+            List<String> missing = loaded == null || plan == null ? List.of() : loaded.missingProfiles(plan);
+            if (!missing.isEmpty()) {
+                out.add(MavenDetectiveBundle.message("goal.switch.profile.missing", String.join(", ", missing)));
+            }
+            List<String> optional = state.optionalProfiles();
+            if (!optional.isEmpty()) {
+                out.add(MavenDetectiveBundle.message("goal.switch.profile.optional", String.join(", ", optional)));
             }
         }
         if (entry instanceof GoalEntry.Command command && command.command().hasSecret()) {
@@ -772,8 +784,9 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
         targetLabel.setToolTipText(target);
         targetCards.show(targetHolder, several ? LINK : LABEL);
         LaunchState launch = loaded == null ? null : launchState(loaded, selected(), choice.choice());
-        switches.show(launch, loaded != null && loaded.profiles().isEmpty());
-        List<String> notes = notes(launch);
+        switches.show(launch, loaded != null && loaded.profiles().all().isEmpty());
+        LaunchPlan.Ready plan = readyPlan();
+        List<String> notes = notes(launch, plan);
         if (first != null) {
             notes.add(0, first);
         }
@@ -781,7 +794,7 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
         reason.setText(why == null ? "" : why);
         notice.setVisible(why != null);
         preview.setVisible(why == null);
-        preview.show(why == null ? shownRun() : null, projectFolder(), why == null ? notes : List.of());
+        preview.show(why == null ? shownRun(plan) : null, projectFolder(), why == null ? notes : List.of());
         cancelLink.setVisible(isDownloading());
         notice.setOpaque(!isDownloading());   // farbig ist nur, was den Nutzer aufhält
         // Der Grund nimmt der Liste Platz weg, die Auswahl soll trotzdem zu sehen sein. Ohne Breite bräche er nach
@@ -802,14 +815,18 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
         return path == null ? null : Path.of(path);
     }
 
-    /** {@code null}: Der gewählte Eintrag startet nichts, oder es ist noch nicht bekannt. */
-    private @Nullable ShownRun shownRun() {
+    /** {@code null}: Der gewählte Eintrag startet so nicht, es ist noch nicht bekannt, oder er ist eine Run-Konfiguration. */
+    private @Nullable LaunchPlan.Ready readyPlan() {
         GoalEntry entry = selected();
-        if (entry instanceof GoalEntry.Configuration configuration) {
+        return entry != null && loaded != null && canPlan(entry) && plan(entry, loaded) instanceof LaunchPlan.Ready ready ? ready : null;
+    }
+
+    /** {@code null}: Der gewählte Eintrag startet nichts, oder es ist noch nicht bekannt. */
+    private @Nullable ShownRun shownRun(@Nullable LaunchPlan.Ready plan) {
+        if (selected() instanceof GoalEntry.Configuration configuration) {
             return configurations.get(configuration.id());
         }
-        return entry != null && canPlan(entry) && plan(entry, loaded) instanceof LaunchPlan.Ready ready
-                ? new ShownRun(ready.command(), ready.directory()) : null;
+        return plan == null ? null : new ShownRun(plan.command(), plan.directory());
     }
 
     /** Der Fokus bleibt im Suchfeld: Was sonst im Popup gilt, erfährt ein Screenreader nur von dort. */

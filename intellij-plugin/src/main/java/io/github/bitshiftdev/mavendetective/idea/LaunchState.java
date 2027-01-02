@@ -37,6 +37,17 @@ record LaunchState(boolean skipTests, boolean offline, @NotNull Snapshots snapsh
         return out;
     }
 
+    /** Profile mit {@code ?} davor: Maven 3.9.11 hält das Zeichen für einen Teil des Namens und übergeht sie. */
+    @NotNull List<String> optionalProfiles() {
+        List<String> out = new ArrayList<>();
+        for (String id : profiles.keySet()) {
+            if (id.startsWith("?")) {
+                out.add(id);
+            }
+        }
+        return out;
+    }
+
     /** Zustand des Profils mit diesem Namen, ohne Zeichen davor. */
     @NotNull ProfileState profile(@NotNull String id) {
         for (Map.Entry<String, Boolean> e : profiles.entrySet()) {

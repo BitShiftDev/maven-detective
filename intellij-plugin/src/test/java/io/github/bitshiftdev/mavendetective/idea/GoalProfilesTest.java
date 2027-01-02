@@ -6,13 +6,17 @@ import com.intellij.ui.UiInterceptors;
 import com.intellij.util.ui.UIUtil;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.idea.maven.model.MavenExplicitProfiles;
+import org.jetbrains.idea.maven.project.BundledMaven3;
+import org.jetbrains.idea.maven.project.MavenInSpecificPath;
 import org.jetbrains.idea.maven.project.MavenProjectsManager;
+import org.jetbrains.idea.maven.server.MavenDistributionsCache;
 
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,6 +24,8 @@ import java.util.Map;
 
 /** Die Auswahl der Profile im Popup, von der Taste bis zum Prozess. */
 public class GoalProfilesTest extends GoalPopupTestCase {
+
+    private static final String OPTIONAL = "Only Maven 4 understands ?maybe. Maven 3 ignores the profile.";
 
     private ProfileChooser chooser;
     private JBPopup chooserPopup;
@@ -203,12 +209,111 @@ public class GoalProfilesTest extends GoalPopupTestCase {
     public void testUnbekanntesProfilStartetMitHinweis() throws Exception {
         openIn("core");
         type("clean verify -Pextra,nope,?maybe");
-        assertEquals(List.of("Unknown profile: nope. Maven 3 only warns, Maven 4 stops."), panel.preview.notes());
-        assertTrue(spoken(), spoken().endsWith("Unknown profile: nope. Maven 3 only warns, Maven 4 stops."));
+        assertEquals(List.of("Unknown profile: nope. Maven 3 only warns, Maven 4 stops.", OPTIONAL), panel.preview.notes());
+        assertTrue(spoken(), spoken().endsWith("Unknown profile: nope. Maven 3 only warns, Maven 4 stops. " + OPTIONAL));
         assertEquals(List.of("extra", "nope", "?maybe"), startedProfiles());
         openIn("core");
         type("clean verify -Pextra");
         assertEquals(List.of(), panel.preview.notes());
+    }
+
+    private static String missing(String ids) {
+        return "No module of this run has the profile " + ids + ". Maven 3 only warns, Maven 4 stops.";
+    }
+
+    private static String profile(String id, String content) {
+        return "<profiles><profile><id>" + id + "</id>" + content + "</profile></profiles>";
+    }
+
+    /** Schreibt etwas vor das Ende der POM. */
+    private void extend(String module, String content) throws Exception {
+        write(pom(module), Files.readString(pom(module)).replace("</project>", content + "</project>"));
+    }
+
+    /** {@code app} braucht {@code core}, {@code g1} nur mit dem Profil {@code it}. Ein Profil kommt aus der settings.xml, eines vom externen Parent. */
+    private void profilesInModules() throws Exception {
+        String core = "<dependencies><dependency><groupId>test</groupId><artifactId>core</artifactId><version>1.0</version></dependency></dependencies>";
+        Path repository = root.resolve("repo");
+        Path settings = root.resolve("my-settings.xml");
+        write(settings, "<settings><localRepository>" + repository + "</localRepository>" + profile("nursettings", "") + "</settings>");
+        Path parent = repository.resolve("ext/parent/1.0/parent-1.0.pom");
+        Files.createDirectories(parent.getParent());
+        Files.writeString(parent, "<project><modelVersion>4.0.0</modelVersion><groupId>ext</groupId><artifactId>parent</artifactId>"
+                + "<version>1.0</version><packaging>pom</packaging>" + profile("nurext", "") + "</project>");
+        general().setUserSettingsFile(settings.toString());
+        write(pom(""), Files.readString(pom("")).replace("<groupId>test</groupId>",
+                "<parent><groupId>ext</groupId><artifactId>parent</artifactId><version>1.0</version><relativePath/></parent><groupId>test</groupId>"));
+        extend("core", profile("nurcore", ""));
+        extend("app", core + profile("nurapp", ""));
+        extend("group/g1", profile("it", core));
+    }
+
+    /** Das falsche Maven kann kein Modell lesen; die IDE kennt dann nur, was in der POM selbst steht. Hier liest es ein echtes. */
+    private void syncWithMaven() {
+        general().setMavenHomeType(BundledMaven3.INSTANCE);
+        sync(7);
+        general().setMavenHomeType(new MavenInSpecificPath(maven.toString()));
+        MavenDistributionsCache.getInstance(getProject()).cleanCaches();
+    }
+
+    /** Welche Profile der externe Parent hat, ist dann offen. Ein falscher Hinweis wäre schlimmer als ein fehlender. */
+    public void testParentNichtLesbarKeinHinweis() throws Exception {
+        profilesInModules();
+        Files.delete(root.resolve("repo/ext/parent/1.0/parent-1.0.pom"));
+        sync(7);
+        openIn("app");
+        type("validate -Pnurcore");
+        assertEquals("mvn validate -pl :app -Pnurcore", shownCommand());
+        assertEquals(List.of(), panel.preview.notes());
+    }
+
+    /** Ein Profil, das kein gebautes Modul kennt, lässt Maven 4 abbrechen. Mit dem Ziel wechselt auch der Hinweis. */
+    public void testProfilEinesAnderenModuls() throws Exception {
+        profilesInModules();
+        sync(7);
+        openIn("app");
+        type("validate -Pnurcore");
+        assertEquals("mvn validate -pl :app -Pnurcore", shownCommand());
+        assertEquals(List.of(missing("nurcore")), panel.preview.notes());
+        assertTrue(spoken(), spoken().endsWith(missing("nurcore")));
+        List<List<String>> notes = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            tab();
+            notes.add(panel.preview.notes());
+        }
+        // mit benötigten, mit abhängigen, ganzer Build und wieder nur das Modul
+        assertEquals(List.of(List.of(), List.of(missing("nurcore")), List.of(), List.of(missing("nurcore"))), notes);
+
+        openChooser();
+        assertTrue(rows().toString(), rows().containsAll(List.of("nurcore, on", "nurapp, Maven decides")));
+        change("nurcore", 1);
+        assertEquals("auch ausgeschaltet", List.of(missing("nurcore")), panel.preview.notes());
+        change("nurcore", 1);
+        assertEquals(List.of(), panel.preview.notes());
+        change("nurcore", 1);
+        pressInChooser(ProfileChooser.DONE);
+        assertEquals(List.of("nurcore"), startedProfiles());
+    }
+
+    public void testGetippteAuswahlUndGeerbteProfile() throws Exception {
+        profilesInModules();
+        syncWithMaven();
+        openIn("app");
+        for (String fine : List.of("-Pnurapp", "-Pnurext", "-Pnursettings", "-Pextra", "-Pnurcore -pl :core", "-Pnurcore -am",
+                "-Pnurcore -pl !:app", "-Pnurcore -f core", "-Pnurcore -pl :g1 -am", "-Pnurcore -s other.xml", "-P?maybe -pl :app")) {
+            panel.search.setText("");
+            type("validate " + fine);
+            assertEquals(fine, fine.contains("?") ? List.of(OPTIONAL) : List.of(), panel.preview.notes());
+        }
+        panel.search.setText("");
+        type("validate -N -Pnurext,nurcore,nurapp");
+        assertEquals(List.of(missing("nurcore")), panel.preview.notes());
+        panel.search.setText("");
+        type("validate -pl :core -amd -Pnurcore,nurapp,it");
+        assertEquals(List.of(), panel.preview.notes());
+        panel.search.setText("");
+        type("validate -f core -P!nurapp");
+        assertEquals(List.of(missing("nurapp")), panel.preview.notes());
     }
 
     public void testOhneProfileUndMitFuenfzig() throws Exception {

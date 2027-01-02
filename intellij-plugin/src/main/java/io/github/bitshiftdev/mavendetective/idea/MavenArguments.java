@@ -125,6 +125,24 @@ final class MavenArguments {
         return false;
     }
 
+    /** Werte einer Option, in welcher Schreibweise auch immer; fehlt einer, fehlt er auch hier. */
+    @NotNull List<String> values(@NotNull MavenOption wanted) {
+        List<String> out = new ArrayList<>();
+        for (int i = 0; i < args.size(); i++) {
+            String attached = wanted.is(args.get(i)) ? wanted.valueIn(args.get(i)) : null;
+            MavenOption option = MavenOption.named(args.get(i));
+            if (attached != null) {
+                out.add(attached);
+            } else if (wanted.is(args.get(i)) || option != null && option.takesValue()) {
+                i++;
+                if (wanted.is(args.get(i - 1)) && i < args.size()) {
+                    out.add(args.get(i));
+                }
+            }
+        }
+        return out;
+    }
+
     /** Wählt der Befehl selbst Module ({@code -pl}, {@code --projects})? */
     boolean selectsProjects() {
         for (String a : args) {

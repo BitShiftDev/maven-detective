@@ -79,6 +79,7 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -430,16 +431,49 @@ final class IdeMaven {
         return new GoalEntries.Available(MavenConstants.BASIC_PHASES, MavenConstants.PHASES, configurations, plugins, profiles);
     }
 
-    /** Profile aus den POMs und der {@code settings.xml}, nach dem Namen geordnet. Nicht auf dem EDT aufrufen. */
-    static @NotNull List<String> profiles(@NotNull Project project) {
+    /** Profile aus den POMs, ihren Parents und der {@code settings.xml}, nach dem Namen geordnet. Nicht auf dem EDT aufrufen. */
+    static @NotNull KnownProfiles profiles(@NotNull Project project) {
         try {
-            return List.copyOf(new TreeSet<>(read(() -> MavenProjectsManager.getInstance(project).getAvailableProfiles())));
+            MavenProjectsManager manager = MavenProjectsManager.getInstance(project);
+            Set<String> all = new TreeSet<>(read(manager::getAvailableProfiles));
+            List<KnownProfiles.Source> modules = new ArrayList<>();
+            for (MavenProject p : read(manager::getProjects)) {
+                KnownProfiles.Source source = p.hasReadingErrors() ? null : profileSource(manager, p);
+                if (source != null) {
+                    modules.add(source);
+                    all.addAll(source.ids());
+                }
+            }
+            return KnownProfiles.of(List.copyOf(all), modules);
         } catch (ProcessCanceledException e) {
             throw e;
         } catch (RuntimeException e) {
             LOG.warn("Maven Detective: Profile nicht lesbar", e);
-            return List.of();
+            return KnownProfiles.NONE;
         }
+    }
+
+    /**
+     * {@code null}: Es ist offen, welche Profile das Modul erbt. Die aus einem Parent im lokalen Repository fehlen im Modell der
+     * IDE nach dem ersten Import noch, und ohne lauffähiges Maven ganz; deshalb zählt die Datei.
+     */
+    private static @Nullable KnownProfiles.Source profileSource(@NotNull MavenProjectsManager manager, @NotNull MavenProject p) {
+        MavenId id = p.getParentId();
+        MavenProject parent = id == null ? null : read(() -> manager.findProject(id));
+        Set<String> ids = new HashSet<>(p.getProfilesIds());
+        if (id != null && parent == null) {
+            Set<String> inherited = KnownProfiles.ofParent(p.getLocalRepositoryPath(), id.getGroupId(), id.getArtifactId(), id.getVersion());
+            if (inherited == null) {
+                return null;
+            }
+            ids.addAll(inherited);
+        }
+        Set<String> artifacts = new HashSet<>();
+        for (MavenArtifact a : p.getDependencies()) {
+            artifacts.add(a.getArtifactId());
+        }
+        return new KnownProfiles.Source(Paths.get(p.getPath()), String.valueOf(p.getMavenId().getArtifactId()),
+                parent == null ? null : Paths.get(parent.getPath()), ids, artifacts);
     }
 
     /** Gespeicherte Maven-Run-Konfigurationen; vorübergehende hat der Nutzer nicht gespeichert, sie fehlen. */
