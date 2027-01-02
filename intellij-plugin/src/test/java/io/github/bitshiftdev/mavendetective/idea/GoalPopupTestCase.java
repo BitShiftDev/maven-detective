@@ -70,7 +70,7 @@ abstract class GoalPopupTestCase extends ImportedMavenTestCase {
     }
 
     void ready() {
-        PlatformTestUtil.waitWithEventsDispatching("Module", () -> !target().equals("Looking for the module…"), 30);
+        PlatformTestUtil.waitWithEventsDispatching("Module", panel::isLoaded, 30);
     }
 
     String target() {
@@ -90,6 +90,22 @@ abstract class GoalPopupTestCase extends ImportedMavenTestCase {
             }
         }
         return out;
+    }
+
+    /** Befehl, den das Popup unter der Liste zeigt; {@code null}: keinen. */
+    @Nullable String shownCommand() {
+        String text = panel.preview.command.getText();
+        return !panel.preview.isVisible() || text.isBlank() ? null : text.substring("Command: ".length());
+    }
+
+    /** Ordner daneben. */
+    String shownFolder() {
+        return panel.preview.folder.getText().substring("Folder: ".length());
+    }
+
+    /** Was ein Screenreader erfährt. */
+    String spoken() {
+        return panel.search.getAccessibleContext().getAccessibleDescription();
     }
 
     /** Die gewählte Zeile, wie sie ein Screenreader vorliest. */

@@ -64,7 +64,7 @@ public class GoalPluginTest extends GoalPluginTestCase {
         type("stamp");
         assertEquals(List.of("stamp:set", "stamp:set"), names());
         down();
-        assertEquals("stamp:set, Plugin “stamp 1.0”. Target: core, app", panel.search.getAccessibleContext().getAccessibleDescription());
+        assertEquals("stamp:set, Plugin “stamp 1.0”. Target: core, app. Command: mvn org.demo:stamp-maven-plugin:1.0:set -pl :core,:app -o. Folder: " + shownFolder(), spoken());
         enter();
         started("Run", SET, "-pl", ":core,:app", "-o");
     }

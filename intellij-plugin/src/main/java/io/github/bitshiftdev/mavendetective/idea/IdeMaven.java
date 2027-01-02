@@ -73,6 +73,7 @@ import org.jetbrains.idea.maven.utils.actions.MavenActionUtil;
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
@@ -556,6 +557,35 @@ final class IdeMaven {
             // Kein Ordner: nichts geladen
         }
         return highest;
+    }
+
+    /**
+     * Was eine gespeicherte Run-Konfiguration startet; {@code null}: nicht lesbar. Schalter der Maven-Einstellungen, die je
+     * nach Startweg fehlen ({@link #command}), zeigt erst der Verlauf.
+     */
+    static @Nullable ShownRun shown(@NotNull Project project, @NotNull RunnerAndConfigurationSettings settings) {
+        MavenRunConfiguration cfg = maven(settings.getConfiguration());
+        String command = command(project, cfg, null);
+        if (cfg == null || command == null) {
+            return null;
+        }
+        try {
+            return new ShownRun(command, Paths.get(cfg.getRunnerParameters().getWorkingDirPath()));
+        } catch (InvalidPathException e) {
+            return null;
+        }
+    }
+
+    /** {@link #shown} für alle gespeicherten; Schlüssel ist die Kennung. */
+    static @NotNull Map<String, ShownRun> shownConfigurations(@NotNull Project project) {
+        Map<String, ShownRun> out = new HashMap<>();
+        for (RunnerAndConfigurationSettings s : savedConfigurations(project)) {
+            ShownRun run = shown(project, s);
+            if (run != null) {
+                out.put(s.getUniqueID(), run);
+            }
+        }
+        return out;
     }
 
     private static @NotNull List<RunnerAndConfigurationSettings> savedConfigurations(@NotNull Project project) {

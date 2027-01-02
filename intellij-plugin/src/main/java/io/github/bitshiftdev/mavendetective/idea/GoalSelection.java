@@ -15,11 +15,13 @@ import java.util.Map;
  * Was sich für gewählte Dateien starten lässt und wofür.
  *
  * @param ide      Stand, auf dem die Pläne entstehen; die offene Datei fehlt darin
+ * @param runs     was die Run-Konfigurationen starten, Schlüssel ist ihre Kennung
  * @param profiles Profile, die die IDE kennt
  * @param plugins  Plugins der gewählten Module, ohne Modul die der Root-Builds; Schlüssel ist die POM
  */
 record GoalSelection(@NotNull LaunchContext ide, @NotNull List<GoalTarget> targets,
-                     @NotNull List<GoalEntry.Configuration> configurations, @NotNull List<String> profiles,
+                     @NotNull List<GoalEntry.Configuration> configurations, @NotNull Map<String, ShownRun> runs,
+                     @NotNull List<String> profiles,
                      @NotNull Map<Path, List<GoalPlugin>> plugins) {
 
     /** Liest Modell, Run-Konfigurationen und Beschreibungen der Plugins, nichts davon aus dem Netz. Nicht auf dem EDT aufrufen. */
@@ -33,7 +35,8 @@ record GoalSelection(@NotNull LaunchContext ide, @NotNull List<GoalTarget> targe
                 modules.add(root.pom());
             }
         }
-        return new GoalSelection(ide, GoalTarget.of(poms, ide), IdeMaven.goalConfigurations(project), IdeMaven.profiles(project),
+        return new GoalSelection(ide, GoalTarget.of(poms, ide), IdeMaven.goalConfigurations(project),
+                IdeMaven.shownConfigurations(project), IdeMaven.profiles(project),
                 IdeMaven.goalPlugins(project, modules, check));
     }
 

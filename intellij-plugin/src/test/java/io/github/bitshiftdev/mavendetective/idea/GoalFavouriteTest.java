@@ -20,10 +20,6 @@ public class GoalFavouriteTest extends GoalPluginTestCase {
         press(GoalPanel.FAVOURITE, KeyEvent.CHAR_UNDEFINED);
     }
 
-    private String spoken() {
-        return panel.search.getAccessibleContext().getAccessibleDescription();
-    }
-
     public void testTasteSetztUndEntferntJedeArtVonEintrag() throws Exception {
         install("stamp-maven-plugin", "1.0", "stamp", "set");
         use("app", "stamp-maven-plugin", "1.0");
