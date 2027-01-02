@@ -120,12 +120,33 @@ final class LaunchPlanner {
         return String.join(", ", names);
     }
 
+    /**
+     * Plan für einen Eintrag des Popups oder einen Favoriten.
+     *
+     * @param target  {@code null}: Die IDE hat noch kein Ziel
+     * @param plugins Plugins der gewählten Module
+     */
+    static @NotNull LaunchPlan plan(@NotNull GoalEntry entry, @Nullable GoalTarget target, @NotNull GoalPlugins plugins,
+                                    @NotNull LaunchContext ide) {
+        if (entry instanceof GoalEntry.Command command && command.command().open()) {
+            return new LaunchPlan.Blocked(MavenDetectiveBundle.message("launch.reason.quote"));
+        }
+        return plan(LaunchRequest.of(entry, target, plugins), ide);
+    }
+
     private LaunchPlan plan() {
+        String incomplete = args.optionWithoutValue();
+        if (incomplete != null) {
+            return new LaunchPlan.Blocked(MavenDetectiveBundle.message("launch.reason.option.value", incomplete));
+        }
         String title = request.title() != null ? request.title() : new RunCommand("").args(args.list()).toString().trim();
         Map<String, Boolean> profiles = profiles(ide.importProfiles(), args.takeProfiles(), request.profiles());
         boolean nonRecursive = ide.options().nonRecursive() || args.has("-N", "--non-recursive");
         boolean everything = request.target() == LaunchTarget.ROOT || modules.contains(root);
         boolean ownSelection = args.selectsProjects() || args.namesPom();
+        if (args.goals().isEmpty() && !args.onlyInforms() && !args.namesPom() && !hasDefaultGoal(everything, ownSelection)) {
+            return new LaunchPlan.Blocked(MavenDetectiveBundle.message("launch.reason.no.goal"));
+        }
         ReactorModule start = root;
         if (!ownSelection && !everything && nonRecursive) {
             // „-N -pl :a“ scheitert in Maven 3: Ohne Rekursion kennt es nur die POM des Startordners
@@ -146,6 +167,25 @@ final class LaunchPlanner {
         }
         return new LaunchPlan.Ready(start.directory(), pom, args.list(), profiles, options, command.toString(),
                 name(ownSelection, everything, nonRecursive, title));
+    }
+
+    /**
+     * Kann ein Modul des Laufs das Goal nennen, das im Befehl fehlt? Maven fragt das Root, und wenn das nicht dabei ist, das
+     * erste Modul, das es baut. Welches das ist, zeigt erst die Reihenfolge des Builds; darüber entscheidet dann Maven.
+     */
+    private boolean hasDefaultGoal(boolean everything, boolean ownSelection) {
+        if (everything && !ownSelection) {
+            return root.defaultGoal();
+        }
+        boolean onlyChosen = !ownSelection && request.target() == LaunchTarget.MODULE;
+        for (ReactorModule module : onlyChosen ? modules : List.of(root)) {
+            for (ReactorModule m : module.withDescendants()) {
+                if (m.defaultGoal()) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** {@code -am} bzw. {@code -amd} des Ziels; im Befehl kann es schon stehen. */

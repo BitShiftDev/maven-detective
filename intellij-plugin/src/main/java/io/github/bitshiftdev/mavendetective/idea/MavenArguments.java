@@ -6,6 +6,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -49,6 +50,42 @@ final class MavenArguments {
 
     void remove(@NotNull String... names) {
         args.removeAll(List.of(names));
+    }
+
+    /** Stellen der Goals und Phasen, also von allem, was weder Option noch deren Wert ist. */
+    @NotNull Set<Integer> goals() {
+        Set<Integer> out = new LinkedHashSet<>();
+        for (int i = 0; i < args.size(); i++) {
+            MavenOption option = MavenOption.named(args.get(i));
+            if (option != null && option.takesValue()) {
+                i++;
+            } else if (!args.get(i).startsWith("-")) {
+                out.add(i);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Die erste Option, der ihr Wert fehlt; {@code null}: keiner. Auch eine Option dahinter ist für Maven kein Wert:
+     * {@code -pl -am} lehnt es ab.
+     */
+    @Nullable String optionWithoutValue() {
+        for (int i = 0; i < args.size(); i++) {
+            MavenOption option = MavenOption.named(args.get(i));
+            if (option != null && option.takesValue()) {
+                if (i + 1 == args.size() || MavenOption.named(args.get(i + 1)) != null) {
+                    return args.get(i);
+                }
+                i++;
+            }
+        }
+        return null;
+    }
+
+    /** Zeigt Maven damit nur etwas an und beendet sich, ohne etwas zu bauen ({@code -v}, {@code -h})? */
+    boolean onlyInforms() {
+        return has("-v", "--version", "-h", "--help");
     }
 
     /** Wählt der Befehl selbst Module ({@code -pl}, {@code --projects})? */

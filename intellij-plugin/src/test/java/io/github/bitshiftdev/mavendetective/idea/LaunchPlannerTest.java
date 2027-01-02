@@ -195,7 +195,7 @@ class LaunchPlannerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"-ff", "-fae", "-fn", "-fos"})
+    @ValueSource(strings = {"-ff", "-fae", "-fn", "-fos WARN"})
     void failureFlagIsNotAPom(String flag) {
         assertEquals("install " + flag + " -pl :core", goals(request("install " + flag, MODULE, CORE), sample()));
     }
@@ -360,5 +360,48 @@ class LaunchPlannerTest {
         assertEquals("mvn deploy -Dnexus.token=*** -pl :core", plan.command());
         assertEquals("core: deploy -Dnexus.token=***", plan.name());
         assertTrue(plan.goals().contains("-Dnexus.token=abc"));
+    }
+
+    // --- Befehle nur aus Optionen ---
+
+    @Test
+    void optionsAloneNeedADefaultGoal() {
+        String reason = "The command contains only options. Add a phase or a goal; the POM does not name a default goal.";
+        for (LaunchTarget target : LaunchTarget.values()) {
+            assertEquals(reason, blocked(request("-DskipTests -pl :core", target, CORE), sample()));
+            assertEquals(reason, blocked(request("-DskipTests -T 4", target, CORE), sample()));
+        }
+        assertEquals("-DskipTests -f other.xml", goals(request("-DskipTests -f other.xml", MODULE, CORE), sample()));
+    }
+
+    /** Gemessen mit Maven 3.9.11: Es nimmt das Goal des Roots, und wenn das nicht dabei ist, das des ersten Moduls. */
+    @Test
+    void defaultGoalOfTheModuleThatMavenAsks() {
+        ReactorModule core = new ReactorModule(CORE.pom(), "test", "core", "1.0", true, List.of());
+        LaunchContext onlyCore = context(module("root", "root", core, APP));
+        assertEquals("-DskipTests -pl :core", goals(request("-DskipTests", MODULE, core), onlyCore));
+        blocked(request("-DskipTests", MODULE, APP), onlyCore);
+        blocked(request("-DskipTests", ROOT, core), onlyCore);
+        LaunchContext onlyRoot = context(new ReactorModule(ROOT_MODULE.pom(), "test", "root", "1.0", true, List.of(CORE, APP)));
+        assertEquals("-DskipTests", goals(request("-DskipTests", ROOT, CORE), onlyRoot));
+        assertEquals("-DskipTests -pl :core -am", goals(request("-DskipTests", WITH_REQUIRED, CORE), onlyRoot));
+        blocked(request("-DskipTests", MODULE, CORE), onlyRoot);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-v", "--version", "-h", "-v -o"})
+    void versionAndHelpNeedNoGoal(String command) {
+        assertTrue(goals(request(command, ROOT, CORE), sample()).startsWith(command));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"verify -pl,-pl", "verify -pl -am,-pl", "verify --threads,--threads", "-P,-P", "verify -rf -o,-rf"})
+    void optionWithoutItsValueIsBlocked(String command, String option) {
+        assertEquals("“" + option + "” needs a value.", blocked(request(command, MODULE, CORE), sample()));
+    }
+
+    @Test
+    void valueMayStartWithADash() {
+        assertEquals("verify -pl :core", goals(request("verify -P -dev", MODULE, CORE), sample()));
     }
 }

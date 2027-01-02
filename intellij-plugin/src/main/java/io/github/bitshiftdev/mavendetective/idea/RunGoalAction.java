@@ -8,6 +8,8 @@ import com.intellij.openapi.actionSystem.CommonDataKeys;
 import com.intellij.openapi.actionSystem.DataContext;
 import com.intellij.openapi.actionSystem.PlatformCoreDataKeys;
 import com.intellij.openapi.actionSystem.PlatformDataKeys;
+import com.intellij.openapi.editor.Editor;
+import com.intellij.openapi.fileEditor.FileDocumentManager;
 import com.intellij.openapi.fileEditor.FileEditorManager;
 import com.intellij.openapi.project.DumbAware;
 import com.intellij.openapi.project.Project;
@@ -68,13 +70,13 @@ public class RunGoalAction extends AnAction implements DumbAware, ActionPromoter
         if (open != null) {
             open.restart(start);
         } else if (project != null) {
-            show(project, selection(project, e.getDataContext()));
+            show(project, selection(project, e.getDataContext()), caret(project, e.getDataContext()));
         }
     }
 
-    private void show(Project project, List<VirtualFile> selection) {
+    private void show(Project project, List<VirtualFile> selection, MavenLauncher.@Nullable Caret caret) {
         JBPopup[] self = {null};
-        GoalPanel panel = new GoalPanel(project, selection, start, () -> self[0].cancel());
+        GoalPanel panel = new GoalPanel(project, selection, caret, start, () -> self[0].cancel());
         self[0] = JBPopupFactory.getInstance().createComponentPopupBuilder(panel, panel.search)
                 .setProject(project)
                 .setRequestFocus(true)
@@ -109,6 +111,21 @@ public class RunGoalAction extends AnAction implements DumbAware, ActionPromoter
         }
         VirtualFile[] shown = FileEditorManager.getInstance(project).getSelectedFiles();
         return shown.length == 0 ? List.of() : List.of(shown[0]);
+    }
+
+    /**
+     * Offene Datei und Einfügemarke für Platzhalter wie {@code $class$}, auch wenn der Fokus woanders ist; {@code null}: keine
+     * Datei offen.
+     */
+    static MavenLauncher.@Nullable Caret caret(@NotNull Project project, @NotNull DataContext context) {
+        for (Editor editor : new Editor[] {context.getData(CommonDataKeys.EDITOR), FileEditorManager.getInstance(project).getSelectedTextEditor()}) {
+            // Die Konsole ist auch ein Editor, hat aber keine Datei
+            VirtualFile file = editor == null ? null : FileDocumentManager.getInstance().getFile(editor.getDocument());
+            if (file != null) {
+                return new MavenLauncher.Caret(file, editor.getCaretModel().getOffset());
+            }
+        }
+        return null;
     }
 
     /** Die eigenen Aktionen dieser Klasse, die auf einer Taste mit Maven Helper zurückstehen. */

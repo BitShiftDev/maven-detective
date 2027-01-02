@@ -45,7 +45,7 @@ public class ProjectGoalsTest extends FakeMavenTestCase {
     /** Eine neuere Version kennt vielleicht weitere Arten; der Rest bleibt lesbar. */
     public void testUnbekannteArtFehltNurSelbst() throws Exception {
         Element xml = com.intellij.openapi.util.JDOMUtil.load("""
-                <state><favourites><goal kind="COMMAND" value="clean verify -DskipTests" name="schnell"/>
+                <state><favourites><goal kind="SOMETHING_NEW" value="clean verify -DskipTests" name="schnell"/>
                 <goal kind="PHASE" value="verify" name="verify"/><goal kind="PHASE"/></favourites></state>""");
         ProjectGoals goals = getProject().getService(ProjectGoals.class);
         goals.loadState(XmlSerializer.deserialize(xml, ProjectGoals.Stored.class));
@@ -83,7 +83,7 @@ public class ProjectGoalsTest extends FakeMavenTestCase {
         RunManager.getInstance(getProject()).removeConfiguration(settings);
         PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue();
         assertEquals(1, memory().lists().favourites().size());
-        GoalEntries entries = new GoalEntries(IdeMaven.goals(IdeMaven.goalConfigurations(getProject()), List.of()), memory().lists());
+        GoalEntries entries = new GoalEntries(IdeMaven.goals(IdeMaven.goalConfigurations(getProject()), List.of(), List.of()), memory().lists());
         for (GoalEntries.Hit hit : entries.find("")) {
             assertInstanceOf(hit.entry(), GoalEntry.Phase.class);
         }

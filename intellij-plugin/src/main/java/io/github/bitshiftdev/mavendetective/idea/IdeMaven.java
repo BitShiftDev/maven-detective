@@ -83,6 +83,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -361,7 +362,7 @@ final class IdeMaven {
         }
         MavenId id = p.getMavenId();
         return new ReactorModule(Paths.get(p.getPath()), String.valueOf(id.getGroupId()), String.valueOf(id.getArtifactId()),
-                id.getVersion(), modules);
+                id.getVersion(), p.getDefaultGoal() != null && !p.getDefaultGoal().isBlank(), modules);
     }
 
     /** POM des Maven-Moduls, zu dem eine Datei oder ein Ordner gehört; {@code null}: zu keinem. Nicht auf dem EDT aufrufen. */
@@ -419,8 +420,20 @@ final class IdeMaven {
 
     /** Die Phasen stehen fest und sind ohne Warten da; was sonst noch nicht gelesen ist, ist {@code null}. */
     static @NotNull GoalEntries.Available goals(@Nullable List<GoalEntry.Configuration> configurations,
-                                                @Nullable List<GoalPlugin> plugins) {
-        return new GoalEntries.Available(MavenConstants.BASIC_PHASES, MavenConstants.PHASES, configurations, plugins);
+                                                @Nullable List<GoalPlugin> plugins, @NotNull List<String> profiles) {
+        return new GoalEntries.Available(MavenConstants.BASIC_PHASES, MavenConstants.PHASES, configurations, plugins, profiles);
+    }
+
+    /** Profile aus den POMs und der {@code settings.xml}, nach dem Namen geordnet. Nicht auf dem EDT aufrufen. */
+    static @NotNull List<String> profiles(@NotNull Project project) {
+        try {
+            return List.copyOf(new TreeSet<>(read(() -> MavenProjectsManager.getInstance(project).getAvailableProfiles())));
+        } catch (ProcessCanceledException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            LOG.warn("Maven Detective: Profile nicht lesbar", e);
+            return List.of();
+        }
     }
 
     /** Gespeicherte Maven-Run-Konfigurationen; vorübergehende hat der Nutzer nicht gespeichert, sie fehlen. */

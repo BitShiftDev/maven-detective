@@ -58,10 +58,11 @@ final class GoalRenderer extends JPanel implements ListCellRenderer<GoalEntries.
         mark.setIcon(switch (hit.mark()) {
             case FAVOURITE -> AllIcons.Nodes.Favorite;
             case RECENT -> AllIcons.Vcs.History;
+            case TYPED -> AllIcons.Actions.Execute;
             case NONE -> EMPTY;
         });
         name.clear();
-        String text = text(hit.entry());
+        String text = text(hit);
         int shift = Math.max(0, text.indexOf(hit.entry().name()));
         int from = 0;
         for (NameMatch.Range r : hit.ranges()) {
@@ -70,7 +71,7 @@ final class GoalRenderer extends JPanel implements ListCellRenderer<GoalEntries.
             from = shift + r.end();
         }
         append(text.substring(from), SimpleTextAttributes.STYLE_PLAIN, foreground);
-        kind.setText(kind(hit.entry()));
+        kind.setText(kind(hit));
         kind.setForeground(selected ? foreground : DetectiveColors.SECONDARY);
         getAccessibleContext().setAccessibleName(spoken(hit));
         return this;
@@ -84,16 +85,20 @@ final class GoalRenderer extends JPanel implements ListCellRenderer<GoalEntries.
 
     /** So liest ein Screenreader den Eintrag vor. */
     static @Nls @NotNull String spoken(@NotNull GoalEntries.Hit hit) {
-        String text = text(hit.entry()) + ", " + kind(hit.entry());
+        String text = text(hit) + ", " + kind(hit);
         return switch (hit.mark()) {
             case FAVOURITE -> text + ", " + MavenDetectiveBundle.message("goal.mark.favourite");
             case RECENT -> text + ", " + MavenDetectiveBundle.message("goal.mark.recent");
-            case NONE -> text;
+            case TYPED, NONE -> text;
         };
     }
 
     /** Enthält den Namen, in dem die Suche trifft. */
-    private static @Nls String text(GoalEntry entry) {
+    private static @Nls String text(GoalEntries.Hit hit) {
+        GoalEntry entry = hit.entry();
+        if (hit.mark() == GoalEntries.Mark.TYPED) {
+            return MavenDetectiveBundle.message("goal.typed", entry.name());
+        }
         if (!(entry instanceof GoalEntry.MissingPlugin missing)) {
             return entry.name();
         }
@@ -101,8 +106,12 @@ final class GoalRenderer extends JPanel implements ListCellRenderer<GoalEntries.
         return MavenDetectiveBundle.message("goal.missing", version == null ? entry.name() : entry.name() + " " + version);
     }
 
-    private static @Nls String kind(GoalEntry entry) {
-        return switch (entry) {
+    private static @Nls String kind(GoalEntries.Hit hit) {
+        if (hit.note() != null) {
+            return hit.note();
+        }
+        return switch (hit.entry()) {
+            case GoalEntry.Command ignored -> MavenDetectiveBundle.message("goal.kind.command");
             case GoalEntry.Phase ignored -> MavenDetectiveBundle.message("goal.kind.phase");
             case GoalEntry.Configuration ignored -> MavenDetectiveBundle.message("goal.kind.configuration");
             case GoalEntry.PluginGoal goal -> MavenDetectiveBundle.message("goal.kind.plugin", goal.origin());

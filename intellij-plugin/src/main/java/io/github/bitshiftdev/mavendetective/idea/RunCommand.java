@@ -55,9 +55,11 @@ final class RunCommand {
     /** Einzelne Argumente (z. B. Goals einer Run-Konfiguration). */
     RunCommand args(@Nullable List<String> args) {
         if (args != null) {
+            boolean secret = false;
             for (String a : args) {
                 if (a != null && !a.isBlank()) {
-                    parts.add(quote(a.trim()));
+                    parts.add(secret ? Secrets.MASK : quote(a.trim()));
+                    secret = MavenOption.isSecretNext(a.trim());
                 }
             }
         }

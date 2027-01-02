@@ -11,12 +11,18 @@ import java.util.List;
  * Ein Maven-Modul mit seinen direkten Untermodulen ({@code <modules>}). Ein Root-Build ist der Baum unter seinem
  * obersten Aggregator.
  *
- * @param version {@code null}: nicht bekannt
+ * @param version     {@code null}: nicht bekannt
+ * @param defaultGoal nennt die POM selbst ein Goal ({@code <defaultGoal>})? Dann läuft Maven auch ohne eines im Befehl
  */
 record ReactorModule(@NotNull Path pom, @NotNull String groupId, @NotNull String artifactId, @Nullable String version,
-                     @NotNull List<ReactorModule> modules) {
+                     boolean defaultGoal, @NotNull List<ReactorModule> modules) {
 
     private static final String DEFAULT_POM = "pom.xml";
+
+    ReactorModule(@NotNull Path pom, @NotNull String groupId, @NotNull String artifactId, @Nullable String version,
+                  @NotNull List<ReactorModule> modules) {
+        this(pom, groupId, artifactId, version, false, modules);
+    }
 
     /** Ordner der POM. */
     @NotNull Path directory() {

@@ -81,12 +81,20 @@ abstract class GoalPopupTestCase extends ImportedMavenTestCase {
         return panel.notice.isVisible() ? panel.reason.getText() : null;
     }
 
+    /** Ohne die Zeile, die den Text selbst startet. */
     List<String> names() {
         List<String> out = new ArrayList<>();
         for (GoalEntries.Hit hit : panel.hits.getItems()) {
-            out.add(hit.entry().name());
+            if (hit.mark() != GoalEntries.Mark.TYPED) {
+                out.add(hit.entry().name());
+            }
         }
         return out;
+    }
+
+    /** Die gewählte Zeile, wie sie ein Screenreader vorliest. */
+    String chosen() {
+        return GoalRenderer.spoken(panel.list.getSelectedValue());
     }
 
     /** Drücken, Zeichen und Loslassen, wie sie das Betriebssystem meldet. */

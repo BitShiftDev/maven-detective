@@ -38,7 +38,7 @@ class MavenDetectiveBundleTest {
     /** {@code message("key"} und Schlüssel in Bedingungen wie {@code message(x ? "a.b" : "c.d")}. */
     private static final Pattern KEY = Pattern.compile("message\\((?:[^\"()]|\\([^()]*\\))*?\"([a-zA-Z0-9._]+)\"(?:\\s*:\\s*\"([a-zA-Z0-9._]+)\")?");
     /** Schlüssel, die als Konstante im Code stehen (Spaltenköpfe, Fall-Tabellen): {@code "upgrade.kind.added"}. */
-    private static final Pattern KEY_LITERAL = Pattern.compile("\"((?:usage|upgrade|matrix|exclusions|duplicates|confidence|doctor|tile)\\.[a-z0-9.]+)\"");
+    private static final Pattern KEY_LITERAL = Pattern.compile("\"((?:usage|upgrade|matrix|exclusions|duplicates|confidence|doctor|tile|option)\\.[a-z0-9.]+)\"");
     private static final Pattern ACTION_ID = Pattern.compile("<action id=\"([^\"]+)\"");
     private static final Pattern XML_KEY = Pattern.compile("(?:key|nameKey|descriptionKey|categoryKey)=\"([^\"]+)\"|<categoryKey>([^<]+)</categoryKey>");
     private static final Pattern INTERNAL = Pattern.compile("(?i)\\bmodule? [ab]\\d?\\b|\\bgate \\d");

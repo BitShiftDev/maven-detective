@@ -1,16 +1,14 @@
 package io.github.bitshiftdev.mavendetective.idea;
 
+import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /** Alle Einträge des Popups „Goal ausführen“ in ihrer Reihenfolge und die Suche darin. */
 final class GoalEntries {
@@ -26,28 +24,41 @@ final class GoalEntries {
      * @param configurations in der Reihenfolge der IDE; {@code null}: noch nicht gelesen
      * @param plugins        Plugins der gewählten Module, was in mehreren steht, darf sich wiederholen; {@code null}: noch
      *                       nicht gelesen
+     * @param profiles       Profile, die die IDE kennt
      */
     record Available(@NotNull List<String> commonPhases, @NotNull List<String> phases,
-                     @Nullable List<GoalEntry.Configuration> configurations, @Nullable List<GoalPlugin> plugins) {
+                     @Nullable List<GoalEntry.Configuration> configurations, @Nullable List<GoalPlugin> plugins,
+                     @NotNull List<String> profiles) {
     }
 
-    /** Warum ein Eintrag weiter oben steht. */
+    /** Woher ein Eintrag kommt, wenn nicht aus dem, was es ohnehin gibt. */
     enum Mark {
-        FAVOURITE, RECENT, NONE
+        FAVOURITE, RECENT,
+        /** Der Text im Suchfeld selbst. */
+        TYPED,
+        NONE
     }
 
-    /** Ein Eintrag mit den Stellen, die der Suchtext trifft. */
-    record Hit(@NotNull GoalEntry entry, @NotNull Mark mark, @NotNull List<NameMatch.Range> ranges) {
+    /**
+     * Ein Eintrag mit den Stellen, die der Suchtext trifft.
+     *
+     * @param note was ein Vorschlag bewirkt; {@code null}: steht für sich
+     */
+    record Hit(@NotNull GoalEntry entry, @NotNull Mark mark, @NotNull List<NameMatch.Range> ranges, @Nls @Nullable String note) {
+
+        Hit(@NotNull GoalEntry entry, @NotNull Mark mark, @NotNull List<NameMatch.Range> ranges) {
+            this(entry, mark, ranges, null);
+        }
     }
 
     private final @Nullable List<GoalEntry.Configuration> configurations;
-    private final Plugins plugins;
+    private final GoalPlugins plugins;
     private final Map<GoalEntry, Mark> withoutText = new LinkedHashMap<>();
     private final Map<GoalEntry, Mark> searched = new LinkedHashMap<>();
 
     GoalEntries(@NotNull Available available, @NotNull GoalMemory.Lists memory) {
         configurations = available.configurations();
-        plugins = new Plugins(available.plugins());
+        plugins = new GoalPlugins(available.plugins());
         for (SavedGoal goal : memory.favourites()) {
             add(searched, current(goal), Mark.FAVOURITE);
         }
@@ -87,6 +98,11 @@ final class GoalEntries {
         return switch (goal.kind()) {
             case PHASE -> List.of(new GoalEntry.Phase(goal.value()));
             case PLUGIN_GOAL -> plugins.current(goal);
+            case COMMAND -> {
+                // Ein einzelnes Goal kann die IDE inzwischen kennen, oder das gewählte Modul kennt es, das damalige nicht
+                List<GoalEntry> known = plugins.named(goal.value());
+                yield known.isEmpty() ? List.of(GoalEntry.Command.of(goal.value())) : known;
+            }
             case CONFIGURATION -> {
                 if (configurations == null) {
                     yield List.of(new GoalEntry.Configuration(goal.value(), goal.name()));
@@ -101,6 +117,10 @@ final class GoalEntries {
         };
     }
 
+    @NotNull GoalPlugins plugins() {
+        return plugins;
+    }
+
     /**
      * Ohne Suchtext Favoriten, zuletzt benutzte, Run-Konfigurationen und die üblichen Phasen. Mit Suchtext entscheidet, wie
      * gut der Name passt; passen zwei gleich gut, gilt dieselbe Reihenfolge, danach kommen die übrigen Phasen und zuletzt
@@ -112,9 +132,11 @@ final class GoalEntries {
             withoutText.forEach((entry, mark) -> out.add(new Hit(entry, mark, List.of())));
             return out;
         }
+        String wanted = text.trim();
+        String command = TypedCommand.of(text).text();
         Map<NameMatch.Quality, List<Hit>> hits = new EnumMap<>(NameMatch.Quality.class);
         searched.forEach((entry, mark) -> {
-            NameMatch match = match(text, entry);
+            NameMatch match = best(match(wanted, entry), wanted.equals(command) ? null : match(command, entry));
             if (match != null) {
                 hits.computeIfAbsent(match.quality(), q -> new ArrayList<>()).add(new Hit(entry, mark, match.ranges()));
             }
@@ -123,12 +145,30 @@ final class GoalEntries {
         return out;
     }
 
+    /** Vor einem kopierten Befehl steht oft {@code mvn}: Gesucht wird mit und ohne. */
+    private static @Nullable NameMatch best(@Nullable NameMatch a, @Nullable NameMatch b) {
+        return a == null || b != null && b.quality().compareTo(a.quality()) < 0 ? b : a;
+    }
+
     /** {@code null}: passt nicht. */
     private static @Nullable NameMatch match(String text, GoalEntry entry) {
+        NameMatch match = matchName(text, entry);
+        // Wer mit einem Strich beginnt, tippt eine Option; „-v“ soll nicht mitten in „help:all-versions“ treffen
+        boolean option = text.startsWith("-") && match != null && match.quality().compareTo(NameMatch.Quality.START) > 0;
+        return option ? null : match;
+    }
+
+    private static @Nullable NameMatch matchName(String text, GoalEntry entry) {
         return switch (entry) {
             case GoalEntry.Phase phase -> NameMatch.of(text, phase.name());
             case GoalEntry.Configuration configuration -> NameMatch.of(text, configuration.name());
             case GoalEntry.Unavailable unavailable -> NameMatch.of(text, unavailable.name());
+            case GoalEntry.Command command -> {
+                NameMatch match = NameMatch.of(text, command.name());
+                // In einem Befehl zählen große und kleine Buchstaben: „-v“ und „-V“ sind zwei Optionen
+                boolean other = match != null && match.quality() == NameMatch.Quality.EXACT && !command.name().equals(text);
+                yield other ? new NameMatch(NameMatch.Quality.START, match.ranges()) : match;
+            }
             case GoalEntry.MissingPlugin missing -> matchPlugin(text, missing.plugin());
             case GoalEntry.PluginGoal goal -> {
                 NameMatch match = NameMatch.of(text, goal.name());
@@ -158,89 +198,5 @@ final class GoalEntries {
         }
         return !wanted.isEmpty() && plugin.artifactId().regionMatches(true, 0, wanted, 0, wanted.length())
                 ? new NameMatch(NameMatch.Quality.INSIDE, List.of(new NameMatch.Range(0, wanted.length()))) : null;
-    }
-
-    /** Die Plugins der gewählten Module, jedes einmal je Version. */
-    private static final class Plugins {
-
-        /** Noch nicht gelesen: Was es wirklich gibt, ist dann offen. */
-        private final boolean unknown;
-        private final Map<String, GoalPlugin> byCoordinates = new LinkedHashMap<>();
-        /** Wie viele Versionen eines Plugins ({@code groupId:artifactId}) die Module verwenden. */
-        private final Map<String, Integer> versions = new HashMap<>();
-        /** Plugins je Präfix; zwei mit demselben gibt es, wenn eines das andere ersetzen soll. */
-        private final Map<String, Set<String>> byPrefix = new HashMap<>();
-
-        Plugins(@Nullable List<GoalPlugin> plugins) {
-            unknown = plugins == null;
-            for (GoalPlugin p : plugins == null ? List.<GoalPlugin>of() : plugins) {
-                if (byCoordinates.putIfAbsent(p.id().coordinates(), p) == null) {
-                    versions.merge(p.id().ga(), 1, Integer::sum);
-                    if (p.description() != null) {
-                        byPrefix.computeIfAbsent(p.description().prefix(), k -> new LinkedHashSet<>()).add(p.id().ga());
-                    }
-                }
-            }
-        }
-
-        List<GoalEntry> goals() {
-            List<GoalEntry> out = new ArrayList<>();
-            for (GoalPlugin p : byCoordinates.values()) {
-                if (p.description() != null) {
-                    for (String goal : p.description().goals()) {
-                        out.add(goal(p.id(), p.description().prefix(), goal));
-                    }
-                }
-            }
-            return out;
-        }
-
-        /** Gemerkt ist {@code groupId:artifactId:goal}; die Version kommt aus den gewählten Modulen. */
-        List<GoalEntry> current(SavedGoal saved) {
-            String[] parts = saved.value().split(":", 3);
-            if (parts.length < 3) {
-                return List.of();
-            }
-            PluginId id = new PluginId(parts[0], parts[1], null);
-            String goal = parts[2];
-            String prefix = saved.name().endsWith(":" + goal) ? saved.name().substring(0, saved.name().length() - goal.length() - 1)
-                    : id.usualPrefix();
-            if (unknown) {
-                return List.of(new GoalEntry.PluginGoal(id, prefix, goal, prefix));
-            }
-            if (!versions.containsKey(id.ga())) {
-                return List.of(new GoalEntry.Unavailable(saved, MavenDetectiveBundle.message("goal.reason.no.plugin", id.artifactId())));
-            }
-            List<GoalEntry> out = new ArrayList<>();
-            for (GoalPlugin p : byCoordinates.values()) {
-                if (!p.id().ga().equals(id.ga())) {
-                    continue;
-                }
-                if (p.description() == null) {
-                    // Maven lädt es beim Start selbst
-                    out.add(goal(p.id(), prefix, goal));
-                } else if (p.description().goals().contains(goal)) {
-                    out.add(goal(p.id(), p.description().prefix(), goal));
-                }
-            }
-            return out.isEmpty() ? List.of(new GoalEntry.Unavailable(saved,
-                    MavenDetectiveBundle.message("goal.reason.no.goal", id.artifactId(), goal))) : out;
-        }
-
-        List<GoalEntry> missing() {
-            List<GoalEntry> out = new ArrayList<>();
-            for (GoalPlugin p : byCoordinates.values()) {
-                if (p.description() == null) {
-                    out.add(new GoalEntry.MissingPlugin(p.id()));
-                }
-            }
-            return out;
-        }
-
-        private GoalEntry.PluginGoal goal(PluginId plugin, String prefix, String goal) {
-            String origin = byPrefix.getOrDefault(prefix, Set.of()).size() > 1 ? plugin.ga() : prefix;
-            return new GoalEntry.PluginGoal(plugin, prefix, goal,
-                    versions.get(plugin.ga()) > 1 && plugin.version() != null ? origin + " " + plugin.version() : origin);
-        }
     }
 }

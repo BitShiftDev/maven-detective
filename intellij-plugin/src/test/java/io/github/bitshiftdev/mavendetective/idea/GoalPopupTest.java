@@ -54,7 +54,7 @@ public class GoalPopupTest extends GoalPopupTestCase {
 
     public void testKeineTasteSchreibtEinZeichen() throws Exception {
         openFor(editor(file("core/src/main/java/A.java")));
-        type("xyz");
+        type("\"xyz");
         for (KeyStroke key : List.of(GoalPanel.NEXT_TARGET, GoalPanel.PREVIOUS_TARGET)) {
             press(key, '\t');
         }
@@ -62,8 +62,19 @@ public class GoalPopupTest extends GoalPopupTestCase {
             press(key, '\n');
         }
         down();
-        assertEquals("xyz", panel.search.getText());
-        assertEquals("No phase, plugin goal or run configuration matches “xyz”.", panel.list.getEmptyText().getText());
+        assertEquals("\"xyz", panel.search.getText());
+        settled();
+        assertFalse(popup.isDisposed());
+        assertEquals(List.of(), lines);
+    }
+
+    /** Nur {@code mvn} ist noch kein Befehl. */
+    public void testKeinTreffer() throws Exception {
+        openFor(editor(file("core/src/main/java/A.java")));
+        type("mvn");
+        assertEquals(0, panel.hits.getSize());
+        assertEquals("No phase, plugin goal or run configuration matches “mvn”.", panel.list.getEmptyText().getText());
+        enter();
         settled();
         assertFalse(popup.isDisposed());
         assertEquals(List.of(), lines);
