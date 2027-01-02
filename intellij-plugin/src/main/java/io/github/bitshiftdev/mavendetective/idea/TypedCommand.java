@@ -115,7 +115,9 @@ record TypedCommand(@NotNull List<Word> words, boolean open, boolean ended) {
         for (Word w : words) {
             boolean secret = !w.value().equals(Secrets.mask(w.value()));
             // Anführungszeichen mitten im Wort könnten den Rest eines Geheimnisses stehen lassen
-            out.add(secretFollows ? Secrets.MASK : secret ? RunCommand.quote(w.value()) : w.typed());
+            String typed = secret ? RunCommand.quote(w.value()) : w.typed();
+            String encrypted = MavenOption.withoutPassword(w.value());
+            out.add(secretFollows ? Secrets.MASK : encrypted != null ? encrypted : typed);
             secretFollows = MavenOption.isSecretNext(w.value());
         }
         return Secrets.mask(String.join(" ", out));

@@ -127,7 +127,8 @@ final class GoalPlugins {
             return argument;
         }
         int execution = argument.indexOf('@', colon);
-        GoalPlugin plugin = withPrefix(argument.substring(0, colon), argument.substring(colon + 1, execution < 0 ? argument.length() : execution));
+        String goal = argument.substring(colon + 1, execution < 0 ? argument.length() : execution);
+        GoalPlugin plugin = withPrefix(argument.substring(0, colon), goal);
         return plugin == null ? argument : plugin.id().coordinates() + argument.substring(colon);
     }
 

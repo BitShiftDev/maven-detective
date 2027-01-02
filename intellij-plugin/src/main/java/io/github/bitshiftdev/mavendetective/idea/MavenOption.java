@@ -1,5 +1,6 @@
 package io.github.bitshiftdev.mavendetective.idea;
 
+import io.github.bitshiftdev.mavendetective.core.Secrets;
 import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -99,6 +100,12 @@ enum MavenOption {
     static boolean isSecretNext(@NotNull String argument) {
         MavenOption option = named(argument);
         return option == ENCRYPT_PASSWORD || option == ENCRYPT_MASTER_PASSWORD;
+    }
+
+    /** {@code --encrypt-password=…} ohne das Passwort; {@code null}: Das Argument ist etwas anderes. */
+    static @Nullable String withoutPassword(@NotNull String argument) {
+        int assigned = argument.indexOf('=');
+        return assigned > 0 && isSecretNext(argument.substring(0, assigned)) ? argument.substring(0, assigned + 1) + Secrets.MASK : null;
     }
 
     /** {@code null}: gibt es nur lang. */

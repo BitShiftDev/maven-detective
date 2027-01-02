@@ -222,6 +222,12 @@ public class GoalCommandTest extends GoalPluginTestCase {
         type("4");
         enter();
         started("Run", "verify", "--threads", "4", "-pl", ":core", "-o");
+
+        openIn("core");
+        type("verify -D");
+        up();
+        right();
+        assertEquals("der Name folgt ohne Leerzeichen", "verify -D", panel.search.getText());
     }
 
     /** Mitten im Text bewegt die Taste die Einfügemarke, und eine Run-Konfiguration ist kein Befehl. */

@@ -154,7 +154,8 @@ public class GoalFavouriteTest extends GoalPluginTestCase {
     /** Gespeichert wird wirklich: Der Befehl daneben steht in der Datei. */
     public void testBefehlMitGeheimnisStehtDanachNichtImWorkspace() throws Exception {
         sync(7);
-        for (String text : List.of("verify -Dharmless=value", "deploy -Dpassword=hunter2", "verify -ep hunter2", "deploy -Durl=https://me:hunter2@host/repo")) {
+        for (String text : List.of("verify -Dharmless=value", "deploy -Dpassword=hunter2", "verify -ep hunter2",
+                "deploy -Durl=https://me:hunter2@host/repo")) {
             openInApp();
             panel.search.setText(text);
             boolean secret = text.contains("hunter2");

@@ -118,7 +118,8 @@ public class RunGoalAction extends AnAction implements DumbAware, ActionPromoter
      * Datei offen.
      */
     static MavenLauncher.@Nullable Caret caret(@NotNull Project project, @NotNull DataContext context) {
-        for (Editor editor : new Editor[] {context.getData(CommonDataKeys.EDITOR), FileEditorManager.getInstance(project).getSelectedTextEditor()}) {
+        Editor focused = context.getData(CommonDataKeys.EDITOR);
+        for (Editor editor : new Editor[] {focused, FileEditorManager.getInstance(project).getSelectedTextEditor()}) {
             // Die Konsole ist auch ein Editor, hat aber keine Datei
             VirtualFile file = editor == null ? null : FileDocumentManager.getInstance().getFile(editor.getDocument());
             if (file != null) {

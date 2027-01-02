@@ -58,7 +58,8 @@ final class RunCommand {
             boolean secret = false;
             for (String a : args) {
                 if (a != null && !a.isBlank()) {
-                    parts.add(secret ? Secrets.MASK : quote(a.trim()));
+                    String encrypted = MavenOption.withoutPassword(a.trim());
+                    parts.add(secret ? Secrets.MASK : encrypted != null ? encrypted : quote(a.trim()));
                     secret = MavenOption.isSecretNext(a.trim());
                 }
             }

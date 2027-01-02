@@ -245,7 +245,8 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
             }
 
             @Override
-            public void replace(FilterBypass bypass, int offset, int length, String text, AttributeSet attributes) throws BadLocationException {
+            public void replace(FilterBypass bypass, int offset, int length, String text,
+                                AttributeSet attributes) throws BadLocationException {
                 super.replace(bypass, offset, length, text == null ? null : TypedCommand.oneLine(text), attributes);
             }
         });
@@ -369,7 +370,7 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
      * @return {@code false}: Die Einfügemarke steht nicht am Ende, oder der Eintrag ist kein Befehl
      */
     private boolean accept() {
-        boolean atEnd = search.getSelectionStart() == search.getSelectionEnd() && search.getCaretPosition() == search.getDocument().getLength();
+        boolean atEnd = search.getSelectionStart() == search.getDocument().getLength();
         String text = atEnd && early == null ? acceptable(selected()) : null;
         if (text == null) {
             return false;
@@ -384,8 +385,9 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
     private static @Nullable String acceptable(@Nullable GoalEntry entry) {
         if (entry instanceof GoalEntry.Command command) {
             String text = command.command().text();
-            // Danach kommt der Wert: „-pl “
-            return new MavenArguments(command.command().arguments()).optionWithoutValue() == null ? text : text + " ";
+            String option = new MavenArguments(command.command().arguments()).optionWithoutValue();
+            // Danach kommt der Wert: „-pl “, aber „-Dname=…“
+            return option == null || option.equals(MavenOption.DEFINE.flag()) ? text : text + " ";
         }
         return entry instanceof GoalEntry.Phase || entry instanceof GoalEntry.PluginGoal || entry instanceof GoalEntry.Unavailable
                 ? entry.name() : null;
@@ -693,7 +695,8 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
 
     /** Ist alles bekannt, was der Plan für diesen Eintrag braucht? Run-Konfigurationen und Plugins zum Laden haben keinen. */
     private boolean canPlan(GoalEntry entry) {
-        boolean runsForTarget = entry instanceof GoalEntry.Phase || entry instanceof GoalEntry.PluginGoal || entry instanceof GoalEntry.Command;
+        boolean runsForTarget = entry instanceof GoalEntry.Phase || entry instanceof GoalEntry.PluginGoal
+                || entry instanceof GoalEntry.Command;
         return runsForTarget && isReady(entry) && !targets.needsChoice();
     }
 
