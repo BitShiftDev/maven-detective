@@ -58,6 +58,62 @@ final class CommandCompletion {
         return new Suggestions(before).of(last.value());
     }
 
+    /**
+     * Ist das letzte Wort der Anfang eines bekannten Goals oder Profils und keines heißt genau so? Ein Leerzeichen dahinter
+     * oder Anführungszeichen machen es fertig. Optionen zählen nicht: {@code -Dskip} ist eine gültige Property.
+     */
+    boolean isUnfinished(@NotNull TypedCommand typed) {
+        List<TypedCommand.Word> words = typed.words();
+        if (typed.ended() || words.isEmpty()) {
+            return false;
+        }
+        TypedCommand.Word last = words.get(words.size() - 1);
+        if (!last.typed().equals(last.value())) {
+            return false;
+        }
+        MavenOption previous = valueOf(typed.withoutLast().arguments());
+        String head = previous == null ? profilesHead(last.value()) : previous == MavenOption.PROFILES ? "" : null;
+        if (head != null) {
+            return isStart(lastProfile(last.value().substring(head.length())), profiles);
+        }
+        return previous == null && !last.value().startsWith("-") && isStart(last.value(), goals);
+    }
+
+    private static boolean isStart(String word, List<String> names) {
+        boolean start = false;
+        for (String name : names) {
+            if (name.equals(word)) {
+                return false;
+            }
+            start |= name.startsWith(word);
+        }
+        return start;
+    }
+
+    /** Die Option am Ende, zu der das nächste Wort der Wert ist; {@code null}: Es ist ein eigenes. */
+    private static @Nullable MavenOption valueOf(List<String> arguments) {
+        MavenOption last = arguments.isEmpty() ? null : MavenOption.named(arguments.get(arguments.size() - 1));
+        return last != null && last.takesValue() ? last : null;
+    }
+
+    /** Was in einem Wort mit Profilen vor ihnen steht; {@code null}: Es sind keine. */
+    private static @Nullable String profilesHead(String word) {
+        return word.startsWith(PROFILES) ? PROFILES : word.startsWith(PROFILES_LONG) ? PROFILES_LONG : null;
+    }
+
+    /** Das letzte Profil einer Liste ohne sein Zeichen: {@code de} in {@code ci,!de}. */
+    private static String lastProfile(String list) {
+        return withoutSigns(list.substring(list.lastIndexOf(',') + 1));
+    }
+
+    private static String withoutSigns(String profile) {
+        int i = 0;
+        while (i < profile.length() && PROFILE_SIGNS.indexOf(profile.charAt(i)) >= 0) {
+            i++;
+        }
+        return profile.substring(i);
+    }
+
     /** Die Vorschläge für ein Wort hinter einem Befehl. */
     private final class Suggestions {
 
@@ -80,15 +136,14 @@ final class CommandCompletion {
 
         List<GoalEntries.Hit> of(String word) {
             List<String> arguments = before.arguments();
-            MavenOption previous = arguments.isEmpty() ? null : MavenOption.named(arguments.get(arguments.size() - 1));
-            if (previous != null && previous.takesValue()) {
+            MavenOption previous = valueOf(arguments);
+            String head = profilesHead(word);
+            if (previous != null) {
                 if (previous == MavenOption.PROFILES) {
                     profiles("", word);
                 }
-            } else if (word.startsWith(PROFILES)) {
-                profiles(PROFILES, word.substring(PROFILES.length()));
-            } else if (word.startsWith(PROFILES_LONG)) {
-                profiles(PROFILES_LONG, word.substring(PROFILES_LONG.length()));
+            } else if (head != null) {
+                profiles(head, word.substring(head.length()));
             } else if (word.startsWith("-")) {
                 options(word);
             } else if (!arguments.isEmpty()) {
@@ -168,7 +223,7 @@ final class CommandCompletion {
             for (String part : list.substring(0, start).split(",")) {
                 known.add(withoutSigns(part));
             }
-            String id = withoutSigns(list.substring(start));
+            String id = lastProfile(list);
             String fixed = head + list.substring(0, list.length() - id.length());
             boolean off = list.substring(start).startsWith("!") || list.substring(start).startsWith("-");
             String note = off ? MavenDetectiveBundle.message("goal.kind.profile.off") : MavenDetectiveBundle.message("goal.kind.profile");
@@ -178,14 +233,6 @@ final class CommandCompletion {
                     add(fixed, profile, match, note);
                 }
             }
-        }
-
-        private static String withoutSigns(String profile) {
-            int i = 0;
-            while (i < profile.length() && PROFILE_SIGNS.indexOf(profile.charAt(i)) >= 0) {
-                i++;
-            }
-            return profile.substring(i);
         }
 
         private void add(String fixed, String name, NameMatch match, @Nls String note) {

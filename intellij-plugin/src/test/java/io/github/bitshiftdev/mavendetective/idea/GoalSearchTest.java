@@ -58,18 +58,28 @@ class GoalSearchTest {
     @ParameterizedTest
     @ValueSource(strings = {"clean install", "clean install -DskipTests", "clean versions:set -DnewVersion=2", "verify -P ci", "verify -Pci",
             "verify -pl core -am", "verify --projects=core", "-o verify", "verify -T 4", "verify -T1C", "g:a:1.0:run@id clean", "-v -o",
-            "verify -D name=value", "test -Dtest=$class$"})
+            "verify -D name=value", "test -Dtest=$class$", "clean versions:com ", "clean versions:commit", "clean versions:xyz", "clean other:se",
+            "verify -Pde ", "verify -Pdev", "verify -Pci,!dev", "verify -Pxyz", "verify -P xyz", "verify -Dskip", "verify -P '!de'"})
     void completeCommandComesFirst(String text) {
-        assertEquals("[" + text + "]", rows(text, "Nachtlauf " + text + " und mehr").get(0));
+        assertEquals("[" + text.trim() + "]", rows(text, "Nachtlauf " + text + " und mehr").get(0));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"clean ver", "clean versions:", "verify -P", "verify -pl -am", "verify -xyz", "verify -of", "verify --offl",
-            "verify --projects=", "clean \"install", "nacht lauf", "verify -fa"})
+            "verify --projects=", "clean \"install", "nacht lauf", "verify -fa", "clean versions:com", "verify -Pde", "verify -P de", "verify -P!de",
+            "verify -Pci,de", "verify -Pci,!de", "verify --activate-profiles=de", "verify --activate-profiles !de", "verify -Pci,"})
     void unfinishedCommandComesLast(String text) {
         List<String> rows = rows(text, text + " und mehr");
         assertEquals(text + " und mehr", rows.get(0));
         assertEquals("[" + text + "]", rows.get(rows.size() - 1));
+    }
+
+    /** Sonst startete Enter ein Goal oder Profil, das es nicht gibt. */
+    @Test
+    void suggestionComesBeforeAStartedGoalOrProfile() {
+        assertEquals(List.of("clean versions:commit", "[clean versions:com]"), rows("clean versions:com"));
+        assertEquals(List.of("verify -Pdev", "[verify -Pde]"), rows("verify -Pde"));
+        assertEquals(List.of("verify -Pci,!dev", "[verify -Pci,!de]"), rows("verify -Pci,!de"));
     }
 
     @Test
@@ -120,7 +130,7 @@ class GoalSearchTest {
     void suggestionsStandBetweenEntriesAndTheTextItself() {
         assertEquals(List.of("clean verify alles", "clean verify", "clean versions:set", "clean versions:commit", "[clean ver]"),
                 rows("clean ver", "clean verify alles"));
-        assertEquals(List.of("[verify -Pc]", "verify -Pci"), rows("verify -Pc"));
+        assertEquals(List.of("verify -Pci", "[verify -Pc]"), rows("verify -Pc"));
     }
 
     @Test

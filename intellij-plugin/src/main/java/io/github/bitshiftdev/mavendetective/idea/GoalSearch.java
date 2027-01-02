@@ -70,14 +70,17 @@ final class GoalSearch {
                 : entry.name().equalsIgnoreCase(command) || entry.name().equalsIgnoreCase(text);
     }
 
-    /** Mehr als ein Argument, und jedes ist eine bekannte Phase, ein Goal mit Doppelpunkt oder eine Option samt Wert. */
+    /**
+     * Mehr als ein Argument, und jedes ist eine bekannte Phase, ein Goal mit Doppelpunkt oder eine Option samt Wert. Das
+     * letzte ist nicht nur der Anfang eines bekannten Goals oder Profils.
+     */
     private boolean isComplete(TypedCommand typed) {
         List<String> arguments = typed.arguments();
         if (typed.open() || arguments.size() < 2) {
             return false;
         }
         MavenArguments all = new MavenArguments(arguments);
-        if (all.optionWithoutValue() != null) {
+        if (all.optionWithoutValue() != null || completion.isUnfinished(typed)) {
             return false;
         }
         Set<Integer> goals = all.goals();
