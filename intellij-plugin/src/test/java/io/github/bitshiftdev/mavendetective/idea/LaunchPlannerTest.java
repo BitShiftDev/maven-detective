@@ -321,6 +321,25 @@ class LaunchPlannerTest {
         assertEquals(List.of("verify", "-fn", "-c"), switched("verify -fn -c", LaunchSwitches.CONFIGURED, all).goals());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"-T 7", "-T7", "-T=7", "--threads 7", "--threads=7", "-threads 7"})
+    void ownThreadCountReplacesTheOneOfTheIde(String own) {
+        MavenOptions two = new MavenOptions(false, Map.of(), false, false, false, false, false, "2", "", "");
+        LaunchPlan.Ready plan = switched("verify " + own, LaunchSwitches.CONFIGURED, two);
+        assertEquals("mvn verify " + own, plan.command());
+        assertNull(plan.options().threads());
+        assertEquals("2", switched("verify T -toolchains x", LaunchSwitches.CONFIGURED, two).options().threads());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-Dx=mine", "-D x=mine", "--define x=mine", "--define=x=mine", "-Dx"})
+    void ownPropertyReplacesTheOneOfTheIde(String own) {
+        MavenOptions runner = new MavenOptions(false, Map.of("x", "ide", "y", "ide"), false, false, false, false, false, null, "", "");
+        LaunchPlan.Ready plan = switched("verify " + own, LaunchSwitches.CONFIGURED, runner);
+        assertEquals("mvn verify " + own + " -Dy=ide", plan.command());
+        assertEquals(Map.of("y", "ide"), plan.options().properties());
+    }
+
     // --- nicht möglich ---
 
     @Test
@@ -389,7 +408,8 @@ class LaunchPlannerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"-v", "--version", "-h", "-v -o"})
+    @ValueSource(strings = {"-v", "--version", "-h", "-v -o", "-ep geheim", "-emp geheim", "--encrypt-password=geheim",
+            "--encrypt-master-password geheim"})
     void versionAndHelpNeedNoGoal(String command) {
         assertTrue(goals(request(command, ROOT, CORE), sample()).startsWith(command));
     }

@@ -96,16 +96,50 @@ enum MavenOption {
         return BY_NAME.get(argument);
     }
 
-    /** Ist das nächste Argument ein Passwort im Klartext? Am Namen einer Property ist es nicht zu erkennen. */
-    static boolean isSecretNext(@NotNull String argument) {
-        MavenOption option = named(argument);
-        return option == ENCRYPT_PASSWORD || option == ENCRYPT_MASTER_PASSWORD;
+    /**
+     * Ist das Argument diese Option, mit oder ohne Wert daran? Maven nimmt auch {@code -settings x}, {@code -s=x} und bei
+     * einem Buchstaben {@code -sx}; {@code -show-version} ist aber nicht {@code -s}.
+     */
+    boolean is(@NotNull String argument) {
+        MavenOption option = withValue(argument);
+        if (option != null) {
+            return option == this;
+        }
+        return takesValue && flag != null && flag.length() == 2 && argument.startsWith(flag);
     }
 
-    /** {@code --encrypt-password=…} ohne das Passwort; {@code null}: Das Argument ist etwas anderes. */
-    static @Nullable String withoutPassword(@NotNull String argument) {
+    /** Die Option vor einem {@code =} oder allein, lang auch mit einem Strich; {@code null}: keine bekannte. */
+    private static @Nullable MavenOption withValue(String argument) {
         int assigned = argument.indexOf('=');
-        return assigned > 0 && isSecretNext(argument.substring(0, assigned)) ? argument.substring(0, assigned + 1) + Secrets.MASK : null;
+        String name = assigned < 0 ? argument : argument.substring(0, assigned);
+        MavenOption option = named(name);
+        return option == null && name.startsWith("-") ? named("-" + name) : option;
+    }
+
+    /**
+     * Das Argument ohne sein Geheimnis, wo {@link Secrets#mask} es nicht oder nicht ganz erkennt: Passwort zum Verschlüsseln
+     * und Property hinter {@code -D} mit Leerzeichen oder {@code --define=}.
+     *
+     * @param before das Argument davor; {@code null}: keines
+     * @return {@code null}: kein solches Geheimnis
+     */
+    static @Nullable String withoutSecret(@Nullable String before, @NotNull String argument) {
+        MavenOption option = before == null ? null : named(before);
+        if (isPassword(option)) {
+            return Secrets.MASK;
+        }
+        int assigned = argument.indexOf('=');
+        if (assigned > 0 && isPassword(withValue(argument))) {
+            return argument.substring(0, assigned + 1) + Secrets.MASK;
+        }
+        int start = option == DEFINE ? 0 : assigned > 0 && withValue(argument) == DEFINE ? assigned + 1 : -1;
+        int value = start < 0 ? 0 : argument.indexOf('=', start) + 1;
+        return value > 0 && Secrets.isSecret(argument.substring(start, value - 1), argument.substring(value))
+                ? argument.substring(0, value) + Secrets.MASK : null;
+    }
+
+    private static boolean isPassword(@Nullable MavenOption option) {
+        return option == ENCRYPT_PASSWORD || option == ENCRYPT_MASTER_PASSWORD;
     }
 
     /** {@code null}: gibt es nur lang. */

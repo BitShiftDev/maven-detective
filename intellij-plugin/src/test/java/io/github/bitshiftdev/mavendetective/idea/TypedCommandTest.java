@@ -56,7 +56,9 @@ class TypedCommandTest {
     @ParameterizedTest
     @ValueSource(strings = {"deploy -Dpassword=hunter2", "deploy \"-Dpassword=hunter2 b\"", "deploy -Dpassword=\"hunter2 b\"",
             "deploy '-Dpassword=hunter2 b'", "deploy -Dpassword=x\"y hunter2\"", "deploy -D password=hunter2", "-ep hunter2",
-            "--encrypt-master-password hunter2", "--encrypt-password=hunter2", "deploy -Drepo=https://me:hunter2@host/x", "deploy --define=api.token=hunter2"})
+            "--encrypt-master-password hunter2", "--encrypt-password=hunter2", "deploy -Drepo=https://me:hunter2@host/x", "deploy --define=api.token=hunter2",
+            "validate -D password=hun,hunter2", "validate --define=password=hun,hunter2", "validate --define password=hun;hunter2",
+            "validate \"--define=password=hun hunter2\"", "validate -D 'password=hun hunter2'", "validate -Dpassword=hun,hunter2", "validate -define=password=hun,hunter2"})
     void secretsAreNeverShown(String text) {
         TypedCommand command = TypedCommand.of(text);
         assertTrue(command.hasSecret());

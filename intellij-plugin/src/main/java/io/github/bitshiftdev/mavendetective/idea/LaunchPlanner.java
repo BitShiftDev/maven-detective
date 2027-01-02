@@ -160,6 +160,9 @@ final class LaunchPlanner {
             addNeighbours();
         }
         MavenOptions options = ide.options().withoutPlanned(addSwitches());
+        if (args.names(MavenOption.THREADS)) {
+            options = options.withoutThreads();
+        }
         String pom = args.namesPom() ? null : start.otherPomName();
         RunCommand command = RunCommand.of(ide.executable(), args.list(), List.of(), pom, profiles, options);
         if (ide.windowsShell() && command.length() > MAX_WINDOWS_LINE - RESERVED_WINDOWS_CHARS) {
@@ -233,6 +236,7 @@ final class LaunchPlanner {
     private Map<String, String> addSwitches() {
         MavenOptions configured = ide.options();
         Map<String, String> properties = new LinkedHashMap<>(configured.properties());
+        properties.keySet().removeIf(name -> args.property(name) != null);
         LaunchSwitches.State skip = request.switches().skipTests();
         if (skip == LaunchSwitches.State.OFF) {
             args.removeProperty(SKIP_TESTS);

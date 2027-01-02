@@ -83,9 +83,27 @@ final class MavenArguments {
         return null;
     }
 
-    /** Kommt Maven ohne Goal aus: Es zeigt nur etwas an ({@code -v}, {@code -h}), oder die Goals stehen in einer Datei? */
+    /**
+     * Kommt Maven ohne Goal aus: Es zeigt nur etwas an ({@code -v}, {@code -h}), verschlüsselt ein Passwort, oder die Goals
+     * stehen in einer Datei?
+     */
     boolean needsNoGoal() {
-        return has("-v", "--version", "-h", "--help", "-af", "--at-file");
+        return names(MavenOption.VERSION) || names(MavenOption.HELP) || names(MavenOption.AT_FILE)
+                || names(MavenOption.ENCRYPT_PASSWORD) || names(MavenOption.ENCRYPT_MASTER_PASSWORD);
+    }
+
+    /** Steht die Option da, kurz oder lang, mit dem Wert daran oder dahinter? */
+    boolean names(@NotNull MavenOption wanted) {
+        for (int i = 0; i < args.size(); i++) {
+            if (wanted.is(args.get(i))) {
+                return true;
+            }
+            MavenOption option = MavenOption.named(args.get(i));
+            if (option != null && option.takesValue()) {
+                i++;
+            }
+        }
+        return false;
     }
 
     /** Wählt der Befehl selbst Module ({@code -pl}, {@code --projects})? */

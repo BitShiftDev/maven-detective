@@ -621,6 +621,9 @@ final class IdeMaven {
         general.setNonRecursive(options.nonRecursive());
         general.setPrintErrorStackTraces(options.errors());
         general.setThreads(options.threads());
+        if (new MavenArguments(plan.goals()).names(MavenOption.SETTINGS)) {
+            general.setUserSettingsFile("");   // Maven nähme sonst die erste, und das ist die der IDE
+        }
         general.setFailureBehavior(MavenExecutionOptions.FailureMode.NOT_SET);   // stehen bei den Goals
         general.setChecksumPolicy(MavenExecutionOptions.ChecksumPolicy.NOT_SET);
         MavenRunnerSettings runner = MavenRunner.getInstance(project).getSettings().clone();

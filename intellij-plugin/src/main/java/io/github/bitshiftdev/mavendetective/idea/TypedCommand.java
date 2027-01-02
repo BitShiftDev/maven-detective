@@ -84,6 +84,11 @@ record TypedCommand(@NotNull List<Word> words, boolean open, boolean ended) {
         return out.toString();
     }
 
+    /** Ist {@code line} der Text mit einem Leerzeichen für jeden Zeilenumbruch? Leerraum am Rand zählt nicht. */
+    static boolean isSameInOneLine(@NotNull String text, @NotNull String line) {
+        return text.replaceAll("\\R", " ").strip().equals(line.strip());
+    }
+
     @NotNull TypedCommand withoutLast() {
         return new TypedCommand(words.subList(0, words.size() - 1), open, true);
     }
@@ -111,14 +116,14 @@ record TypedCommand(@NotNull List<Word> words, boolean open, boolean ended) {
     /** Der Befehl zum Anzeigen, Geheimnisse maskiert. */
     @NotNull String shown() {
         List<String> out = new ArrayList<>();
-        boolean secretFollows = false;
+        String before = null;
         for (Word w : words) {
             boolean secret = !w.value().equals(Secrets.mask(w.value()));
             // Anführungszeichen mitten im Wort könnten den Rest eines Geheimnisses stehen lassen
             String typed = secret ? RunCommand.quote(w.value()) : w.typed();
-            String encrypted = MavenOption.withoutPassword(w.value());
-            out.add(secretFollows ? Secrets.MASK : encrypted != null ? encrypted : typed);
-            secretFollows = MavenOption.isSecretNext(w.value());
+            String masked = MavenOption.withoutSecret(before, w.value());
+            out.add(masked == null ? typed : RunCommand.quote(masked));
+            before = w.value();
         }
         return Secrets.mask(String.join(" ", out));
     }
