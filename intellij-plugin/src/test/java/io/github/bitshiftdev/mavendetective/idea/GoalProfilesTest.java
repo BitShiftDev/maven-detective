@@ -300,7 +300,7 @@ public class GoalProfilesTest extends GoalPopupTestCase {
         syncWithMaven();
         openIn("app");
         for (String fine : List.of("-Pnurapp", "-Pnurext", "-Pnursettings", "-Pextra", "-Pnurcore -pl :core", "-Pnurcore -am",
-                "-Pnurcore -pl !:app", "-Pnurcore -f core", "-Pnurcore -pl :g1 -am", "-Pnurcore -s other.xml", "-P?maybe -pl :app")) {
+                "-Pnurcore -pl !:app", "-Pnurcore -f core", "-Pnurcore -pl :g1 -am", "-Pnurcore -s other.xml", "-P?maybe -pl :app", "-P!?maybe")) {
             panel.search.setText("");
             type("validate " + fine);
             assertEquals(fine, fine.contains("?") ? List.of(OPTIONAL) : List.of(), panel.preview.notes());
