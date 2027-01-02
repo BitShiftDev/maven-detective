@@ -224,7 +224,6 @@ public class GoalCommandTest extends GoalPluginTestCase {
         type(" -P");
         assertEquals("clean stamp:set -Pextra, Turn profile on", chosen());
         type("!n");
-        down();
         assertEquals("clean stamp:set -P!nightly, Turn profile off", chosen());
         right();
         type(" --off");
