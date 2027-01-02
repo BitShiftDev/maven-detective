@@ -14,6 +14,7 @@ import org.jetbrains.annotations.Nullable;
 import javax.swing.JPanel;
 import java.awt.BorderLayout;
 import java.nio.file.Path;
+import java.util.List;
 
 /** Zeile unter der Liste: der Befehl, den Enter startet, und sein Ordner. Ein langer Befehl ist gekürzt, der Tooltip zeigt ihn ganz. */
 final class LaunchPreview extends JPanel {
@@ -27,8 +28,9 @@ final class LaunchPreview extends JPanel {
 
     final JBLabel command = new JBLabel(BLANK);
     final JBLabel folder = new JBLabel(BLANK);
-    /** Was der Nutzer über diesen Lauf noch wissen soll; meistens nicht zu sehen. */
-    final JBLabel hint = new JBLabel();
+    /** Was der Nutzer über diesen Lauf noch wissen soll, je Satz eine Zeile; meistens leer. */
+    private final JPanel hints = new JPanel(new VerticalLayout(0));
+    private List<@Nls String> notes = List.of();
 
     LaunchPreview() {
         super(new VerticalLayout(JBUI.scale(2)));
@@ -37,30 +39,49 @@ final class LaunchPreview extends JPanel {
         // „<html>“ in einem Befehl ist Text
         command.putClientProperty("html.disable", true);
         folder.putClientProperty("html.disable", true);
-        hint.setFont(JBFont.small());
-        hint.setForeground(DetectiveColors.SECONDARY);
-        hint.setVisible(false);
+        hints.setOpaque(false);
+        hints.setVisible(false);
         JPanel line = new JPanel(new BorderLayout(JBUI.scale(16), 0));
         line.setOpaque(false);
         line.add(command, BorderLayout.CENTER);
         line.add(folder, BorderLayout.EAST);
         add(line);
-        add(hint);
+        add(hints);
     }
 
     /**
      * @param run     {@code null}: Der Eintrag startet nichts, oder es ist noch nicht bekannt
      * @param project Ordner des Projekts; {@code null}: hat keinen
-     * @param note    {@code null}: kein Hinweis
+     * @param notes   Hinweise zu dem, was startet
      */
-    void show(@Nullable ShownRun run, @Nullable Path project, @Nls @Nullable String note) {
+    void show(@Nullable ShownRun run, @Nullable Path project, @NotNull List<@Nls String> notes) {
         command.setText(run == null ? BLANK : MavenDetectiveBundle.message("goal.command", run.command()));
         command.setToolTipText(run == null ? null : tooltip(run.command()));
         folder.setText(run == null ? BLANK : MavenDetectiveBundle.message("goal.folder",
                 StringUtil.shortenPathWithEllipsis(LaunchLabels.folder(run.directory(), project), MAX_FOLDER_CHARS)));
         folder.setToolTipText(run == null ? null : Html.esc(run.directory().toString()));
-        hint.setText(note == null ? "" : note);
-        hint.setVisible(note != null);
+        if (!notes.equals(this.notes)) {
+            this.notes = List.copyOf(notes);
+            hints.removeAll();
+            for (String note : notes) {
+                hints.add(hint(note));
+            }
+            hints.setVisible(!notes.isEmpty());
+        }
+    }
+
+    private static JBLabel hint(@Nls String note) {
+        JBLabel hint = new JBLabel();
+        hint.putClientProperty("html.disable", true);
+        hint.setText(note);
+        hint.setToolTipText(Html.esc(note));
+        hint.setFont(JBFont.small());
+        hint.setForeground(DetectiveColors.SECONDARY);
+        return hint;
+    }
+
+    @NotNull List<@Nls String> notes() {
+        return notes;
     }
 
     /** In der Liste hinter {@code -pl} steht kein Leerzeichen; umbrechen soll sie trotzdem zwischen zwei Modulen. */
@@ -76,6 +97,6 @@ final class LaunchPreview extends JPanel {
             return null;
         }
         String text = command.getText() + ". " + folder.getText();
-        return hint.isVisible() ? text + ". " + hint.getText() : text;
+        return notes.isEmpty() ? text : text + ". " + String.join(" ", notes);
     }
 }

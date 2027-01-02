@@ -45,6 +45,16 @@ record GoalSelection(@NotNull LaunchContext ide, @NotNull List<GoalTarget> targe
     }
 
     /**
+     * Was für einen Befehl mit dieser Wahl gilt.
+     *
+     * @param target {@code null}: Der Nutzer hat noch keines gewählt; {@code .mvn/maven.config} zählt dann nicht mit
+     */
+    @NotNull LaunchState state(@NotNull List<String> command, @Nullable GoalTarget target, @NotNull LaunchChoice choice) {
+        ReactorModule root = target == null || target.poms().isEmpty() ? null : LaunchPlanner.rootOf(target.poms().get(0), ide.roots());
+        return EffectiveCommand.state(command, ide, root == null ? List.of() : ide.mavenConfig(root), choice);
+    }
+
+    /**
      * Plugins, deren Goals zu diesem Ziel passen.
      *
      * @param target {@code null}: Der Nutzer hat noch keines gewählt, es gelten alle

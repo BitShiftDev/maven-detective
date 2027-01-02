@@ -120,7 +120,7 @@ public class GoalFavouriteTest extends GoalPluginTestCase {
         openFor(editor(file("core/src/main/java/A.java")));
         assertEquals("stamp:set", names().get(0));
         assertEquals("The selection does not use the plugin stamp-maven-plugin.", reason());
-        assertEquals("stamp:set, Not available here, favorite. Target: core. The selection does not use the plugin stamp-maven-plugin.", spoken());
+        assertEquals("stamp:set, Not available here, favorite. Target: core. Tests: on. Offline. Snapshots: normal. The selection does not use the plugin stamp-maven-plugin.", spoken());
         enter();
         settled();
         assertFalse(popup.isDisposed());
@@ -159,10 +159,10 @@ public class GoalFavouriteTest extends GoalPluginTestCase {
             openInApp();
             panel.search.setText(text);
             boolean secret = text.contains("hunter2");
-            assertEquals(text, secret, panel.preview.hint.isVisible());
+            assertEquals(text, secret, !panel.preview.notes().isEmpty());
             if (secret) {
-                assertEquals("The command contains a secret. It is not remembered and cannot be a favorite.", panel.preview.hint.getText());
-                assertTrue(spoken(), spoken().endsWith(panel.preview.hint.getText()));
+                assertEquals(List.of("The command contains a secret. It is not remembered and cannot be a favorite."), panel.preview.notes());
+                assertTrue(spoken(), spoken().endsWith(panel.preview.notes().get(0)));
                 favourite();
             }
             enter();
