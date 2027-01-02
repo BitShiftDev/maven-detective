@@ -41,6 +41,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import javax.swing.AbstractAction;
+import javax.swing.Action;
 import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
@@ -52,6 +53,7 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.text.AbstractDocument;
 import javax.swing.text.AttributeSet;
 import javax.swing.text.BadLocationException;
+import javax.swing.text.DefaultEditorKit;
 import javax.swing.text.DocumentFilter;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
@@ -94,6 +96,9 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
     static final KeyStroke FAVOURITE = KeyStroke.getKeyStroke(KeyEvent.VK_D,
             SystemInfo.isMac ? InputEvent.META_DOWN_MASK : InputEvent.CTRL_DOWN_MASK);
     static final KeyStroke CLOSE = KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0);
+    /** Nur am Ende des Textes, sonst bewegt sie wie immer die Einfügemarke. */
+    static final KeyStroke ACCEPT = KeyStroke.getKeyStroke(KeyEvent.VK_RIGHT, 0);
+    private static final KeyStroke ACCEPT_KEYPAD = KeyStroke.getKeyStroke(KeyEvent.VK_KP_RIGHT, 0);
     private static final KeyStroke UP = KeyStroke.getKeyStroke(KeyEvent.VK_UP, 0);
     private static final KeyStroke DOWN = KeyStroke.getKeyStroke(KeyEvent.VK_DOWN, 0);
     private static final KeyStroke PAGE_UP = KeyStroke.getKeyStroke(KeyEvent.VK_PAGE_UP, 0);
@@ -299,7 +304,7 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
         notice.setVisible(false);
 
         JBLabel keys = new JBLabel(MavenDetectiveBundle.message("goal.keys", text(RUN), text(DEBUG), text(NEXT_TARGET),
-                text(PREVIOUS_TARGET), text(FAVOURITE)));
+                text(ACCEPT), text(FAVOURITE)));
         keys.setFont(JBFont.small());
         keys.setForeground(DetectiveColors.SECONDARY);
         keys.setBorder(JBUI.Borders.compound(JBUI.Borders.customLineTop(JBUI.CurrentTheme.Popup.separatorColor()),
@@ -334,6 +339,14 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
                 close.run();
             }
         });
+        for (KeyStroke key : List.of(ACCEPT, ACCEPT_KEYPAD)) {
+            Action forward = search.getActionMap().get(DefaultEditorKit.forwardAction);
+            onKey(key, () -> {
+                if (!accept()) {
+                    forward.actionPerformed(new ActionEvent(search, ActionEvent.ACTION_PERFORMED, DefaultEditorKit.forwardAction));
+                }
+            });
+        }
         onKey(UP, () -> moveSelection(Math.floorMod(list.getSelectedIndex() - 1, Math.max(1, hits.getSize()))));
         onKey(DOWN, () -> moveSelection(Math.floorMod(list.getSelectedIndex() + 1, Math.max(1, hits.getSize()))));
         onKey(PAGE_UP, () -> moveSelection(Math.max(0, list.getSelectedIndex() - VISIBLE_ROWS)));
@@ -348,6 +361,34 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
                 action.run();
             }
         });
+    }
+
+    /**
+     * Schreibt den gewählten Eintrag ins Suchfeld, damit man weitertippen kann.
+     *
+     * @return {@code false}: Die Einfügemarke steht nicht am Ende, oder der Eintrag ist kein Befehl
+     */
+    private boolean accept() {
+        boolean atEnd = search.getSelectionStart() == search.getSelectionEnd() && search.getCaretPosition() == search.getDocument().getLength();
+        String text = atEnd && early == null ? acceptable(selected()) : null;
+        if (text == null) {
+            return false;
+        }
+        if (!text.equals(search.getText())) {
+            search.setText(text);
+        }
+        return true;
+    }
+
+    /** {@code null}: Eine Run-Konfiguration und ein Plugin, das nicht geladen ist, sind kein Befehl. */
+    private static @Nullable String acceptable(@Nullable GoalEntry entry) {
+        if (entry instanceof GoalEntry.Command command) {
+            String text = command.command().text();
+            // Danach kommt der Wert: „-pl “
+            return new MavenArguments(command.command().arguments()).optionWithoutValue() == null ? text : text + " ";
+        }
+        return entry instanceof GoalEntry.Phase || entry instanceof GoalEntry.PluginGoal || entry instanceof GoalEntry.Unavailable
+                ? entry.name() : null;
     }
 
     /** Der Eintrag wechselt vielleicht den Platz; gewählt bleibt er, oder was jetzt an seiner Stelle steht. */
@@ -447,9 +488,9 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
 
     /** Sammelt die Einträge neu. Auch das Ziel zählt: Ohne Modul wählt es den Build, und damit dessen Plugins. */
     private void update() {
-        GoalEntries.Available known = IdeMaven.goals(null, null, List.of());
-        entries = loaded == null ? new GoalEntries(known, memory.lists()) : loaded.entries(targets.current(), memory.lists());
-        rows = new GoalSearch(entries, known.phases(), loaded != null);
+        GoalEntries.Available available = loaded == null ? IdeMaven.goals(null, null, List.of()) : loaded.available(targets.current());
+        entries = new GoalEntries(available, memory.lists());
+        rows = new GoalSearch(available, entries, loaded != null);
         refill();
     }
 

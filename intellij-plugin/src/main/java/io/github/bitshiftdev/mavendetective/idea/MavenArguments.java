@@ -83,9 +83,9 @@ final class MavenArguments {
         return null;
     }
 
-    /** Zeigt Maven damit nur etwas an und beendet sich, ohne etwas zu bauen ({@code -v}, {@code -h})? */
-    boolean onlyInforms() {
-        return has("-v", "--version", "-h", "--help");
+    /** Kommt Maven ohne Goal aus: Es zeigt nur etwas an ({@code -v}, {@code -h}), oder die Goals stehen in einer Datei? */
+    boolean needsNoGoal() {
+        return has("-v", "--version", "-h", "--help", "-af", "--at-file");
     }
 
     /** Wählt der Befehl selbst Module ({@code -pl}, {@code --projects})? */

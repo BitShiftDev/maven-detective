@@ -35,6 +35,15 @@ final class GoalPlugins {
         }
     }
 
+    /** {@code präfix:goal} aller Goals, jedes einmal, auch wenn es mehrere Versionen des Plugins gibt. */
+    @NotNull List<String> goalNames() {
+        Set<String> out = new LinkedHashSet<>();
+        for (GoalEntry goal : goals()) {
+            out.add(goal.name());
+        }
+        return List.copyOf(out);
+    }
+
     @NotNull List<GoalEntry> goals() {
         List<GoalEntry> out = new ArrayList<>();
         for (GoalPlugin p : byCoordinates.values()) {

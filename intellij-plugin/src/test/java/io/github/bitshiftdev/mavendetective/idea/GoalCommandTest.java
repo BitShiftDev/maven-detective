@@ -1,11 +1,15 @@
 package io.github.bitshiftdev.mavendetective.idea;
 
+import com.intellij.execution.RunManager;
+import com.intellij.execution.RunnerAndConfigurationSettings;
 import com.intellij.openapi.ide.CopyPasteManager;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.testFramework.PlatformTestUtil;
 
 import javax.swing.KeyStroke;
 import javax.swing.TransferHandler;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
 import java.awt.datatransfer.StringSelection;
 import java.awt.event.KeyEvent;
 import java.nio.file.Files;
@@ -162,5 +166,105 @@ public class GoalCommandTest extends GoalPluginTestCase {
         type("clean install");
         enter();
         started("Run", "clean", "install", "-pl", ":core", "-o");
+    }
+
+    private void right() {
+        press(GoalPanel.ACCEPT, KeyEvent.CHAR_UNDEFINED);
+    }
+
+    // --- Vervollständigen ---
+
+    public void testUebernehmenUndWeitertippen() throws Exception {
+        install("stamp-maven-plugin", "1.0", "stamp", "set");
+        use("app", "stamp-maven-plugin", "1.0");
+        write(pom(""), Files.readString(pom("")).replace("<profiles>", "<profiles><profile><id>nightly</id></profile>"));
+        sync(7);
+        openIn("app");
+        type("cle");
+        right();
+        assertEquals("clean", panel.search.getText());
+        type(" sta");
+        assertEquals("clean stamp:set, Command", chosen());
+        right();
+        type(" -P");
+        assertEquals("clean stamp:set -Pextra, Turn profile on", chosen());
+        type("!n");
+        down();
+        assertEquals("clean stamp:set -P!nightly, Turn profile off", chosen());
+        right();
+        type(" --off");
+        assertEquals("clean stamp:set -P!nightly --offline, Work offline", chosen());
+        enter();
+        nextRun();
+        List<String> arguments = arguments();
+        assertTrue(arguments.toString(), arguments.containsAll(List.of("clean", SET, "--offline", "!nightly")));
+    }
+
+    /** Enter startet den Vorschlag so, wie er dasteht, auch ohne Übernehmen. */
+    public void testEnterStartetDenVorschlag() throws Exception {
+        sync(7);
+        openIn("core");
+        type("clean ver");
+        assertEquals("clean verify, Command", chosen());
+        assertEquals("mvn clean verify -pl :core -o", shownCommand());
+        enter();
+        started("Run", "clean", "verify", "-pl", ":core", "-o");
+    }
+
+    public void testOptionMitWertLaesstPlatzFuerIhn() throws Exception {
+        sync(7);
+        openIn("core");
+        type("verify --thr");
+        assertEquals("“--threads” needs a value.", reason());
+        enter();
+        right();
+        assertEquals("verify --threads ", panel.search.getText());
+        type("4");
+        enter();
+        started("Run", "verify", "--threads", "4", "-pl", ":core", "-o");
+    }
+
+    /** Mitten im Text bewegt die Taste die Einfügemarke, und eine Run-Konfiguration ist kein Befehl. */
+    public void testUebernehmenNurAmEndeUndNichtFuerRunKonfigurationen() throws Exception {
+        sync(7);
+        RunnerAndConfigurationSettings settings = configuration("verify");
+        settings.setName("Nachtlauf");
+        RunManager.getInstance(getProject()).addConfiguration(settings);
+        openIn("core");
+        type("nacht");
+        right();
+        assertEquals("nacht", panel.search.getText());
+        paintSearch();
+        panel.search.setText("veri");
+        panel.search.setCaretPosition(1);
+        right();
+        assertEquals("veri", panel.search.getText());
+        assertEquals(2, panel.search.getCaretPosition());
+        panel.search.setCaretPosition(4);
+        right();
+        assertEquals("verify", panel.search.getText());
+        assertEquals(6, panel.search.getCaretPosition());
+    }
+
+    public void testOhneEnterKeinProzess() throws Exception {
+        use("app", "stamp-maven-plugin", "1.0");
+        sync(7);
+        openIn("app");
+        type("clean stamp:set -P");
+        right();
+        type(" -Dx=1 verify -");
+        down();
+        tab();
+        settled();
+        assertEquals(List.of(), lines);
+        assertFalse(panel.isDownloading());
+    }
+
+    /** Vorher kennt Swing keine Stelle rechts von der Einfügemarke. */
+    private void paintSearch() {
+        panel.search.setSize(panel.search.getPreferredSize());
+        Graphics2D graphics = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB).createGraphics();
+        panel.search.paint(graphics);
+        graphics.dispose();
     }
 }

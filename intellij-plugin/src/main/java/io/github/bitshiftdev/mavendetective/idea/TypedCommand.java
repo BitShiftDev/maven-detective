@@ -84,6 +84,17 @@ record TypedCommand(@NotNull List<Word> words, boolean open, boolean ended) {
         return out.toString();
     }
 
+    @NotNull TypedCommand withoutLast() {
+        return new TypedCommand(words.subList(0, words.size() - 1), open, true);
+    }
+
+    /** Hängt ein Wort an, so wie man es tippen würde. */
+    @NotNull TypedCommand with(@NotNull String word) {
+        List<Word> out = new ArrayList<>(words);
+        out.addAll(of(word).words());
+        return new TypedCommand(List.copyOf(out), false, false);
+    }
+
     boolean isEmpty() {
         return words.isEmpty();
     }

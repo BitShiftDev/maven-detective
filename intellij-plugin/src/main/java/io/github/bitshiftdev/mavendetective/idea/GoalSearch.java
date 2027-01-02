@@ -7,23 +7,26 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/** Was zu einem Suchtext in der Liste steht: die passenden {@link GoalEntries} und der Text selbst als Befehl. */
+/** Was zu einem Suchtext in der Liste steht: die passenden {@link GoalEntries}, Vorschläge und der Text selbst als Befehl. */
 final class GoalSearch {
 
     private final GoalEntries entries;
     private final Set<String> phases;
+    private final CommandCompletion completion;
     private final boolean loaded;
 
     /** @param loaded ist bekannt, was es gibt? Vorher steht ein angefangenes Wort nicht als Befehl da: Vielleicht passt es ja */
-    GoalSearch(@NotNull GoalEntries entries, @NotNull List<String> phases, boolean loaded) {
+    GoalSearch(@NotNull GoalEntries.Available available, @NotNull GoalEntries entries, boolean loaded) {
         this.entries = entries;
-        this.phases = new HashSet<>(phases);
+        this.phases = new HashSet<>(available.phases());
+        this.completion = new CommandCompletion(available.commonPhases(), available.phases(), entries.plugins().goalNames(),
+                available.profiles());
         this.loaded = loaded;
     }
 
     /**
-     * Ein vollständiger Befehl steht oben, davor nur, was genau so heißt. Sonst kommen zuerst die Einträge, und der Text
-     * selbst steht ganz unten.
+     * Ein vollständiger Befehl steht oben, davor nur, was genau so heißt. Sonst kommen zuerst die Einträge, dann die
+     * Vorschläge, und der Text selbst steht ganz unten.
      */
     @NotNull List<GoalEntries.Hit> find(@NotNull String text) {
         List<GoalEntries.Hit> found = entries.find(text);
@@ -34,12 +37,19 @@ final class GoalSearch {
         GoalEntry.Command command = new GoalEntry.Command(typed);
         List<GoalEntries.Hit> same = new ArrayList<>();
         List<GoalEntries.Hit> others = new ArrayList<>();
+        Set<GoalEntry> known = new HashSet<>();
         boolean listed = false;
         for (GoalEntries.Hit hit : found) {
+            known.add(hit.entry());
             boolean named = isNamed(hit.entry(), text.trim(), typed.text());
             (named ? same : others).add(hit);
             listed |= hit.entry().equals(command)
                     || named && typed.words().size() == 1 && !(hit.entry() instanceof GoalEntry.Unavailable);
+        }
+        for (GoalEntries.Hit suggestion : completion.suggestions(typed)) {
+            if (!known.contains(suggestion.entry())) {
+                others.add(suggestion);
+            }
         }
         List<GoalEntries.Hit> own = listed ? List.of() : List.of(new GoalEntries.Hit(command, GoalEntries.Mark.TYPED, List.of()));
         List<GoalEntries.Hit> out = new ArrayList<>(same);

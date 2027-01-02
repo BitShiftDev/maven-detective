@@ -101,7 +101,7 @@ public final class FavouriteGoals extends ActionGroup implements DumbAware {
             return MavenDetectiveBundle.message("goal.favourite.choose");
         }
         GoalTarget target = targets.current();
-        GoalEntries entries = loaded.entries(target, GoalMemory.Lists.EMPTY);
+        GoalEntries entries = new GoalEntries(loaded.available(target), GoalMemory.Lists.EMPTY);
         // Mehrere sind es nur, wenn die gewählten Module verschiedene Versionen verwenden: Dann gilt die des ersten
         GoalEntry entry = entries.current(goal).get(0);
         if (target != null && entry instanceof GoalEntry.Unavailable unavailable) {

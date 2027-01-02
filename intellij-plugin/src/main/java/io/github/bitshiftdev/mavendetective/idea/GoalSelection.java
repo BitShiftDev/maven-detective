@@ -21,8 +21,7 @@ import java.util.Map;
  */
 record GoalSelection(@NotNull LaunchContext ide, @NotNull List<GoalTarget> targets,
                      @NotNull List<GoalEntry.Configuration> configurations, @NotNull Map<String, ShownRun> runs,
-                     @NotNull List<String> profiles,
-                     @NotNull Map<Path, List<GoalPlugin>> plugins) {
+                     @NotNull List<String> profiles, @NotNull Map<Path, List<GoalPlugin>> plugins) {
 
     /** Liest Modell, Run-Konfigurationen und Beschreibungen der Plugins, nichts davon aus dem Netz. Nicht auf dem EDT aufrufen. */
     static @NotNull GoalSelection load(@NotNull Project project, @NotNull List<VirtualFile> files, @NotNull Cancellation check) {
@@ -40,9 +39,9 @@ record GoalSelection(@NotNull LaunchContext ide, @NotNull List<GoalTarget> targe
                 IdeMaven.goalPlugins(project, modules, check));
     }
 
-    /** Alle Einträge für dieses Ziel; ohne Modul wählt es den Build, und damit dessen Plugins. */
-    @NotNull GoalEntries entries(@Nullable GoalTarget target, @NotNull GoalMemory.Lists memory) {
-        return new GoalEntries(IdeMaven.goals(configurations, plugins(target), profiles), memory);
+    /** Was es für dieses Ziel gibt; ohne Modul wählt es den Build, und damit dessen Plugins. */
+    @NotNull GoalEntries.Available available(@Nullable GoalTarget target) {
+        return IdeMaven.goals(configurations, plugins(target), profiles);
     }
 
     /**

@@ -144,7 +144,7 @@ final class LaunchPlanner {
         boolean nonRecursive = ide.options().nonRecursive() || args.has("-N", "--non-recursive");
         boolean everything = request.target() == LaunchTarget.ROOT || modules.contains(root);
         boolean ownSelection = args.selectsProjects() || args.namesPom();
-        if (args.goals().isEmpty() && !args.onlyInforms() && !args.namesPom() && !hasDefaultGoal(everything, ownSelection)) {
+        if (args.goals().isEmpty() && !args.needsNoGoal() && !args.namesPom() && !hasDefaultGoal(everything, ownSelection)) {
             return new LaunchPlan.Blocked(MavenDetectiveBundle.message("launch.reason.no.goal"));
         }
         ReactorModule start = root;
