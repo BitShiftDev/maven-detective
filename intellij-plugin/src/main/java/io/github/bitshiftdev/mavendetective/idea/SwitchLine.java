@@ -84,7 +84,8 @@ final class SwitchLine extends JPanel {
 
     private static @Nls String profiles(LaunchState state, boolean none, UnaryOperator<String> on, UnaryOperator<String> off) {
         if (state.profiles().isEmpty()) {
-            return none ? MavenDetectiveBundle.message("goal.switch.profiles.none") : MavenDetectiveBundle.message("goal.switch.profiles.maven");
+            return none ? MavenDetectiveBundle.message("goal.switch.profiles.none")
+                    : MavenDetectiveBundle.message("goal.switch.profiles.maven");
         }
         List<String> names = new ArrayList<>();
         state.profiles().forEach((id, active) -> names.add((active ? on : off).apply(id)));
@@ -93,8 +94,10 @@ final class SwitchLine extends JPanel {
 
     private static @Nls String text(LaunchSwitch of, LaunchState state) {
         return switch (of) {
-            case SKIP_TESTS -> state.skipTests() ? MavenDetectiveBundle.message("goal.switch.tests.off") : MavenDetectiveBundle.message("goal.switch.tests.on");
-            case OFFLINE -> state.offline() ? MavenDetectiveBundle.message("goal.switch.offline") : MavenDetectiveBundle.message("goal.switch.online");
+            case SKIP_TESTS -> state.skipTests() ? MavenDetectiveBundle.message("goal.switch.tests.off")
+                    : MavenDetectiveBundle.message("goal.switch.tests.on");
+            case OFFLINE -> state.offline() ? MavenDetectiveBundle.message("goal.switch.offline")
+                    : MavenDetectiveBundle.message("goal.switch.online");
             case UPDATE_SNAPSHOTS -> switch (state.snapshots()) {
                 case NORMAL -> MavenDetectiveBundle.message("goal.switch.snapshots.normal");
                 case UPDATE -> MavenDetectiveBundle.message("goal.switch.snapshots.update");
