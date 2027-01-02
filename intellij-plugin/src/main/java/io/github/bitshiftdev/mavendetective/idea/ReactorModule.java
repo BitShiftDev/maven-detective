@@ -17,7 +17,7 @@ import java.util.List;
 record ReactorModule(@NotNull Path pom, @NotNull String groupId, @NotNull String artifactId, @Nullable String version,
                      boolean defaultGoal, @NotNull List<ReactorModule> modules) {
 
-    private static final String DEFAULT_POM = "pom.xml";
+    static final String DEFAULT_POM = "pom.xml";
 
     ReactorModule(@NotNull Path pom, @NotNull String groupId, @NotNull String artifactId, @Nullable String version,
                   @NotNull List<ReactorModule> modules) {

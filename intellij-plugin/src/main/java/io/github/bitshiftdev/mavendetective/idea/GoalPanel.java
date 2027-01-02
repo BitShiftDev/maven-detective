@@ -16,10 +16,14 @@ import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.ide.CopyPasteManager;
 import com.intellij.openapi.keymap.KeymapUtil;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.ui.popup.JBPopup;
 import com.intellij.openapi.ui.popup.JBPopupFactory;
+import com.intellij.openapi.ui.popup.JBPopupListener;
+import com.intellij.openapi.ui.popup.LightweightWindowEvent;
 import com.intellij.openapi.util.Disposer;
 import com.intellij.openapi.util.SystemInfo;
 import com.intellij.openapi.vfs.VirtualFile;
+import com.intellij.openapi.wm.IdeFocusManager;
 import com.intellij.ui.CollectionListModel;
 import com.intellij.ui.DocumentAdapter;
 import com.intellij.ui.ScrollPaneFactory;
@@ -70,10 +74,13 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Inhalt des Popups „Goal ausführen“: Ziel, Suche, Liste und Tasten. Der Fokus bleibt im Suchfeld, alle Tasten wirken dort.
@@ -94,9 +101,15 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
     static final KeyStroke DEBUG = KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, InputEvent.SHIFT_DOWN_MASK);
     static final KeyStroke NEXT_TARGET = KeyStroke.getKeyStroke(KeyEvent.VK_TAB, 0);
     static final KeyStroke PREVIOUS_TARGET = KeyStroke.getKeyStroke(KeyEvent.VK_TAB, InputEvent.SHIFT_DOWN_MASK);
-    /** Wie das Lesezeichen im Browser. Ctrl und Cmd schreiben kein Zeichen, Alt täte es auf macOS. */
-    static final KeyStroke FAVOURITE = KeyStroke.getKeyStroke(KeyEvent.VK_D,
-            SystemInfo.isMac ? InputEvent.META_DOWN_MASK : InputEvent.CTRL_DOWN_MASK);
+    /** Schreibt kein Zeichen, Alt täte es auf macOS. */
+    private static final int COMMAND = SystemInfo.isMac ? InputEvent.META_DOWN_MASK : InputEvent.CTRL_DOWN_MASK;
+    /** Wie das Lesezeichen im Browser. */
+    static final KeyStroke FAVOURITE = KeyStroke.getKeyStroke(KeyEvent.VK_D, COMMAND);
+    static final Map<LaunchSwitch, KeyStroke> SWITCHES = Map.of(
+            LaunchSwitch.SKIP_TESTS, KeyStroke.getKeyStroke(KeyEvent.VK_T, COMMAND),
+            LaunchSwitch.OFFLINE, KeyStroke.getKeyStroke(KeyEvent.VK_O, COMMAND),
+            LaunchSwitch.UPDATE_SNAPSHOTS, KeyStroke.getKeyStroke(KeyEvent.VK_U, COMMAND));
+    static final KeyStroke PROFILES = KeyStroke.getKeyStroke(KeyEvent.VK_P, COMMAND);
     static final KeyStroke CLOSE = KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0);
     /** Nur am Ende des Textes, sonst bewegt sie wie immer die Einfügemarke. */
     static final KeyStroke ACCEPT = KeyStroke.getKeyStroke(KeyEvent.VK_RIGHT, 0);
@@ -132,12 +145,24 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
         public boolean getScrollableTracksViewportWidth() {
             return true;
         }
+
+        /** Ein Klick, der eine Auswahl über der Liste schließt, startet nicht auch noch die Zeile darunter. */
+        @Override
+        protected void processMouseEvent(MouseEvent e) {
+            if (e.getID() == MouseEvent.MOUSE_PRESSED) {
+                closesChooser = choosing;
+            }
+            if (!closesChooser) {
+                super.processMouseEvent(e);
+            }
+        }
     };
     /** Zeigt das Ziel, solange es eine Wahl gibt, sonst steht es in {@link #targetLabel}. */
     final ActionLink targetLink = new ActionLink("", (ActionListener) e -> chooseTarget());
     private final JBLabel targetLabel = new JBLabel();
     private final CardLayout targetCards = new CardLayout();
     private final JPanel targetHolder = new JPanel(targetCards);
+    final SwitchLine switches = new SwitchLine(this::flip, this::chooseProfiles);
     final JTextArea reason = new JTextArea();
     final JPanel notice = new JPanel(new BorderLayout(JBUI.scale(12), 0));
     final LaunchPreview preview = new LaunchPreview();
@@ -147,7 +172,13 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
     final ActionLink cancelLink = new ActionLink(MavenDetectiveBundle.message("goal.download.cancel"),
             (ActionListener) e -> cancelDownload());
 
+    /** Ist eine Auswahl offen, oder schließt sie das Ereignis, das gerade läuft? */
+    private boolean choosing;
+    /** Hat der letzte Mausdruck eine Auswahl geschlossen? */
+    private boolean closesChooser;
+
     private final GoalTargets targets;
+    private final ChoiceEditor choice = new ChoiceEditor();
     private final GoalMemory memory;
     private GoalEntries entries;
     private GoalSearch rows;
@@ -241,6 +272,7 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
         top.setBorder(JBUI.Borders.empty(10, 12, 8, 12));
         top.add(header);
         top.add(search);
+        top.add(switches);
         return top;
     }
 
@@ -321,10 +353,12 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
         notice.add(cancelLink, BorderLayout.EAST);
         notice.setVisible(false);
 
-        JBLabel keys = new JBLabel(MavenDetectiveBundle.message("goal.keys", text(RUN), text(DEBUG), text(NEXT_TARGET),
-                text(FAVOURITE)));
-        keys.setFont(JBFont.small());
-        keys.setForeground(DetectiveColors.SECONDARY);
+        JPanel keys = new JPanel(new VerticalLayout(JBUI.scale(2)));
+        keys.setOpaque(false);
+        keys.add(keys(MavenDetectiveBundle.message("goal.keys", text(RUN), text(DEBUG), text(NEXT_TARGET), text(FAVOURITE))));
+        keys.add(keys(MavenDetectiveBundle.message("goal.keys.switches", text(SWITCHES.get(LaunchSwitch.SKIP_TESTS)),
+                text(SWITCHES.get(LaunchSwitch.OFFLINE)), text(SWITCHES.get(LaunchSwitch.UPDATE_SNAPSHOTS)),
+                text(PROFILES))));
         keys.setBorder(JBUI.Borders.compound(JBUI.Borders.customLineTop(JBUI.CurrentTheme.Popup.separatorColor()),
                 JBUI.Borders.empty(6, 12)));
 
@@ -336,6 +370,13 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
         bottom.add(state, BorderLayout.CENTER);
         bottom.add(keys, BorderLayout.SOUTH);
         return bottom;
+    }
+
+    private static JBLabel keys(@Nls String text) {
+        JBLabel line = new JBLabel(text);
+        line.setFont(JBFont.small());
+        line.setForeground(DetectiveColors.SECONDARY);
+        return line;
     }
 
     private static String text(KeyStroke key) {
@@ -350,6 +391,8 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
         onKey(NEXT_TARGET, () -> switchTarget(true));
         onKey(PREVIOUS_TARGET, () -> switchTarget(false));
         onKey(FAVOURITE, this::toggleFavourite);
+        SWITCHES.forEach((s, key) -> onKey(key, () -> flip(s)));
+        onKey(PROFILES, this::chooseProfiles);
         onKey(CLOSE, () -> {
             if (isDownloading()) {
                 cancelDownload();
@@ -461,6 +504,9 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
         failed = false;
         targets.load(fresh.targets());
         update();
+        GoalEntry flipped = early == null ? selected() : early.entry();
+        choice.flipEarly(c -> launchState(fresh, flipped, c));
+        showState();
         startEarly();
     }
 
@@ -580,6 +626,7 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
                 })
                 .setSelectedValue(targets.current(), true)
                 .setItemChosenCallback(this::choose)
+                .addListener(new Choosing())
                 .createPopup().show(new RelativePoint(targetLink, underTarget()));
     }
 
@@ -614,30 +661,140 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
         return targets.needsChoice() ? MavenDetectiveBundle.message("goal.target.choose") : MavenDetectiveBundle.message("goal.target.none");
     }
 
-    // ---- Anzeige ---------------------------------------------------------------------------
+    // ---- Schalter --------------------------------------------------------------------------
 
-    private void showState() {
-        boolean secret = selected() instanceof GoalEntry.Command command && command.command().hasSecret();
-        showState(whyNot(), secret ? MavenDetectiveBundle.message("goal.command.secret") : null);
+    private void flip(LaunchSwitch pressed) {
+        GoalSelection on = loaded;
+        if (early != null) {
+            return;
+        }
+        if (on == null) {
+            choice.flipLater(pressed);
+        } else {
+            choice.flip(pressed, c -> launchState(on, selected(), c));
+            showState();
+        }
+    }
+
+    /** Was für diesen Eintrag gilt. Bei einer Run-Konfiguration ist es das, was ein Eintrag ohne eigene Schalter bekäme. */
+    private LaunchState launchState(GoalSelection on, @Nullable GoalEntry entry, LaunchChoice with) {
+        List<String> command = entry instanceof GoalEntry.Command typed ? typed.command().arguments() : List.of();
+        return on.state(command, targets.current(), with);
+    }
+
+    /** Nach dem Schließen hat wieder das Suchfeld den Fokus. Solange noch geladen wird, geschieht nichts: Es gäbe nichts zu wählen. */
+    private void chooseProfiles() {
+        GoalSelection on = loaded;
+        if (on == null || early != null) {
+            return;
+        }
+        GoalEntry entry = selected();
+        JBPopup[] self = {null};
+        ProfileChooser chooser = new ProfileChooser(profiles(on, launchState(on, entry, choice.choice())),
+                id -> launchState(on, entry, choice.choice()).profile(id), (id, wanted) -> {
+                    choice.choose(id, wanted, c -> launchState(on, entry, c));
+                    showState();
+                }, () -> self[0].cancel());
+        self[0] = JBPopupFactory.getInstance().createComponentPopupBuilder(chooser, chooser.list)
+                .setProject(project)
+                .setRequestFocus(true)
+                .setCancelOnClickOutside(true)
+                .setCancelKeyEnabled(false)   // Esc beendet zuerst die Suche in der Liste
+                .addListener(new Choosing())
+                .createPopup();
+        Disposer.register(this, self[0]);
+        self[0].show(new RelativePoint(switches.profiles, new Point(0, switches.profiles.getHeight())));
+    }
+
+    /** Hört einer Auswahl über dem Popup zu; danach hat wieder das Suchfeld den Fokus. */
+    private final class Choosing implements JBPopupListener {
+
+        Choosing() {
+            choosing = true;
+        }
+
+        @Override
+        public void onClosed(@NotNull LightweightWindowEvent event) {
+            if (!disposed) {
+                IdeFocusManager.getInstance(project).requestFocus(search, true);
+                ApplicationManager.getApplication().invokeLater(() -> choosing = false, ModalityState.any(), o -> disposed);
+            }
+        }
+    }
+
+    /** Was die IDE kennt, danach, was nur im Befehl oder in der Wahl steht. */
+    private List<String> profiles(GoalSelection on, LaunchState state) {
+        Set<String> out = new LinkedHashSet<>(on.profiles().all());
+        for (String id : state.profiles().keySet()) {
+            out.add(EffectiveCommand.profileId(id));
+        }
+        out.addAll(choice.choice().profiles().keySet());
+        return new ArrayList<>(out);
     }
 
     /**
-     * @param why  warum nichts startet; steht an der Stelle des Befehls
-     * @param note Hinweis zu dem, was startet
+     * Hinweise zu dem, was startet.
+     *
+     * @param plan {@code null}: Der gewählte Eintrag hat keinen
      */
-    private void showState(@Nls @Nullable String why, @Nls @Nullable String note) {
+    private List<@Nls String> notes(@Nullable LaunchState state, @Nullable LaunchPlan.Ready plan) {
+        List<String> out = new ArrayList<>();
+        GoalEntry entry = selected();
+        if (entry instanceof GoalEntry.Configuration) {
+            out.add(MavenDetectiveBundle.message("goal.switch.saved"));
+        } else if (state != null) {
+            for (String option : state.fixed()) {
+                out.add(MavenDetectiveBundle.message("goal.switch.fixed", option));
+            }
+            List<String> unknown = loaded == null ? List.of() : state.unknownProfiles(loaded.profiles().all());
+            if (!unknown.isEmpty()) {
+                out.add(MavenDetectiveBundle.message("goal.switch.profile.unknown", String.join(", ", unknown)));
+            }
+            List<String> missing = loaded == null || plan == null ? List.of() : loaded.missingProfiles(plan);
+            if (!missing.isEmpty()) {
+                out.add(MavenDetectiveBundle.message("goal.switch.profile.missing", String.join(", ", missing)));
+            }
+            List<String> optional = state.optionalProfiles();
+            if (!optional.isEmpty()) {
+                out.add(MavenDetectiveBundle.message("goal.switch.profile.optional", String.join(", ", optional)));
+            }
+        }
+        if (entry instanceof GoalEntry.Command command && command.command().hasSecret()) {
+            out.add(MavenDetectiveBundle.message("goal.command.secret"));
+        }
+        return out;
+    }
+
+    // ---- Anzeige ---------------------------------------------------------------------------
+
+    private void showState() {
+        showState(whyNot(), null);
+    }
+
+    /**
+     * @param why   warum nichts startet; steht an der Stelle des Befehls
+     * @param first Hinweis vor allen anderen
+     */
+    private void showState(@Nls @Nullable String why, @Nls @Nullable String first) {
         String target = targetText();
-        boolean choice = targets.options().size() > 1;
+        boolean several = targets.options().size() > 1;
         targetLink.setText(target);
         targetLink.setToolTipText(target);
         targetLabel.setText(target);
         targetLabel.setToolTipText(target);
-        targetCards.show(targetHolder, choice ? LINK : LABEL);
+        targetCards.show(targetHolder, several ? LINK : LABEL);
+        LaunchState launch = loaded == null ? null : launchState(loaded, selected(), choice.choice());
+        switches.show(launch, loaded != null && loaded.profiles().all().isEmpty());
+        LaunchPlan.Ready plan = readyPlan();
+        List<String> notes = notes(launch, plan);
+        if (first != null) {
+            notes.add(0, first);
+        }
         int before = state.getPreferredSize().height;
         reason.setText(why == null ? "" : why);
         notice.setVisible(why != null);
         preview.setVisible(why == null);
-        preview.show(why == null ? shownRun() : null, projectFolder(), note);
+        preview.show(why == null ? shownRun(plan) : null, projectFolder(), why == null ? notes : List.of());
         cancelLink.setVisible(isDownloading());
         notice.setOpaque(!isDownloading());   // farbig ist nur, was den Nutzer aufhält
         // Der Grund nimmt der Liste Platz weg, die Auswahl soll trotzdem zu sehen sein. Ohne Breite bräche er nach
@@ -658,14 +815,18 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
         return path == null ? null : Path.of(path);
     }
 
-    /** {@code null}: Der gewählte Eintrag startet nichts, oder es ist noch nicht bekannt. */
-    private @Nullable ShownRun shownRun() {
+    /** {@code null}: Der gewählte Eintrag startet so nicht, es ist noch nicht bekannt, oder er ist eine Run-Konfiguration. */
+    private @Nullable LaunchPlan.Ready readyPlan() {
         GoalEntry entry = selected();
-        if (entry instanceof GoalEntry.Configuration configuration) {
+        return entry != null && loaded != null && canPlan(entry) && plan(entry, loaded) instanceof LaunchPlan.Ready ready ? ready : null;
+    }
+
+    /** {@code null}: Der gewählte Eintrag startet nichts, oder es ist noch nicht bekannt. */
+    private @Nullable ShownRun shownRun(@Nullable LaunchPlan.Ready plan) {
+        if (selected() instanceof GoalEntry.Configuration configuration) {
             return configurations.get(configuration.id());
         }
-        return entry != null && canPlan(entry) && plan(entry, loaded) instanceof LaunchPlan.Ready ready
-                ? new ShownRun(ready.command(), ready.directory()) : null;
+        return plan == null ? null : new ShownRun(plan.command(), plan.directory());
     }
 
     /** Der Fokus bleibt im Suchfeld: Was sonst im Popup gilt, erfährt ein Screenreader nur von dort. */
@@ -673,7 +834,8 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
         GoalEntries.Hit hit = list.getSelectedValue();
         String what = hit == null ? list.getEmptyText().getText() : GoalRenderer.spoken(hit);
         String rest = why == null ? preview.spoken() : why;
-        String text = what + ". " + target + (rest == null ? "" : ". " + rest);
+        String set = switches.spoken();
+        String text = what + ". " + target + (set == null ? "" : ". " + set) + (rest == null ? "" : ". " + rest);
         if (!text.equals(search.getAccessibleContext().getAccessibleDescription())) {
             search.getAccessibleContext().setAccessibleDescription(text);
             if (isShowing() && AccessibleAnnouncerUtil.isAnnouncingAvailable()) {
@@ -718,7 +880,8 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
     }
 
     private LaunchPlan plan(GoalEntry entry, GoalSelection on) {
-        return LaunchPlanner.plan(entry, targets.current(), entries.plugins(), on.ide().withEditor(editorClass));
+        LaunchRequest request = LaunchRequest.of(entry, targets.current(), entries.plugins()).with(choice.choice());
+        return LaunchPlanner.plan(entry, request, on.ide().withEditor(editorClass));
     }
 
     // ---- Start -----------------------------------------------------------------------------

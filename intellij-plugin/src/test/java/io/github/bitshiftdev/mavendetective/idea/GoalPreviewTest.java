@@ -141,7 +141,7 @@ public class GoalPreviewTest extends GoalPluginTestCase {
         assertFalse(popup.isDisposed());
         assertEquals(List.of(), lines);
         assertEquals("mvn clean deploy", shownCommand());
-        assertEquals("The run configuration has just changed. Press Enter again to start it like this.", panel.preview.hint.getText());
+        assertEquals("The run configuration has just changed. Press Enter again to start it like this.", panel.preview.notes().get(0));
         assertEquals("mvn clean deploy", startAsShown());
     }
 
