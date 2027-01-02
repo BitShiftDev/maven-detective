@@ -112,7 +112,9 @@ public final class FavouriteGoals extends ActionGroup implements DumbAware {
         }
         LaunchPlan plan = MavenLauncher.plan(project, LaunchRequest.of(entry, target, entries.plugins()), caret);
         if (plan instanceof LaunchPlan.Ready ready) {
-            MavenLauncher.start(project, ready, DefaultRunExecutor.getRunExecutorInstance());
+            // Einen Favoriten mit Geheimnis gibt es nicht, der Eintrag lässt sich also merken
+            GoalRun run = new GoalRun(goal, ProjectGoals.paths(project).scope(target, loaded.ide()));
+            MavenLauncher.start(project, ready, DefaultRunExecutor.getRunExecutorInstance(), run);
             return null;
         }
         return ((LaunchPlan.Blocked) plan).reason();

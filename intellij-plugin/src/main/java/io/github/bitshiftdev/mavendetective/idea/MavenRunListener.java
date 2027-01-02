@@ -1,6 +1,7 @@
 package io.github.bitshiftdev.mavendetective.idea;
 
 import com.intellij.execution.ExecutionListener;
+import com.intellij.execution.configurations.RunConfiguration;
 import com.intellij.execution.process.ProcessEvent;
 import com.intellij.execution.process.ProcessHandler;
 import com.intellij.execution.process.ProcessListener;
@@ -9,6 +10,7 @@ import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.Key;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -64,14 +66,17 @@ public final class MavenRunListener implements ExecutionListener {
         final ExecutionEnvironment env;
         /** Beim Start gelesen: Die Run-Konfiguration kann sich bis zum Ende ändern. */
         final IdeMaven.StartedRun started;
+        /** Dafür zählt das Ergebnis; {@code null}: Es wird nicht gemerkt. */
+        final @Nullable GoalRun goal;
         final long startedAt = System.currentTimeMillis();
         final StringBuilder log = new StringBuilder();
         volatile boolean destroyed;
         volatile boolean done;
 
-        Run(ExecutionEnvironment env, IdeMaven.StartedRun started) {
+        Run(ExecutionEnvironment env, IdeMaven.StartedRun started, @Nullable GoalRun goal) {
             this.env = env;
             this.started = started;
+            this.goal = goal;
         }
 
         String text() {
@@ -93,7 +98,8 @@ public final class MavenRunListener implements ExecutionListener {
         }
         LOG.info("Maven Detective: Maven-Lauf gestartet (" + env.getRunProfile().getName() + ", Handler "
                 + handler.getClass().getSimpleName() + ")");
-        Run run = new Run(env, IdeMaven.started(project, IdeMaven.mavenConfiguration(env), handler));
+        RunConfiguration configuration = IdeMaven.mavenConfiguration(env);
+        Run run = new Run(env, IdeMaven.started(project, configuration, handler), IdeMaven.goalRun(project, configuration));
         runs.put(handler, run);
         BuildDoctorService.getInstance(project).runStarted(env);
         handler.addProcessListener(new ProcessListener() {
@@ -173,6 +179,9 @@ public final class MavenRunListener implements ExecutionListener {
         if (userAborted(run.destroyed, exitCode)) {
             service.runAborted(run.env);
             return;
+        }
+        if (run.goal != null) {
+            ProjectGoals.results(project).finished(new GoalResults.Result(run.goal, exitCode == 0, duration));
         }
         if (exitCode == 0) {
             service.recordGreen(run.env, run.started, duration);

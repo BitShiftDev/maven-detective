@@ -15,10 +15,11 @@ import com.intellij.util.xmlb.annotations.XCollection;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Legt das {@link GoalMemory} eines Projekts in dessen Workspace ab: für jeden Nutzer seines, nicht in Git. */
+/** Legt ab, was sich ein Projekt zu seinen Goals merkt, in dessen Workspace: für jeden Nutzer seines, nicht in Git. */
 @Service(Service.Level.PROJECT)
 @State(name = "MavenDetectiveGoals", storages = @Storage(StoragePathMacros.WORKSPACE_FILE))
 final class ProjectGoals implements PersistentStateComponent<ProjectGoals.Stored> {
@@ -29,6 +30,9 @@ final class ProjectGoals implements PersistentStateComponent<ProjectGoals.Stored
         public List<Goal> favourites = new ArrayList<>();
         @XCollection(style = XCollection.Style.v2)
         public List<Goal> recent = new ArrayList<>();
+        /** Das neueste zuerst. */
+        @XCollection(style = XCollection.Style.v2)
+        public List<StoredResult> results = new ArrayList<>();
     }
 
     /** Ein {@link SavedGoal}. */
@@ -40,12 +44,45 @@ final class ProjectGoals implements PersistentStateComponent<ProjectGoals.Stored
         public String value;
         @Attribute
         public String name;
+
+        static @NotNull Goal of(@NotNull SavedGoal goal) {
+            Goal out = new Goal();
+            out.kind = goal.kind().name();
+            out.value = goal.value();
+            out.name = goal.name();
+            return out;
+        }
+
+        /** {@code null}: unvollständig, oder eine Art, die erst eine neuere Version kennt. */
+        @Nullable SavedGoal saved() {
+            for (SavedGoal.Kind k : SavedGoal.Kind.values()) {
+                if (k.name().equals(kind) && value != null) {
+                    return new SavedGoal(k, value, name == null ? value : name);
+                }
+            }
+            return null;
+        }
     }
 
     private final GoalMemory memory = new GoalMemory();
+    private final GoalResults results = new GoalResults();
 
+    private static @NotNull ProjectGoals in(@NotNull Project project) {
+        return project.getService(ProjectGoals.class);
+    }
+
+    /** Favoriten und zuletzt benutzte. */
     static @NotNull GoalMemory of(@NotNull Project project) {
-        return project.getService(ProjectGoals.class).memory;
+        return in(project).memory;
+    }
+
+    static @NotNull GoalResults results(@NotNull Project project) {
+        return in(project).results;
+    }
+
+    static @NotNull ProjectPaths paths(@NotNull Project project) {
+        String base = project.getBasePath();
+        return new ProjectPaths(base == null ? null : Path.of(base));
     }
 
     @Override
@@ -54,22 +91,29 @@ final class ProjectGoals implements PersistentStateComponent<ProjectGoals.Stored
         Stored out = new Stored();
         out.favourites = stored(lists.favourites());
         out.recent = stored(lists.recent());
+        for (GoalResults.Result r : results.all()) {
+            out.results.add(StoredResult.of(r));
+        }
         return out;
     }
 
     @Override
     public void loadState(@NotNull Stored state) {
         memory.replace(new GoalMemory.Lists(saved(state.favourites), saved(state.recent)));
+        List<GoalResults.Result> known = new ArrayList<>();
+        for (StoredResult r : state.results) {
+            GoalResults.Result result = r.result();
+            if (result != null) {
+                known.add(result);
+            }
+        }
+        results.replace(known);
     }
 
     private static List<Goal> stored(List<SavedGoal> goals) {
         List<Goal> out = new ArrayList<>();
         for (SavedGoal g : goals) {
-            Goal goal = new Goal();
-            goal.kind = g.kind().name();
-            goal.value = g.value();
-            goal.name = g.name();
-            out.add(goal);
+            out.add(Goal.of(g));
         }
         return out;
     }
@@ -77,22 +121,12 @@ final class ProjectGoals implements PersistentStateComponent<ProjectGoals.Stored
     private static List<SavedGoal> saved(List<Goal> goals) {
         List<SavedGoal> out = new ArrayList<>();
         for (Goal g : goals) {
-            SavedGoal.Kind kind = kind(g.kind);
-            if (kind != null && g.value != null) {
-                out.add(new SavedGoal(kind, g.value, g.name == null ? g.value : g.name));
+            SavedGoal goal = g.saved();
+            if (goal != null) {
+                out.add(goal);
             }
         }
         return out;
-    }
-
-    /** {@code null}: eine Art, die erst eine neuere Version kennt. */
-    private static SavedGoal.@Nullable Kind kind(@Nullable String name) {
-        for (SavedGoal.Kind k : SavedGoal.Kind.values()) {
-            if (k.name().equals(name)) {
-                return k;
-            }
-        }
-        return null;
     }
 
     /** Hält Einträge für Run-Konfigurationen aktuell, auch wenn das Popup nie offen war. */
@@ -108,7 +142,10 @@ final class ProjectGoals implements PersistentStateComponent<ProjectGoals.Stored
         @Override
         public void runConfigurationChanged(@NotNull RunnerAndConfigurationSettings settings, @Nullable String existingId) {
             if (existingId != null && !existingId.equals(settings.getUniqueID())) {
-                of(project).renamed(SavedGoal.configuration(existingId, ""), SavedGoal.configuration(settings.getUniqueID(), settings.getName()));
+                SavedGoal before = SavedGoal.configuration(existingId, "");
+                SavedGoal after = SavedGoal.configuration(settings.getUniqueID(), settings.getName());
+                of(project).renamed(before, after);
+                results(project).renamed(before, after);
             }
         }
 
@@ -124,6 +161,7 @@ final class ProjectGoals implements PersistentStateComponent<ProjectGoals.Stored
                 ApplicationManager.getApplication().invokeLater(() -> {
                     if (IdeMaven.savedConfiguration(project, gone.value()) == null) {
                         of(project).forget(gone);
+                        results(project).forget(gone);
                     }
                 }, project.getDisposed());
             }

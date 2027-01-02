@@ -35,10 +35,11 @@ final class MavenLauncher {
      * Startet den Plan über eine vorübergehende Run-Konfiguration. Aufruf von jedem Thread aus.
      *
      * @param executor „Run“ oder „Debug“
+     * @param goal     dafür zählt das Ergebnis; {@code null}: Es wird nicht gemerkt
      * @return {@code false}: nicht gestartet, der Nutzer hat eine Meldung bekommen. Scheitert erst der Prozess, meldet
      *         das die Plattform wie bei jeder Run-Konfiguration
      */
-    static boolean start(@NotNull Project project, @NotNull LaunchPlan.Ready plan, @NotNull Executor executor) {
-        return IdeMaven.start(project, plan, executor);
+    static boolean start(@NotNull Project project, @NotNull LaunchPlan.Ready plan, @NotNull Executor executor, @Nullable GoalRun goal) {
+        return IdeMaven.start(project, plan, executor, goal);
     }
 }

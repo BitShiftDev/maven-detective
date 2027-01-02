@@ -180,6 +180,10 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
     private final GoalTargets targets;
     private final ChoiceEditor choice = new ChoiceEditor();
     private final GoalMemory memory;
+    private final GoalResults results;
+    private final ProjectPaths paths;
+    /** Module des gewählten Ziels; {@code null}: noch nicht bekannt. */
+    private @Nullable GoalRun.Scope scope;
     private GoalEntries entries;
     private GoalSearch rows;
     /** Was die gespeicherten Run-Konfigurationen starten, Schlüssel ist ihre Kennung. */
@@ -217,6 +221,8 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
         this.close = close;
         this.targets = new GoalTargets(start);
         this.memory = ProjectGoals.of(project);
+        this.results = ProjectGoals.results(project);
+        this.paths = ProjectGoals.paths(project);
         Disposer.register(this, loading);
         Disposer.register(this, readingClass);
         Disposer.register(this, downloading);
@@ -234,6 +240,18 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
                 ApplicationManager.getApplication().invokeLater(this::load, ModalityState.any(), o -> disposed);
             }
         });
+        BuildDoctorService.getInstance(project).addListener(new BuildDoctorService.Listener() {
+            @Override
+            public void resultChanged(BuildDoctorService.Result result) {
+            }
+
+            /** Auch ein Lauf von vorhin kann enden, solange das Popup offen ist. */
+            @Override
+            public void runningChanged() {
+                list.repaint();
+                announce(targetLink.getText(), notice.isVisible() ? reason.getText() : null);
+            }
+        }, this);
     }
 
     // ---- Aufbau ----------------------------------------------------------------------------
@@ -305,7 +323,7 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
         list.setFocusable(false);
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         list.setBackground(JBUI.CurrentTheme.Popup.BACKGROUND);
-        GoalRenderer renderer = new GoalRenderer();
+        GoalRenderer renderer = new GoalRenderer(this::lastResult);
         list.setCellRenderer(renderer);
         // Sonst mäße die Liste bei jedem Tastendruck alle Zeilen; so breit wie das Popup sind sie ohnehin
         list.setFixedCellHeight(renderer.rowHeight());
@@ -556,7 +574,27 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
         GoalEntries.Available available = loaded == null ? IdeMaven.goals(null, null, List.of()) : loaded.available(targets.current());
         entries = new GoalEntries(available, memory.lists());
         rows = new GoalSearch(available, entries, loaded != null);
+        GoalTarget target = targets.current();
+        scope = loaded == null || target == null ? null : paths.scope(target, loaded.ide());
         refill();
+    }
+
+    /** Wofür das Ergebnis dieses Eintrags gilt; {@code null}: Das Projekt merkt es sich nicht, oder das Ziel fehlt noch. */
+    private @Nullable GoalRun goalRun(GoalEntry entry) {
+        SavedGoal saved = entry.saved();
+        if (saved == null) {
+            return null;
+        }
+        if (entry instanceof GoalEntry.Configuration) {
+            return GoalRun.configuration(saved);
+        }
+        return scope == null ? null : new GoalRun(saved, scope);
+    }
+
+    /** Wie der Eintrag für das gewählte Ziel zuletzt ausging; {@code null}: nicht bekannt. */
+    @Nullable GoalResults.Result lastResult(@NotNull GoalEntry entry) {
+        GoalRun run = goalRun(entry);
+        return run == null ? null : results.of(run);
     }
 
     /** Liste zum Suchtext; gewählt ist der beste Treffer, außer der Nutzer hat selbst gewählt. */
@@ -832,7 +870,7 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
     /** Der Fokus bleibt im Suchfeld: Was sonst im Popup gilt, erfährt ein Screenreader nur von dort. */
     private void announce(String target, @Nullable String why) {
         GoalEntries.Hit hit = list.getSelectedValue();
-        String what = hit == null ? list.getEmptyText().getText() : GoalRenderer.spoken(hit);
+        String what = hit == null ? list.getEmptyText().getText() : GoalRenderer.spoken(hit, lastResult(hit.entry()));
         String rest = why == null ? preview.spoken() : why;
         String set = switches.spoken();
         String text = what + ". " + target + (set == null ? "" : ". " + set) + (rest == null ? "" : ". " + rest);
@@ -919,7 +957,8 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
             if (saved != null) {
                 memory.used(saved);
             }
-            closeAndThen(() -> MavenLauncher.start(project, ready, executor));
+            GoalRun run = goalRun(entry);
+            closeAndThen(() -> MavenLauncher.start(project, ready, executor, run));
         }
     }
 
