@@ -41,15 +41,34 @@ final class MavenArguments {
         return false;
     }
 
+    /** Nimmt einen Schalter heraus, auch aus mehreren in einem Wort ({@code -oB}). */
+    void remove(@NotNull MavenOption flag) {
+        List<String> kept = new ArrayList<>();
+        for (int i = 0; i < args.size(); i++) {
+            String a = args.get(i);
+            MavenOption option = MavenOption.named(a);
+            List<String> flags = MavenOption.flagsIn(a);
+            if (option != null && option.takesValue() && i + 1 < args.size()) {
+                kept.add(a);
+                kept.add(args.get(++i));
+            } else if (flags.contains(flag.flag())) {
+                String rest = a.replace(flag.flag().substring(1), "");
+                if (rest.length() > 1) {
+                    kept.add(rest);
+                }
+            } else if (!flag.is(a)) {
+                kept.add(a);
+            }
+        }
+        args.clear();
+        args.addAll(kept);
+    }
+
     /** Hängt {@code flag} an, wenn es weder so noch als {@code longForm} schon da steht. */
     void addOnce(@NotNull String flag, @NotNull String longForm) {
         if (!has(flag, longForm)) {
             args.add(flag);
         }
-    }
-
-    void remove(@NotNull String... names) {
-        args.removeAll(List.of(names));
     }
 
     /** Stellen der Goals und Phasen, also von allem, was weder Option noch deren Wert ist. */
@@ -95,7 +114,7 @@ final class MavenArguments {
     /** Steht die Option da, kurz oder lang, mit dem Wert daran oder dahinter? */
     boolean names(@NotNull MavenOption wanted) {
         for (int i = 0; i < args.size(); i++) {
-            if (wanted.is(args.get(i))) {
+            if (wanted.is(args.get(i)) || MavenOption.flagsIn(args.get(i)).contains(wanted.flag())) {
                 return true;
             }
             MavenOption option = MavenOption.named(args.get(i));
@@ -151,13 +170,14 @@ final class MavenArguments {
         List<String> options = new ArrayList<>();
         for (int i = 0; i < args.size(); i++) {
             String a = args.get(i);
-            if (a.equals("-P") || a.equals("--activate-profiles")) {
-                options.add(a);
+            MavenOption option = MavenOption.named(a.startsWith("--") ? a : "-" + a);
+            if (a.equals(MavenOption.PROFILES.flag()) || option == MavenOption.PROFILES) {
                 if (i + 1 < args.size()) {
-                    options.add(args.get(++i));
+                    options.add(MavenOption.PROFILES.flag() + args.get(++i));
                 }
-            } else if (a.startsWith("-P") || a.startsWith("--activate-profiles=")) {
-                options.add(a);
+            } else if (MavenOption.PROFILES.is(a)) {
+                int assigned = a.indexOf('=');   // auch „-P=ci“; in einem Namen steht es nicht
+                options.add(MavenOption.PROFILES.flag() + a.substring(assigned < 0 ? 2 : assigned + 1));
             } else {
                 kept.add(a);
             }

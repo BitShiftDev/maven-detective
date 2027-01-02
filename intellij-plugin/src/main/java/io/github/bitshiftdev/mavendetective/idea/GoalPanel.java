@@ -718,7 +718,7 @@ final class GoalPanel extends JPanel implements UiDataProvider, Disposable {
     }
 
     private LaunchPlan plan(GoalEntry entry, GoalSelection on) {
-        return LaunchPlanner.plan(entry, targets.current(), entries.plugins(), on.ide().withEditor(editorClass));
+        return LaunchPlanner.plan(entry, LaunchRequest.of(entry, targets.current(), entries.plugins()), on.ide().withEditor(editorClass));
     }
 
     // ---- Start -----------------------------------------------------------------------------

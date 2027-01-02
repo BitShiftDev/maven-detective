@@ -5,7 +5,9 @@ import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -106,6 +108,25 @@ enum MavenOption {
             return option == this;
         }
         return takesValue && flag != null && flag.length() == 2 && argument.startsWith(flag);
+    }
+
+    /**
+     * Schalter, die zusammen in einem Wort stehen: {@code -oB} ist für Maven {@code -o -B}. Leer, wenn das Wort etwas
+     * anderes ist, auch ein einzelner Schalter.
+     */
+    static @NotNull List<String> flagsIn(@NotNull String argument) {
+        if (argument.length() < 3 || argument.charAt(0) != '-' || withValue(argument) != null) {
+            return List.of();
+        }
+        List<String> out = new ArrayList<>();
+        for (char c : argument.substring(1).toCharArray()) {
+            MavenOption option = named("-" + c);
+            if (option == null || option.takesValue) {
+                return List.of();
+            }
+            out.add("-" + c);
+        }
+        return out;
     }
 
     /** Die Option vor einem {@code =} oder allein, lang auch mit einem Strich; {@code null}: keine bekannte. */

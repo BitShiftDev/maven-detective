@@ -6,7 +6,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -23,10 +22,6 @@ import java.util.Set;
  */
 final class LaunchPlanner {
 
-    private static final String SKIP_TESTS = "skipTests";
-    /** Überspringt auch das Kompilieren der Tests; ein „Tests laufen“ gilt auch dagegen. */
-    private static final String SKIP_TEST_COMPILE = "maven.test.skip";
-
     /** Längste Zeile, die {@code cmd.exe} annimmt. */
     static final int MAX_WINDOWS_LINE = 8191;
     /**
@@ -40,6 +35,9 @@ final class LaunchPlanner {
     private final ReactorModule root;
     private final ModuleSelectors selectors;
     private final List<ReactorModule> modules;
+    /** Der Befehl, wie ihn der Nutzer will; alles Weitere kommt in {@link #args} dazu. */
+    private final MavenArguments typed;
+    private final EffectiveCommand effective;
     private final MavenArguments args;
 
     private LaunchPlanner(LaunchRequest request, LaunchContext ide, ReactorModule root, List<ReactorModule> modules,
@@ -49,7 +47,9 @@ final class LaunchPlanner {
         this.root = root;
         this.selectors = new ModuleSelectors(root);
         this.modules = modules;
-        this.args = new MavenArguments(command);
+        this.typed = new MavenArguments(command);
+        this.effective = new EffectiveCommand(command, ide, ide.mavenConfig(root), new LaunchChoice(request.switches(), request.profiles()));
+        this.args = effective.args();
     }
 
     static @NotNull LaunchPlan plan(@NotNull LaunchRequest request, @NotNull LaunchContext ide) {
@@ -123,24 +123,22 @@ final class LaunchPlanner {
     /**
      * Plan für einen Eintrag des Popups oder einen Favoriten.
      *
-     * @param target  {@code null}: Die IDE hat noch kein Ziel
-     * @param plugins Plugins der gewählten Module
+     * @param request aus {@link LaunchRequest#of}
      */
-    static @NotNull LaunchPlan plan(@NotNull GoalEntry entry, @Nullable GoalTarget target, @NotNull GoalPlugins plugins,
-                                    @NotNull LaunchContext ide) {
+    static @NotNull LaunchPlan plan(@NotNull GoalEntry entry, @NotNull LaunchRequest request, @NotNull LaunchContext ide) {
         if (entry instanceof GoalEntry.Command command && command.command().open()) {
             return new LaunchPlan.Blocked(MavenDetectiveBundle.message("launch.reason.quote"));
         }
-        return plan(LaunchRequest.of(entry, target, plugins), ide);
+        return plan(request, ide);
     }
 
     private LaunchPlan plan() {
-        String incomplete = args.optionWithoutValue();
+        String incomplete = typed.optionWithoutValue();
         if (incomplete != null) {
             return new LaunchPlan.Blocked(MavenDetectiveBundle.message("launch.reason.option.value", incomplete));
         }
-        String title = request.title() != null ? request.title() : new RunCommand("").args(args.list()).toString().trim();
-        Map<String, Boolean> profiles = profiles(ide.importProfiles(), args.takeProfiles(), request.profiles());
+        String title = request.title() != null ? request.title() : new RunCommand("").args(typed.list()).toString().trim();
+        Map<String, Boolean> profiles = effective.profiles();
         boolean nonRecursive = ide.options().nonRecursive() || args.has("-N", "--non-recursive");
         boolean everything = request.target() == LaunchTarget.ROOT || modules.contains(root);
         boolean ownSelection = args.selectsProjects() || args.namesPom();
@@ -159,7 +157,8 @@ final class LaunchPlanner {
             args.add("-pl", String.join(",", selection()));
             addNeighbours();
         }
-        MavenOptions options = ide.options().withoutPlanned(addSwitches());
+        effective.addSwitches();
+        MavenOptions options = ide.options().withoutPlanned(effective.properties());
         if (args.names(MavenOption.THREADS)) {
             options = options.withoutThreads();
         }
@@ -209,69 +208,6 @@ final class LaunchPlanner {
             }
         }
         return out;
-    }
-
-    /**
-     * Jedes Profil einmal, spätere Angaben gewinnen: Steht es zweimal mit verschiedenem Zustand da, entscheiden
-     * Maven 3 und 4 verschieden.
-     */
-    private static Map<String, Boolean> profiles(Map<String, Boolean> imported, Map<String, Boolean> command,
-                                                 Map<String, Boolean> chosen) {
-        Map<String, Boolean> out = new LinkedHashMap<>();
-        for (Map<String, Boolean> source : List.of(imported, command, chosen)) {
-            source.forEach((id, on) -> {
-                out.keySet().removeIf(known -> !known.equals(id) && profileId(known).equals(profileId(id)));
-                out.put(id, on);
-            });
-        }
-        return out;
-    }
-
-    /** Ohne das {@code ?}, mit dem ein Profil fehlen darf ({@code -P?ci}). */
-    private static String profileId(String profile) {
-        return profile.startsWith("?") ? profile.substring(1) : profile;
-    }
-
-    /** Schreibt die Schalter in den Befehl und liefert die {@code -D} des Runners, die daneben gelten. */
-    private Map<String, String> addSwitches() {
-        MavenOptions configured = ide.options();
-        Map<String, String> properties = new LinkedHashMap<>(configured.properties());
-        properties.keySet().removeIf(name -> args.property(name) != null);
-        LaunchSwitches.State skip = request.switches().skipTests();
-        if (skip == LaunchSwitches.State.OFF) {
-            args.removeProperty(SKIP_TESTS);
-            args.removeProperty(SKIP_TEST_COMPILE);
-            properties.keySet().removeAll(List.of(SKIP_TESTS, SKIP_TEST_COMPILE));
-        } else if (skip == LaunchSwitches.State.ON) {
-            properties.remove(SKIP_TESTS);
-            if (!"true".equals(args.property(SKIP_TESTS))) {
-                args.removeProperty(SKIP_TESTS);
-                args.add("-D" + SKIP_TESTS);
-            }
-        } else if (configured.skipTests() && args.property(SKIP_TESTS) == null) {
-            args.add("-D" + SKIP_TESTS);
-        }
-        addSwitch(request.switches().offline(), configured.offline(), "-o", "--offline");
-        if (request.switches().updateSnapshots() == LaunchSwitches.State.ON) {
-            args.remove("-nsu", "--no-snapshot-updates");
-        }
-        addSwitch(request.switches().updateSnapshots(), configured.updateSnapshots(), "-U", "--update-snapshots");
-        if (!configured.failure().isEmpty()
-                && !args.has("-ff", "--fail-fast", "-fae", "--fail-at-end", "-fn", "--fail-never")) {
-            args.add(configured.failure());
-        }
-        if (!configured.checksums().isEmpty() && !args.has("-C", "--strict-checksums", "-c", "--lax-checksums")) {
-            args.add(configured.checksums());
-        }
-        return properties;
-    }
-
-    private void addSwitch(LaunchSwitches.State state, boolean configured, String flag, String longForm) {
-        if (state == LaunchSwitches.State.OFF) {
-            args.remove(flag, longForm);
-        } else if (state == LaunchSwitches.State.ON || configured) {
-            args.addOnce(flag, longForm);
-        }
     }
 
     /** Ziel und Befehl; der Name, den IntelliJ sonst vergibt, richtet sich nach dem Ordner und hieße immer wie das Root. */

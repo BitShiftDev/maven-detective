@@ -334,8 +334,13 @@ final class IdeMaven {
         Map<String, Boolean> profiles = new LinkedHashMap<>();
         imported.getActiveProfiles().forEach(p -> profiles.put(p, true));
         imported.getInactiveProfiles().forEach(p -> profiles.put(p, false));
-        return new LaunchContext(builds(manager), profiles, options(general, MavenRunner.getInstance(project).getSettings()),
-                executable(general), editor, SystemInfo.isWindows && IdeWsl.distribution(project) == null);
+        List<ReactorModule> roots = builds(manager);
+        Map<Path, List<String>> mavenConfigs = new HashMap<>();
+        for (ReactorModule root : roots) {
+            mavenConfigs.put(root.pom(), MavenConfigFile.arguments(root.directory()));
+        }
+        return new LaunchContext(roots, profiles, options(general, MavenRunner.getInstance(project).getSettings()),
+                executable(general), editor, SystemInfo.isWindows && IdeWsl.distribution(project) == null, mavenConfigs);
     }
 
     /** Root-Builds: je oberstem Aggregator ein Baum. */

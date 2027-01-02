@@ -222,14 +222,14 @@ class LaunchPlannerTest {
 
     // --- Profile ---
 
-    private static LaunchPlan.Ready profiles(Map<String, Boolean> imported, String command, Map<String, Boolean> chosen) {
+    private static LaunchPlan.Ready profiles(Map<String, Boolean> imported, String command, Map<String, ProfileState> chosen) {
         LaunchContext ide = new LaunchContext(List.of(ROOT_MODULE), imported, MavenOptions.NONE, "mvn", null, false);
         return ready(new LaunchRequest(List.of(command.split(" ")), MODULE, SampleBuilds.poms(CORE), LaunchSwitches.CONFIGURED, chosen, Map.of(), null), ide);
     }
 
     @Test
     void laterProfileWinsAndStandsOnce() {
-        LaunchPlan.Ready plan = profiles(Map.of("ci", true), "install -P!ci", Map.of("ci", true));
+        LaunchPlan.Ready plan = profiles(Map.of("ci", true), "install -P!ci", Map.of("ci", ProfileState.ON));
         assertEquals(Map.of("ci", true), plan.profiles());
         assertEquals(List.of("install", "-pl", ":core"), plan.goals());
         assertEquals("mvn install -pl :core -Pci", plan.command());
@@ -248,10 +248,28 @@ class LaunchPlannerTest {
         assertEquals(expected, profiles(imported, "-P slow install --activate-profiles=ci,-old", Map.of()).profiles());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"-Pci", "-P ci", "-P=ci", "--activate-profiles ci", "--activate-profiles=ci", "-activate-profiles ci", "-activate-profiles=ci"})
+    void everyWayToWriteAProfileIsKnown(String own) {
+        assertEquals("mvn install -pl :core -Pci", profiles(Map.of("ci", false), "install " + own, Map.of()).command());
+    }
+
     @Test
     void optionalProfileIsTheSameProfile() {
         assertEquals(Map.of("?ci", true), profiles(Map.of("ci", false), "install -P?ci", Map.of()).profiles());
-        assertEquals(Map.of("ci", false), profiles(Map.of(), "install -P?ci", Map.of("ci", false)).profiles());
+        assertEquals(Map.of("ci", false), profiles(Map.of(), "install -P?ci", Map.of("ci", ProfileState.OFF)).profiles());
+    }
+
+    @Test
+    void profileLeftToMavenIsNotInTheCommand() {
+        Map<String, ProfileState> chosen = Map.of("ci", ProfileState.MAVEN);
+        for (String command : List.of("install", "install -Pci", "install -P !ci", "install -P?ci")) {
+            LaunchPlan.Ready plan = profiles(Map.of("ci", true), command, chosen);
+            assertEquals(Map.of(), plan.profiles());
+            assertEquals("mvn install -pl :core", plan.command());
+        }
+        assertEquals("mvn install -pl :core -Pdev,!slow", profiles(Map.of("ci", false), "install -Pdev", Map.of("ci", ProfileState.MAVEN,
+                "slow", ProfileState.OFF)).command());
     }
 
     // --- Schalter ---

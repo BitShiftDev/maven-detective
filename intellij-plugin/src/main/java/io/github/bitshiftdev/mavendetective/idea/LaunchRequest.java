@@ -12,12 +12,12 @@ import java.util.Map;
  *
  * @param command  Goals und Optionen, schon in Argumente zerlegt
  * @param poms     POMs der gewählten Module; leer: die Auswahl gehört zu keinem Modul
- * @param profiles Auswahl für diesen Lauf, {@code false}: ausgeschaltet
+ * @param profiles Auswahl für diesen Lauf, Schlüssel ist der Name ohne Zeichen davor
  * @param values   Werte für offene Platzhalter ({@link LaunchPlan.Blocked#open()}), Schlüssel ist der Name
  * @param title    steht im Namen des Laufs für den Befehl, wenn der zu lang dafür ist; {@code null}: der Befehl selbst
  */
 record LaunchRequest(@NotNull List<String> command, @NotNull LaunchTarget target, @NotNull List<Path> poms,
-                     @NotNull LaunchSwitches switches, @NotNull Map<String, Boolean> profiles,
+                     @NotNull LaunchSwitches switches, @NotNull Map<String, ProfileState> profiles,
                      @NotNull Map<String, String> values, @Nullable String title) {
 
     LaunchRequest(@NotNull List<String> command, @NotNull LaunchTarget target, @NotNull List<Path> poms) {
@@ -39,5 +39,10 @@ record LaunchRequest(@NotNull List<String> command, @NotNull LaunchTarget target
         };
         return new LaunchRequest(command, target == null ? LaunchTarget.MODULE : target.target(),
                 target == null ? List.of() : target.poms(), LaunchSwitches.CONFIGURED, Map.of(), Map.of(), entry.name());
+    }
+
+    /** Derselbe Lauf mit dem, was der Nutzer dafür umgestellt hat. */
+    @NotNull LaunchRequest with(@NotNull LaunchChoice choice) {
+        return new LaunchRequest(command, target, poms, choice.switches(), choice.profiles(), values, title);
     }
 }
